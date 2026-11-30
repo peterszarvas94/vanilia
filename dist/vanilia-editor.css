@@ -39,6 +39,17 @@
     --ve-icon-size: 16px;
     --ve-icon-size-sm: 14px;
     --ve-icon-stroke: 2;
+
+    /* Content: headings, block and list spacing (em of the editor text). */
+    --ve-h1-size: 1.85em;
+    --ve-h2-size: 1.45em;
+    --ve-h3-size: 1.18em;
+    --ve-h1-weight: 750;
+    --ve-h2-weight: 700;
+    --ve-h3-weight: 650;
+    --ve-block-gap: 0.65em;
+    --ve-list-indent: 1.6em;
+    --ve-item-gap: 0.25em;
   }
 
   vanilia-editor {
@@ -382,40 +393,40 @@
     }
 
     & p {
-      margin-block: 0.65em;
+      margin-block: var(--ve-block-gap);
     }
 
     & h1 {
-      font-size: 1.85em;
-      font-weight: 750;
+      font-size: var(--ve-h1-size);
+      font-weight: var(--ve-h1-weight);
       line-height: 1.25;
       letter-spacing: -0.02em;
       margin-block: 0.8em 0.35em;
     }
 
     & h2 {
-      font-size: 1.45em;
-      font-weight: 700;
+      font-size: var(--ve-h2-size);
+      font-weight: var(--ve-h2-weight);
       line-height: 1.3;
       letter-spacing: -0.015em;
       margin-block: 0.85em 0.35em;
     }
 
     & h3 {
-      font-size: 1.18em;
-      font-weight: 650;
+      font-size: var(--ve-h3-size);
+      font-weight: var(--ve-h3-weight);
       line-height: 1.35;
       margin-block: 0.8em 0.3em;
     }
 
     & ul,
     & ol {
-      margin-block: 0.65em;
-      padding-inline-start: 1.6em;
+      margin-block: var(--ve-block-gap);
+      padding-inline-start: var(--ve-list-indent);
     }
 
     & li {
-      margin-block: 0.25em;
+      margin-block: var(--ve-item-gap);
     }
 
     & blockquote {
@@ -460,7 +471,7 @@
     }
 
     & a {
-      color: var(--ve-accent);
+      color: var(--ve-link-color, var(--ve-accent));
       text-decoration: underline;
       text-underline-offset: 2px;
     }
@@ -519,35 +530,35 @@
       margin-block-end: 0;
     }
     & p {
-      margin-block: 0.65em;
+      margin-block: var(--ve-block-gap);
     }
     & h1 {
-      font-size: 1.85em;
-      font-weight: 750;
+      font-size: var(--ve-h1-size);
+      font-weight: var(--ve-h1-weight);
       line-height: 1.25;
       letter-spacing: -0.02em;
       margin-block: 0.8em 0.35em;
     }
     & h2 {
-      font-size: 1.45em;
-      font-weight: 700;
+      font-size: var(--ve-h2-size);
+      font-weight: var(--ve-h2-weight);
       line-height: 1.3;
       letter-spacing: -0.015em;
       margin-block: 0.85em 0.35em;
     }
     & h3 {
-      font-size: 1.18em;
-      font-weight: 650;
+      font-size: var(--ve-h3-size);
+      font-weight: var(--ve-h3-weight);
       line-height: 1.35;
       margin-block: 0.8em 0.3em;
     }
     & ul,
     & ol {
-      margin-block: 0.65em;
-      padding-inline-start: 1.6em;
+      margin-block: var(--ve-block-gap);
+      padding-inline-start: var(--ve-list-indent);
     }
     & li {
-      margin-block: 0.25em;
+      margin-block: var(--ve-item-gap);
     }
     & blockquote {
       margin-block: 0.9em;
@@ -586,7 +597,7 @@
       margin-block: 1.25em;
     }
     & a {
-      color: var(--ve-accent);
+      color: var(--ve-link-color, var(--ve-accent));
       text-decoration: underline;
       text-underline-offset: 2px;
     }
