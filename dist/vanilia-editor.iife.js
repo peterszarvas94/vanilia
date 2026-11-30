@@ -4382,8 +4382,8 @@ var Vanilia = (function(exports) {
 			}
 			const hostRect = overlayHost.getBoundingClientRect();
 			const imgRect = selectedImg.getBoundingClientRect();
-			box.style.top = `${imgRect.top - hostRect.top}px`;
-			box.style.left = `${imgRect.left - hostRect.left}px`;
+			box.style.top = `${imgRect.top - hostRect.top - overlayHost.clientTop + overlayHost.scrollTop}px`;
+			box.style.left = `${imgRect.left - hostRect.left - overlayHost.clientLeft + overlayHost.scrollLeft}px`;
 			box.style.width = `${imgRect.width}px`;
 			box.style.height = `${imgRect.height}px`;
 			const tbRect = toolbar.getBoundingClientRect();
