@@ -5471,6 +5471,8 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 	#initialHTML = "";
 	#pendingValue = null;
 	#savedRange = null;
+	/** The whole link the link popup edits, when it was opened inside one. */
+	#linkRange = null;
 	#canUndo = false;
 	#canRedo = false;
 	#mounted = false;
@@ -5929,16 +5931,33 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 			const href = hrefInput.value.trim();
 			if (!isSafeUrl(href, "link")) return;
 			this.#hidePopover(linkPopover);
-			this.#restoreSavedRange();
+			this.#restoreLinkRange();
 			this.exec("makeLink", href);
 		});
 		removeLinkBtn.addEventListener("click", () => {
 			this.#hidePopover(linkPopover);
-			this.#restoreSavedRange();
+			this.#restoreLinkRange();
 			this.exec("removeLink");
+		});
+		this.#surface.addEventListener("click", (e) => {
+			if (e.button !== 0 || !this.#squire || this.hasAttribute("disabled")) return;
+			const anchor = e.target.closest?.("a[href]");
+			if (!anchor || !this.#surface.contains(anchor)) return;
+			if (e.ctrlKey || e.metaKey) {
+				e.preventDefault();
+				const href = anchor.getAttribute("href") || "";
+				if (isSafeUrl(href, "link")) window.open(href, "_blank", "noopener,noreferrer");
+				return;
+			}
+			if (!this.#squire.getSelection()?.collapsed) return;
+			this.#openLinkPopover({
+				anchor,
+				focus: false
+			});
 		});
 		linkPopover.querySelector("[data-close-popover]").addEventListener("click", () => {
 			this.#hidePopover(linkPopover);
+			this.#linkRange = null;
 			this.#restoreSavedRange();
 		});
 		const imageForm = imagePopover.querySelector("[data-image-form]");
@@ -5989,20 +6008,64 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 			return data.url;
 		};
 	}
-	#openLinkPopover() {
+	/**
+	* Open the link popup. From the toolbar it sits under the Link button and
+	* takes focus; from a click on a link (`anchor`, `focus: false`) it sits
+	* under the link, keeps the caret in the text and closes when the caret
+	* leaves the link.
+	*/
+	#openLinkPopover({ anchor, focus = true } = {}) {
 		const popover = this.#linkPopover;
-		if (!this.#squire || !popover) return;
-		this.#savedRange = this.#squire.getSelection()?.cloneRange() || null;
-		const existingHref = this.#findSelectedLinkHref();
+		const squire = this.#squire;
+		if (!squire || !popover) return;
+		const selection = squire.getSelection();
+		this.#savedRange = focus ? selection?.cloneRange() || null : null;
+		const link = anchor ?? this.#selectedLink();
+		this.#linkRange = null;
+		if (link && (!selection || selection.collapsed)) {
+			const range = document.createRange();
+			range.selectNodeContents(link);
+			this.#linkRange = range;
+		}
+		const existingHref = link?.getAttribute("href") || "";
 		const hrefInput = popover.querySelector("input[name=\"href\"]");
 		const removeBtn = popover.querySelector("[data-remove-link]");
-		hrefInput.value = existingHref || "";
+		hrefInput.value = existingHref;
 		removeBtn.hidden = !existingHref;
-		this.#showPopoverNearButton(popover, this.#toolbar?.querySelector("[data-cmd=\"link\"]") ?? null);
-		requestAnimationFrame(() => {
+		this.#showPopoverNearButton(popover, anchor ?? this.#toolbar?.querySelector("[data-cmd=\"link\"]") ?? null);
+		if (focus) requestAnimationFrame(() => {
 			hrefInput.focus();
 			hrefInput.select();
 		});
+		else if (anchor) this.#closeLinkPopoverOutside(popover, anchor);
+	}
+	/** Close a click-opened link popup once the caret leaves its link. */
+	#closeLinkPopoverOutside(popover, anchor) {
+		const onSelectionChange = () => {
+			if (popover.contains(document.activeElement)) return;
+			const node = this.#squire?.getSelection()?.startContainer;
+			if (!node || !anchor.isConnected || !anchor.contains(node)) this.#hidePopover(popover);
+		};
+		const onToggle = (e) => {
+			if (e.newState !== "closed") return;
+			document.removeEventListener("selectionchange", onSelectionChange);
+			popover.removeEventListener("toggle", onToggle);
+		};
+		document.addEventListener("selectionchange", onSelectionChange);
+		popover.addEventListener("toggle", onToggle);
+	}
+	/** Select the link the popup edits, else bring back the saved selection. */
+	#restoreLinkRange() {
+		const range = this.#linkRange;
+		this.#linkRange = null;
+		if (range && this.#squire) {
+			this.#savedRange = null;
+			try {
+				this.#squire.setSelection(range).focus();
+				return;
+			} catch {}
+		}
+		this.#restoreSavedRange();
 	}
 	#openImagePopover() {
 		const popover = this.#imagePopover;
@@ -6013,9 +6076,9 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		this.#showPopoverNearButton(popover, this.#toolbar?.querySelector("[data-cmd=\"image\"]") ?? null);
 		requestAnimationFrame(() => form.querySelector("input[name=\"src\"]")?.focus());
 	}
-	#findSelectedLinkHref() {
+	#selectedLink() {
 		const anchor = this.#selectionElement()?.closest("a");
-		return anchor && this.#surface?.contains(anchor) ? anchor.getAttribute("href") || "" : "";
+		return anchor && this.#surface?.contains(anchor) ? anchor : null;
 	}
 	/** The element containing the selection (the parent element for a text node). */
 	#selectionElement() {
