@@ -5951,10 +5951,14 @@ var Vanilia = (function(exports) {
 					if (isSafeUrl(href, "link")) window.open(href, "_blank", "noopener,noreferrer");
 					return;
 				}
-				if (!this.#squire.getSelection()?.collapsed) return;
-				this.#openLinkPopover({
-					anchor,
-					focus: false
+				requestAnimationFrame(() => {
+					const selection = document.getSelection();
+					const node = selection?.anchorNode;
+					if (!selection?.isCollapsed || !node || !anchor.isConnected || !anchor.contains(node)) return;
+					this.#openLinkPopover({
+						anchor,
+						focus: false
+					});
 				});
 			});
 			linkPopover.querySelector("[data-close-popover]").addEventListener("click", () => {
@@ -6024,7 +6028,7 @@ var Vanilia = (function(exports) {
 			this.#savedRange = focus ? selection?.cloneRange() || null : null;
 			const link = anchor ?? this.#selectedLink();
 			this.#linkRange = null;
-			if (link && (!selection || selection.collapsed)) {
+			if (link && (anchor || !selection || selection.collapsed)) {
 				const range = document.createRange();
 				range.selectNodeContents(link);
 				this.#linkRange = range;
