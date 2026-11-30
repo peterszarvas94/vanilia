@@ -455,7 +455,7 @@ export declare function formatShortcut(shortcut: Shortcut): string;
  * truth: `setTheme()` and `editor.setTheme()` only write those properties.
  */
 /** Theme tokens, camelCased: `accentContrast` is `--ve-accent-contrast`. */
-export declare const THEME_TOKENS: readonly ["accent", "accentContrast", "accentSoft", "accentRing", "accentBorder", "accentHover", "danger", "dangerSoft", "bg", "surfaceBg", "chromeBg", "popoverBg", "hoverBg", "codeBg", "shadow", "border", "borderStrong", "text", "textMuted", "radius", "radiusSm", "minHeight", "maxHeight", "paddingX", "paddingY", "fontSize", "lineHeight", "fontSans", "fontMono", "highlightBg", "highlightActiveBg", "highlightActiveText", "iconSize", "iconSizeSm", "iconStroke"];
+export declare const THEME_TOKENS: readonly ["accent", "accentContrast", "accentSoft", "accentRing", "accentBorder", "accentHover", "danger", "dangerSoft", "bg", "surfaceBg", "chromeBg", "popoverBg", "hoverBg", "codeBg", "shadow", "border", "borderStrong", "text", "textMuted", "radius", "radiusSm", "minHeight", "maxHeight", "paddingX", "paddingY", "fontSize", "lineHeight", "fontSans", "fontMono", "highlightBg", "highlightActiveBg", "highlightActiveText", "iconSize", "iconSizeSm", "iconStroke", "h1Size", "h2Size", "h3Size", "h1Weight", "h2Weight", "h3Weight", "blockGap", "listIndent", "itemGap", "linkColor"];
 /** Name of a theme token. */
 type ThemeToken = (typeof THEME_TOKENS)[number];
 /** Token values (any CSS value). `null` or `""` removes an override. */

@@ -5333,7 +5333,17 @@ const THEME_TOKENS = Object.freeze([
 	"highlightActiveText",
 	"iconSize",
 	"iconSizeSm",
-	"iconStroke"
+	"iconStroke",
+	"h1Size",
+	"h2Size",
+	"h3Size",
+	"h1Weight",
+	"h2Weight",
+	"h3Weight",
+	"blockGap",
+	"listIndent",
+	"itemGap",
+	"linkColor"
 ]);
 const TOKEN_SET = new Set(THEME_TOKENS);
 /** The CSS custom property of a token: `tokenVar("accentSoft")` is `"--ve-accent-soft"`. */

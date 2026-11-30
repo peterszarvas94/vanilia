@@ -40,6 +40,16 @@ export const THEME_TOKENS = Object.freeze([
   "iconSize",
   "iconSizeSm",
   "iconStroke",
+  "h1Size",
+  "h2Size",
+  "h3Size",
+  "h1Weight",
+  "h2Weight",
+  "h3Weight",
+  "blockGap",
+  "listIndent",
+  "itemGap",
+  "linkColor",
 ] as const);
 
 /** Name of a theme token. */
