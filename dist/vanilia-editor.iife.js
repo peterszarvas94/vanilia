@@ -4677,6 +4677,8 @@ var Vanilia = (function(exports) {
     <button type="button" class="ve-btn ve-btn--sm" data-cmd="link" title="Link (Ctrl+K)">${renderIcon("link", 14)}</button>
   `;
 		let empty = false;
+		let visible = false;
+		let rafId = 0;
 		function refresh() {
 			const html = (renderButtons ?? defaultButtons)().trim();
 			empty = !html;
@@ -4685,8 +4687,6 @@ var Vanilia = (function(exports) {
 		}
 		refresh();
 		overlayHost.appendChild(menu);
-		let visible = false;
-		let rafId = 0;
 		menu.addEventListener("mousedown", (e) => {
 			e.preventDefault();
 		});
