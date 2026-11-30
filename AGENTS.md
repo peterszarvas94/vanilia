@@ -20,6 +20,12 @@
 - Site JavaScript is Datastar plugins in `static/site.js`. Pages load everything through the import map and one module script in `templates/_layout.html`.
 - Pages link `/static`, `/dist` and `/assets` files through `{{asset "/path"}}` (content-hash `?v=`, see `cmd/server/assets.go`): fingerprinted URLs are cached as immutable, plain ones revalidate. Never hard-code those paths in page templates.
 
+## Releases
+
+- Published on npm as `vanilia-editor` (`files: dist`). Pick the version with semver from what changed since the last published version (`npm view vanilia-editor version`): before 1.0.0, breaking bumps minor, everything else bumps patch. Bump `package.json` and the `@<major>.<minor>` CDN snippets in `README.md` and `templates/docs/install.html` in a PR.
+- Publish from a clean, up-to-date `master` after `npm run build` leaves `git status` clean. Pass the token only for that command: `NPM_CONFIG_USERCONFIG=<temp npmrc with op://Agent Secrets/bzmusx3rf3tkq5zf2a63odo6y4/credential> npm publish --access public`, then delete the temp file. Publishing needs a granular token with **Bypass two-factor authentication**; otherwise it fails with `EOTP` and needs the owner's security key.
+- After publishing, without asking: push an annotated `v<version>` tag on the published commit and create the GitHub release (`gh release create v<version> --verify-tag --latest`) with Breaking, New and Fixes sections, PR numbers and a compare link to the previous tag.
+
 ## Checks (no CI, run locally)
 
 - `npm run check` (`vp check`: oxfmt, oxlint, type check)
