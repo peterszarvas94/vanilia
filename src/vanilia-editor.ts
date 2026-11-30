@@ -801,9 +801,17 @@ export class VaniliaEditorElement extends BaseHTMLElement {
         if (isSafeUrl(href, "link")) window.open(href, "_blank", "noopener,noreferrer");
         return;
       }
-      // A drag or double-click selection keeps the bubble menu.
-      if (!this.#squire.getSelection()?.collapsed) return;
-      this.#openLinkPopover({ anchor, focus: false });
+      // Check on the next frame: a click inside an existing selection (the
+      // link right after Apply) collapses it only after this event. A drag
+      // or double-click selection keeps the bubble menu.
+      requestAnimationFrame(() => {
+        const selection = document.getSelection();
+        const node = selection?.anchorNode;
+        if (!selection?.isCollapsed || !node || !anchor.isConnected || !anchor.contains(node)) {
+          return;
+        }
+        this.#openLinkPopover({ anchor, focus: false });
+      });
     });
 
     linkPopover.querySelector("[data-close-popover]")!.addEventListener("click", () => {
@@ -886,7 +894,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     const link = anchor ?? this.#selectedLink();
     // Apply and Remove act on the whole link, even from a caret inside it.
     this.#linkRange = null;
-    if (link && (!selection || selection.collapsed)) {
+    if (link && (anchor || !selection || selection.collapsed)) {
       const range = document.createRange();
       range.selectNodeContents(link);
       this.#linkRange = range;
