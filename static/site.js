@@ -1,5 +1,5 @@
 // Vanilia website behaviour, as Datastar plugins. Markup wires them up:
-//   @theme(name)          apply and remember the color theme
+//   @theme()              cycle and remember the color theme
 //   @copy(el)             copy the code block next to a button
 //   data-highlight        syntax-highlight a <code> element
 //   data-hash-redirect    send an old one-page #anchor link to its own page
@@ -7,17 +7,33 @@
 // No editor import here: pages load it themselves, as a module or a classic script
 import { action, attribute } from "datastar";
 
+// The color-scheme <meta> is the one source of truth: CSS follows it, and the
+// inline script in the layout sets it before first paint.
+const schemeMeta = () => document.querySelector('meta[name="color-scheme"]');
+
+function applyTheme(theme) {
+  const meta = schemeMeta();
+  if (meta) meta.content = theme === "light" || theme === "dark" ? theme : "light dark";
+}
+
+const NEXT_THEME = { "light dark": "light", light: "dark", dark: "system" };
+
 action({
   name: "theme",
-  apply(_ctx, theme) {
-    const root = document.documentElement;
-    if (theme === "light" || theme === "dark") root.dataset.theme = theme;
-    else delete root.dataset.theme;
+  apply(_ctx) {
+    // Cycle system → light → dark from what the page shows now, so a change
+    // made in another tab is respected.
+    const theme = NEXT_THEME[schemeMeta()?.content] ?? "system";
+    applyTheme(theme);
     try {
-      if (root.dataset.theme) localStorage.setItem("vanilia-theme", theme);
+      if (theme === "light" || theme === "dark") localStorage.setItem("vanilia-theme", theme);
       else localStorage.removeItem("vanilia-theme");
     } catch {}
   },
+});
+
+window.addEventListener("storage", (e) => {
+  if (e.key === "vanilia-theme") applyTheme(e.newValue);
 });
 
 action({
