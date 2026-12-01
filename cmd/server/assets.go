@@ -109,4 +109,10 @@ func assetCacheControl(next echo.HandlerFunc) echo.HandlerFunc {
 }
 
 // assetFuncs are the template functions for asset links.
-var assetFuncs = template.FuncMap{"asset": asset, "fingerprintHTML": fingerprintHTML, "formatSnippet": formatSnippet}
+var assetFuncs = template.FuncMap{
+	"asset":           asset,
+	"fingerprintHTML": fingerprintHTML,
+	"formatSnippet":   func(s string) string { return formatSnippet(withVersion(s)) },
+	"cdnVersion":      cdnVersion,
+	"packageVersion":  packageVersion,
+}

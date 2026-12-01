@@ -36,7 +36,7 @@
     "./vanilia-editor.iife.js": "./dist/vanilia-editor.iife.js"
   },
   "scripts": {
-    "build": "vp pack",
+    "build": "vp pack && sh scripts/sync-cdn-version.sh",
     "check": "vp check",
     "fix": "vp check --fix",
     "test": "vp test run"
