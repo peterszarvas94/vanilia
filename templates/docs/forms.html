@@ -23,6 +23,8 @@
 </p>
 {{template "code" `editor.checkValidity();     // false while empty and required
 editor.reportValidity();    // shows the message
+editor.setCustomValidity("Too short"); // custom error message ("" clears it)
+editor.willValidate;
 editor.validity.valueMissing;
 editor.validationMessage;   // the "valueMissing" label, translatable`}}
 

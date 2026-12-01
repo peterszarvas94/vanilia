@@ -16,6 +16,8 @@ export interface BubbleMenuOptions {
   surface: HTMLElement;
   /** Where the menu and its anchor are mounted. */
   overlayHost: HTMLElement;
+  /** The editor's main toolbar; the bubble menu flips below line 1 rather than covering it. */
+  editorToolbar?: HTMLElement | null;
   onCommand?: () => void;
   onOpenLink?: () => void;
   isImageSelected?: () => boolean;
@@ -49,6 +51,7 @@ export function createBubbleMenuExtension({
   squire,
   surface,
   overlayHost,
+  editorToolbar,
   onCommand,
   onOpenLink,
   isImageSelected,
@@ -77,13 +80,13 @@ export function createBubbleMenuExtension({
   }
 
   const defaultButtons = () => `
-    <button type="button" class="ve-btn ve-btn--sm" data-cmd="bold" title="Bold (Ctrl+B)">${renderIcon("bold", 14)}</button>
-    <button type="button" class="ve-btn ve-btn--sm" data-cmd="italic" title="Italic (Ctrl+I)">${renderIcon("italic", 14)}</button>
-    <button type="button" class="ve-btn ve-btn--sm" data-cmd="underline" title="Underline (Ctrl+U)">${renderIcon("underline", 14)}</button>
-    <button type="button" class="ve-btn ve-btn--sm" data-cmd="strike" title="Strikethrough">${renderIcon("strike", 14)}</button>
-    <button type="button" class="ve-btn ve-btn--sm" data-cmd="code" title="Code">${renderIcon("code", 14)}</button>
+    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="bold" title="Bold (Ctrl+B)">${renderIcon("bold", 14)}</button>
+    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="italic" title="Italic (Ctrl+I)">${renderIcon("italic", 14)}</button>
+    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="underline" title="Underline (Ctrl+U)">${renderIcon("underline", 14)}</button>
+    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="strike" title="Strikethrough">${renderIcon("strike", 14)}</button>
+    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="code" title="Code">${renderIcon("code", 14)}</button>
     <span class="ve-sep"></span>
-    <button type="button" class="ve-btn ve-btn--sm" data-cmd="link" title="Link (Ctrl+K)">${renderIcon("link", 14)}</button>
+    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="link" title="Link (Ctrl+K)">${renderIcon("link", 14)}</button>
   `;
   let empty = false;
   let visible = false;
@@ -190,6 +193,8 @@ export function createBubbleMenuExtension({
 
     const touch = window.matchMedia("(pointer: coarse)").matches;
     const viewport = window.visualViewport;
+    const vpLeft = viewport?.offsetLeft ?? 0;
+    const vpWidth = viewport?.width ?? window.innerWidth;
     const topEdge = (viewport?.offsetTop ?? 0) + 8;
     const bottomEdge = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - 8;
     if (rect.bottom < topEdge || rect.top > bottomEdge) {
@@ -197,22 +202,42 @@ export function createBubbleMenuExtension({
       return;
     }
 
+    let minTop = topEdge;
+    if (editorToolbar && !editorToolbar.hidden) {
+      const tbRect = editorToolbar.getBoundingClientRect();
+      if (tbRect.height > 0 && tbRect.bottom > minTop && tbRect.top < rect.top) {
+        minTop = tbRect.bottom + 4;
+      }
+    }
+
     if (SUPPORTS_ANCHOR && !touch) {
+      menu.style.setProperty("position-anchor", anchorName);
+      menu.style.top = "";
+      menu.style.left = "";
       anchor.style.top = `${rect.top}px`;
       anchor.style.left = `${rect.left}px`;
       anchor.style.width = `${Math.max(1, rect.width)}px`;
       anchor.style.height = `${Math.max(1, rect.height)}px`;
       show();
+      const menuHeight = menu.getBoundingClientRect().height || 38;
+      const wouldOverlapAbove = rect.top - menuHeight - 8 < minTop;
+      const fitsBelow = rect.bottom + 8 + menuHeight <= bottomEdge;
+      menu.classList.toggle("is-flipped", wouldOverlapAbove && fitsBelow);
     } else {
+      menu.style.removeProperty("position-anchor");
+      menu.classList.remove("is-flipped");
       show();
       const menuRect = menu.getBoundingClientRect();
       // Leave room for Android's selection handles below, and its native
       // Cut / Copy menu above. Never scroll the page to reveal our toolbar.
       let top = touch ? rect.bottom + 32 : rect.top - menuRect.height - 8;
+      if (!touch && top < minTop) top = rect.bottom + 8;
       if (top < topEdge) top = rect.bottom + 8;
       top = Math.max(topEdge, Math.min(top, bottomEdge - menuRect.height));
+      const minLeft = vpLeft + 8;
+      const maxLeft = Math.max(minLeft, vpLeft + vpWidth - menuRect.width - 8);
       let left = rect.left + rect.width / 2 - menuRect.width / 2;
-      left = Math.max(8, Math.min(left, window.innerWidth - menuRect.width - 8));
+      left = Math.max(minLeft, Math.min(left, maxLeft));
       menu.style.top = `${Math.round(top)}px`;
       menu.style.left = `${Math.round(left)}px`;
     }

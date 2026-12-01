@@ -4203,7 +4203,7 @@ var Vanilia = (function(exports) {
 			reader.readAsDataURL(file);
 		});
 	}
-	function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon = icon, t = defaultTranslate }) {
+	function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon = icon, t = defaultTranslate, isEditable = () => true, canInsertImages = () => true, withInternalFocus = (fn) => fn() }) {
 		if (squire._imageResizer && typeof squire._imageResizer.destroy === "function") squire._imageResizer.destroy();
 		let selectedImg = null;
 		let dragState = null;
@@ -4218,6 +4218,7 @@ var Vanilia = (function(exports) {
 		for (const { pos, cursor } of HANDLES) {
 			const h = document.createElement("button");
 			h.type = "button";
+			h.setAttribute("form", "ve-no-form");
 			h.tabIndex = -1;
 			h.className = `ve-img-handle ve-img-handle--${pos}`;
 			h.dataset.handle = pos;
@@ -4238,30 +4239,46 @@ var Vanilia = (function(exports) {
 			if (!selectedImg) return;
 			if (altEditing) {
 				toolbar.innerHTML = `
-        <form class="ve-img-alt-form">
-          <input type="text" class="ve-input ve-input--sm" name="alt" placeholder="${escapeAttr$1(t("altInputPlaceholder"))}" value="${escapeAttr$1(selectedImg.getAttribute("alt") || "")}" />
-          <button type="submit" class="ve-btn ve-btn--sm ve-btn--primary" title="${escapeAttr$1(t("saveAlt"))}">${renderIcon("check", 14)}</button>
-          <button type="button" class="ve-btn ve-btn--sm" data-action="cancel-alt" title="${escapeAttr$1(t("cancel"))}">${renderIcon("x", 14)}</button>
-        </form>
+        <div role="group" class="ve-img-alt-form">
+          <input type="text" form="ve-no-form" class="ve-input ve-input--sm" name="alt" placeholder="${escapeAttr$1(t("altInputPlaceholder"))}" value="${escapeAttr$1(selectedImg.getAttribute("alt") || "")}" />
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary" data-action="save-alt" title="${escapeAttr$1(t("saveAlt"))}">${renderIcon("check", 14)}</button>
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-action="cancel-alt" title="${escapeAttr$1(t("cancel"))}">${renderIcon("x", 14)}</button>
+        </div>
       `;
-				const form = toolbar.querySelector("form");
-				const input = form.querySelector("input");
-				form.addEventListener("submit", (e) => {
-					e.preventDefault();
-					if (!selectedImg) return;
+				const input = toolbar.querySelector("input");
+				const saveAlt = () => {
+					if (!selectedImg || !isEditable()) return;
 					squire.saveUndoState();
 					const val = input.value.trim();
 					if (val) selectedImg.setAttribute("alt", val);
 					else selectedImg.removeAttribute("alt");
-					altEditing = false;
-					renderToolbar();
-					positionOverlay();
+					withInternalFocus(() => {
+						altEditing = false;
+						renderToolbar();
+						positionOverlay();
+						squire.focus();
+					});
 					onChange?.();
-				});
-				toolbar.querySelector("[data-action=\"cancel-alt\"]").addEventListener("click", () => {
-					altEditing = false;
-					renderToolbar();
-					positionOverlay();
+				};
+				const cancelAlt = () => {
+					withInternalFocus(() => {
+						altEditing = false;
+						renderToolbar();
+						positionOverlay();
+						squire.focus();
+					});
+				};
+				toolbar.querySelector("[data-action=\"save-alt\"]").addEventListener("click", saveAlt);
+				toolbar.querySelector("[data-action=\"cancel-alt\"]").addEventListener("click", cancelAlt);
+				input.addEventListener("keydown", (e) => {
+					if (e.key === "Enter") {
+						e.preventDefault();
+						if (e.isComposing || e.keyCode === 229) return;
+						saveAlt();
+					} else if (e.key === "Escape") {
+						e.preventDefault();
+						cancelAlt();
+					}
 				});
 				requestAnimationFrame(() => input.focus());
 				return;
@@ -4271,18 +4288,18 @@ var Vanilia = (function(exports) {
 			toolbar.innerHTML = `
       <div class="ve-btn-group" role="group" aria-label="${escapeAttr$1(t("imageWidth"))}">
         ${WIDTH_PRESETS.map((w) => `
-          <button type="button" class="ve-btn ve-btn--sm ve-btn--text ${currentStyleWidth === w ? "is-active" : ""}" data-width="${w}" title="${escapeAttr$1(t("widthPreset", { width: w }))}">${w}</button>
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text ${currentStyleWidth === w ? "is-active" : ""}" data-width="${w}" title="${escapeAttr$1(t("widthPreset", { width: w }))}">${w}</button>
         `).join("")}
       </div>
       <span class="ve-sep"></span>
       <div class="ve-btn-group" role="group" aria-label="${escapeAttr$1(t("imageAlignment"))}">
-        <button type="button" class="ve-btn ve-btn--sm ${currentAlign === "left" ? "is-active" : ""}" data-align="left" title="${escapeAttr$1(t("alignLeft"))}">${renderIcon("alignLeft", 14)}</button>
-        <button type="button" class="ve-btn ve-btn--sm ${currentAlign === "center" ? "is-active" : ""}" data-align="center" title="${escapeAttr$1(t("alignCenter"))}">${renderIcon("alignCenter", 14)}</button>
-        <button type="button" class="ve-btn ve-btn--sm ${currentAlign === "right" ? "is-active" : ""}" data-align="right" title="${escapeAttr$1(t("alignRight"))}">${renderIcon("alignRight", 14)}</button>
+        <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ${currentAlign === "left" ? "is-active" : ""}" data-align="left" title="${escapeAttr$1(t("alignLeft"))}">${renderIcon("alignLeft", 14)}</button>
+        <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ${currentAlign === "center" ? "is-active" : ""}" data-align="center" title="${escapeAttr$1(t("alignCenter"))}">${renderIcon("alignCenter", 14)}</button>
+        <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ${currentAlign === "right" ? "is-active" : ""}" data-align="right" title="${escapeAttr$1(t("alignRight"))}">${renderIcon("alignRight", 14)}</button>
       </div>
       <span class="ve-sep"></span>
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text ${selectedImg.getAttribute("alt") ? "is-active" : ""}" data-action="edit-alt" title="${escapeAttr$1(t("editAlt"))}">${escapeAttr$1(t("altButton"))}</button>
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--danger" data-action="delete" title="${escapeAttr$1(t("deleteImage"))}">${renderIcon("trash", 14)}</button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text ${selectedImg.getAttribute("alt") ? "is-active" : ""}" data-action="edit-alt" title="${escapeAttr$1(t("editAlt"))}">${escapeAttr$1(t("altButton"))}</button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--danger" data-action="delete" title="${escapeAttr$1(t("deleteImage"))}">${renderIcon("trash", 14)}</button>
     `;
 		}
 		toolbar.addEventListener("mousedown", (e) => {
@@ -4306,7 +4323,7 @@ var Vanilia = (function(exports) {
 			return "left";
 		}
 		function applyWidth(widthValue) {
-			if (!selectedImg) return;
+			if (!selectedImg || !isEditable()) return;
 			squire.saveUndoState();
 			selectedImg.style.width = widthValue;
 			selectedImg.style.height = "auto";
@@ -4317,7 +4334,7 @@ var Vanilia = (function(exports) {
 			onChange?.();
 		}
 		function applyAlignment(align) {
-			if (!selectedImg) return;
+			if (!selectedImg || !isEditable()) return;
 			squire.saveUndoState();
 			selectedImg.setAttribute("data-align", align);
 			selectedImg.style.display = "block";
@@ -4336,7 +4353,7 @@ var Vanilia = (function(exports) {
 			onChange?.();
 		}
 		function deleteSelectedImage() {
-			if (!selectedImg) return;
+			if (!selectedImg || !isEditable()) return;
 			const img = selectedImg;
 			squire.saveUndoState();
 			const parent = img.parentNode;
@@ -4347,7 +4364,7 @@ var Vanilia = (function(exports) {
 			onChange?.();
 		}
 		function selectImage(img) {
-			if (!img || !surface.contains(img)) return;
+			if (!isEditable() || !img || !surface.contains(img)) return;
 			selectedImg = img;
 			altEditing = false;
 			box.hidden = false;
@@ -4388,21 +4405,30 @@ var Vanilia = (function(exports) {
 			box.style.left = `${imgRect.left - hostRect.left - overlayHost.clientLeft + overlayHost.scrollLeft}px`;
 			box.style.width = `${imgRect.width}px`;
 			box.style.height = `${imgRect.height}px`;
+			const viewport = window.visualViewport;
+			const vpTop = viewport?.offsetTop ?? 0;
+			const vpLeft = viewport?.offsetLeft ?? 0;
+			const vpWidth = viewport?.width ?? window.innerWidth;
+			const vpHeight = viewport?.height ?? window.innerHeight;
+			toolbar.style.maxWidth = `${Math.max(0, Math.round(vpWidth - 16))}px`;
 			const tbRect = toolbar.getBoundingClientRect();
 			const gap = 8;
-			const maxTop = Math.max(8, window.innerHeight - tbRect.height - 8);
+			const minTop = vpTop + 8;
+			const maxTop = Math.max(minTop, vpTop + vpHeight - tbRect.height - 8);
 			let top = imgRect.top - tbRect.height - gap;
-			if (top < 8) {
+			if (top < minTop) {
 				const below = imgRect.bottom + gap;
-				top = below <= maxTop ? below : Math.max(8, Math.min(maxTop, imgRect.top + 8));
+				top = below <= maxTop ? below : Math.max(minTop, Math.min(maxTop, imgRect.top + 8));
 			} else if (top > maxTop) top = maxTop;
+			const minLeft = vpLeft + 8;
+			const maxLeft = Math.max(minLeft, vpLeft + vpWidth - tbRect.width - 8);
 			let left = imgRect.left + imgRect.width / 2 - tbRect.width / 2;
-			left = Math.max(8, Math.min(left, Math.max(8, window.innerWidth - tbRect.width - 8)));
+			left = Math.max(minLeft, Math.min(left, maxLeft));
 			toolbar.style.top = `${Math.round(top)}px`;
 			toolbar.style.left = `${Math.round(left)}px`;
 		}
 		function onHandlePointerDown(e) {
-			if (!selectedImg) return;
+			if (!selectedImg || !isEditable()) return;
 			e.preventDefault();
 			e.stopPropagation();
 			const handle = e.currentTarget;
@@ -4495,6 +4521,10 @@ var Vanilia = (function(exports) {
 			});
 		}
 		function onSurfaceClick(e) {
+			if (!isEditable()) {
+				if (selectedImg) deselect();
+				return;
+			}
 			const img = e.target.closest("img");
 			if (img && surface.contains(img)) {
 				e.preventDefault();
@@ -4531,7 +4561,7 @@ var Vanilia = (function(exports) {
 			}
 		}
 		async function insertImageFile(file) {
-			if (!file || !file.type.startsWith("image/")) return null;
+			if (!isEditable() || !file || !file.type.startsWith("image/")) return null;
 			onStatus?.(t("uploading", { name: file.name || "image" }));
 			try {
 				const uploader = getUploadHandler?.();
@@ -4557,7 +4587,7 @@ var Vanilia = (function(exports) {
 			}
 		}
 		function insertImageUrl(url, alt = "") {
-			if (!isSafeUrl(url, "image")) return null;
+			if (!isEditable() || !isSafeUrl(url, "image")) return null;
 			const img = squire.insertImage(url.trim(), {
 				alt: alt.trim(),
 				style: "width: 75%; height: auto;"
@@ -4571,6 +4601,7 @@ var Vanilia = (function(exports) {
 			return img;
 		}
 		function onPasteImage(e) {
+			if (!isEditable() || !canInsertImages()) return;
 			const items = e.detail?.clipboardData?.items;
 			if (!items) return;
 			for (const item of items) if (item.type && item.type.startsWith("image/")) {
@@ -4581,8 +4612,14 @@ var Vanilia = (function(exports) {
 				}
 			}
 		}
+		function onWillPaste(e) {
+			if (canInsertImages()) return;
+			const fragment = e.detail?.fragment;
+			if (!fragment) return;
+			for (const img of fragment.querySelectorAll("img")) img.remove();
+		}
 		function onDragOver(e) {
-			if (!e.dataTransfer?.types?.includes("Files")) return;
+			if (!isEditable() || !canInsertImages() || !e.dataTransfer?.types?.includes("Files")) return;
 			e.preventDefault();
 			surface.classList.add("ve-drag-over");
 		}
@@ -4595,6 +4632,7 @@ var Vanilia = (function(exports) {
 			if (!files.length) return;
 			e.preventDefault();
 			e.stopPropagation();
+			if (!isEditable() || !canInsertImages()) return;
 			deselect();
 			for (const file of files) insertImageFile(file);
 		}
@@ -4610,10 +4648,13 @@ var Vanilia = (function(exports) {
 		surface.addEventListener("dragleave", onDragLeave);
 		surface.addEventListener("drop", onDrop);
 		squire.addEventListener("pasteImage", onPasteImage);
+		squire.addEventListener("willPaste", onWillPaste);
 		document.addEventListener("pointerdown", onDocPointerDown, true);
 		document.addEventListener("keydown", onDocKeyDown, true);
 		window.addEventListener("scroll", onViewportChange, true);
 		window.addEventListener("resize", onViewportChange);
+		window.visualViewport?.addEventListener("resize", onViewportChange);
+		window.visualViewport?.addEventListener("scroll", onViewportChange);
 		return {
 			name: "imageResize",
 			selectImage,
@@ -4632,10 +4673,13 @@ var Vanilia = (function(exports) {
 				surface.removeEventListener("dragleave", onDragLeave);
 				surface.removeEventListener("drop", onDrop);
 				squire.removeEventListener("pasteImage", onPasteImage);
+				squire.removeEventListener("willPaste", onWillPaste);
 				document.removeEventListener("pointerdown", onDocPointerDown, true);
 				document.removeEventListener("keydown", onDocKeyDown, true);
 				window.removeEventListener("scroll", onViewportChange, true);
 				window.removeEventListener("resize", onViewportChange);
+				window.visualViewport?.removeEventListener("resize", onViewportChange);
+				window.visualViewport?.removeEventListener("scroll", onViewportChange);
 				box.remove();
 				toolbar.remove();
 			}
@@ -4657,7 +4701,7 @@ var Vanilia = (function(exports) {
 		"image",
 		"find"
 	]);
-	function createBubbleMenuExtension({ squire, surface, overlayHost, onCommand, onOpenLink, isImageSelected, renderIcon = icon, label = "Text formatting", renderButtons, runCommand, syncButtons }) {
+	function createBubbleMenuExtension({ squire, surface, overlayHost, editorToolbar, onCommand, onOpenLink, isImageSelected, renderIcon = icon, label = "Text formatting", renderButtons, runCommand, syncButtons }) {
 		const anchorName = `--ve-sel-anchor-${++anchorCounter}`;
 		const anchor = document.createElement("div");
 		anchor.className = "ve-virtual-anchor";
@@ -4670,13 +4714,13 @@ var Vanilia = (function(exports) {
 		menu.setAttribute("aria-label", label);
 		if (SUPPORTS_ANCHOR) menu.style.setProperty("position-anchor", anchorName);
 		const defaultButtons = () => `
-    <button type="button" class="ve-btn ve-btn--sm" data-cmd="bold" title="Bold (Ctrl+B)">${renderIcon("bold", 14)}</button>
-    <button type="button" class="ve-btn ve-btn--sm" data-cmd="italic" title="Italic (Ctrl+I)">${renderIcon("italic", 14)}</button>
-    <button type="button" class="ve-btn ve-btn--sm" data-cmd="underline" title="Underline (Ctrl+U)">${renderIcon("underline", 14)}</button>
-    <button type="button" class="ve-btn ve-btn--sm" data-cmd="strike" title="Strikethrough">${renderIcon("strike", 14)}</button>
-    <button type="button" class="ve-btn ve-btn--sm" data-cmd="code" title="Code">${renderIcon("code", 14)}</button>
+    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="bold" title="Bold (Ctrl+B)">${renderIcon("bold", 14)}</button>
+    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="italic" title="Italic (Ctrl+I)">${renderIcon("italic", 14)}</button>
+    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="underline" title="Underline (Ctrl+U)">${renderIcon("underline", 14)}</button>
+    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="strike" title="Strikethrough">${renderIcon("strike", 14)}</button>
+    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="code" title="Code">${renderIcon("code", 14)}</button>
     <span class="ve-sep"></span>
-    <button type="button" class="ve-btn ve-btn--sm" data-cmd="link" title="Link (Ctrl+K)">${renderIcon("link", 14)}</button>
+    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="link" title="Link (Ctrl+K)">${renderIcon("link", 14)}</button>
   `;
 		let empty = false;
 		let visible = false;
@@ -4768,26 +4812,45 @@ var Vanilia = (function(exports) {
 			syncActive();
 			const touch = window.matchMedia("(pointer: coarse)").matches;
 			const viewport = window.visualViewport;
+			const vpLeft = viewport?.offsetLeft ?? 0;
+			const vpWidth = viewport?.width ?? window.innerWidth;
 			const topEdge = (viewport?.offsetTop ?? 0) + 8;
 			const bottomEdge = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - 8;
 			if (rect.bottom < topEdge || rect.top > bottomEdge) {
 				hide();
 				return;
 			}
+			let minTop = topEdge;
+			if (editorToolbar && !editorToolbar.hidden) {
+				const tbRect = editorToolbar.getBoundingClientRect();
+				if (tbRect.height > 0 && tbRect.bottom > minTop && tbRect.top < rect.top) minTop = tbRect.bottom + 4;
+			}
 			if (SUPPORTS_ANCHOR && !touch) {
+				menu.style.setProperty("position-anchor", anchorName);
+				menu.style.top = "";
+				menu.style.left = "";
 				anchor.style.top = `${rect.top}px`;
 				anchor.style.left = `${rect.left}px`;
 				anchor.style.width = `${Math.max(1, rect.width)}px`;
 				anchor.style.height = `${Math.max(1, rect.height)}px`;
 				show();
+				const menuHeight = menu.getBoundingClientRect().height || 38;
+				const wouldOverlapAbove = rect.top - menuHeight - 8 < minTop;
+				const fitsBelow = rect.bottom + 8 + menuHeight <= bottomEdge;
+				menu.classList.toggle("is-flipped", wouldOverlapAbove && fitsBelow);
 			} else {
+				menu.style.removeProperty("position-anchor");
+				menu.classList.remove("is-flipped");
 				show();
 				const menuRect = menu.getBoundingClientRect();
 				let top = touch ? rect.bottom + 32 : rect.top - menuRect.height - 8;
+				if (!touch && top < minTop) top = rect.bottom + 8;
 				if (top < topEdge) top = rect.bottom + 8;
 				top = Math.max(topEdge, Math.min(top, bottomEdge - menuRect.height));
+				const minLeft = vpLeft + 8;
+				const maxLeft = Math.max(minLeft, vpLeft + vpWidth - menuRect.width - 8);
 				let left = rect.left + rect.width / 2 - menuRect.width / 2;
-				left = Math.max(8, Math.min(left, window.innerWidth - menuRect.width - 8));
+				left = Math.max(minLeft, Math.min(left, maxLeft));
 				menu.style.top = `${Math.round(top)}px`;
 				menu.style.left = `${Math.round(left)}px`;
 			}
@@ -4826,17 +4889,27 @@ var Vanilia = (function(exports) {
 		};
 	}
 	// src/extensions/mobile-fullscreen.ts
+	const INTERNAL_EVENTS$1 = [
+		"input",
+		"change",
+		"beforeinput",
+		"submit",
+		"invalid"
+	];
 	/** Reparent the existing editor chrome, never the form-associated custom element. */
-	function createMobileFullscreenExtension({ host, root, surface, squire, t, getHTML }) {
+	function createMobileFullscreenExtension({ host, root, surface, squire, t, getHTML, withInternalFocus = (fn) => fn(), onClose, isDisabled, isReadOnly }) {
 		const mobile = window.matchMedia("(width < 640px) and (pointer: coarse)");
 		const dialog = document.createElement("dialog");
 		dialog.className = "ve-fullscreen";
 		dialog.setAttribute("data-ignore", "");
+		const stopInternal = (event) => event.stopPropagation();
+		for (const type of INTERNAL_EVENTS$1) dialog.addEventListener(type, stopInternal);
 		const bar = document.createElement("div");
 		bar.className = "ve-fullscreen-bar";
 		const title = document.createElement("h1");
 		const toggle = document.createElement("button");
 		toggle.type = "button";
+		toggle.setAttribute("form", "ve-no-form");
 		toggle.className = "ve-btn ve-btn--text";
 		bar.append(title, toggle);
 		root.prepend(bar);
@@ -4847,18 +4920,34 @@ var Vanilia = (function(exports) {
 		content.className = "ve-prose ve-preview-content";
 		const edit = document.createElement("button");
 		edit.type = "button";
+		edit.setAttribute("form", "ve-no-form");
 		edit.className = "ve-btn ve-btn--text ve-preview-edit";
 		edit.setAttribute("aria-haspopup", "dialog");
 		preview.append(content, edit);
 		root.before(preview);
 		host.append(dialog);
+		const toolbar = root.querySelector(".ve-toolbar");
 		let slot = null;
 		let destroyed = false;
 		let openFrame = 0;
 		let previewHTML = null;
 		let previewPlaceholder = "";
 		const viewport = window.visualViewport;
-		const enabled = () => host.hasAttribute("mobile-fullscreen") && mobile.matches && !host.hasAttribute("disabled") && !host.matches(":disabled");
+		const checkDisabled = () => isDisabled ? isDisabled() : host.hasAttribute("disabled") || host.matches(":disabled");
+		const checkReadOnly = () => isReadOnly ? isReadOnly() : host.hasAttribute("readonly");
+		const canStayOpen = () => host.hasAttribute("mobile-fullscreen") && !checkDisabled() && !checkReadOnly();
+		const enabled = () => canStayOpen() && mobile.matches;
+		function syncToolbarScroll() {
+			if (!toolbar) return;
+			if (!dialog.open) {
+				toolbar.removeAttribute("data-scroll-left");
+				toolbar.removeAttribute("data-scroll-right");
+				return;
+			}
+			const overflow = toolbar.scrollWidth - toolbar.clientWidth > 1;
+			toolbar.toggleAttribute("data-scroll-left", overflow && toolbar.scrollLeft > 1);
+			toolbar.toggleAttribute("data-scroll-right", overflow && toolbar.scrollLeft + toolbar.clientWidth < toolbar.scrollWidth - 1);
+		}
 		function bookmark() {
 			const { startContainer, startOffset, endContainer, endOffset } = squire.getSelection();
 			return () => {
@@ -4875,9 +4964,13 @@ var Vanilia = (function(exports) {
 			toggle.textContent = t("done");
 			edit.textContent = t("edit");
 			edit.setAttribute("aria-label", `${t("edit")}: ${t("editor")}`);
-			edit.disabled = host.hasAttribute("disabled") || host.matches(":disabled");
-			if (dialog.open && !enabled()) dialog.close();
-			if (!dialog.open) {
+			edit.disabled = checkDisabled() || checkReadOnly();
+			if (dialog.open && !canStayOpen()) dialog.close();
+			if (dialog.open) {
+				position();
+				syncToolbarScroll();
+			} else {
+				syncToolbarScroll();
 				const html = getHTML();
 				const placeholder = host.getAttribute("placeholder") || t("placeholder");
 				if (html !== previewHTML || placeholder !== previewPlaceholder) {
@@ -4897,34 +4990,44 @@ var Vanilia = (function(exports) {
 			dialog.style.left = `${viewport?.offsetLeft ?? 0}px`;
 			dialog.style.width = `${viewport?.width ?? window.innerWidth}px`;
 			dialog.style.height = `${viewport?.height ?? window.innerHeight}px`;
+			syncToolbarScroll();
 		}
 		function open() {
 			if (destroyed || dialog.open || !enabled() || root.parentElement === dialog) return;
-			const restoreSelection = bookmark();
-			slot = document.createComment("editor");
-			root.before(slot);
-			dialog.append(root);
-			dialog.showModal();
-			position();
-			refresh();
-			restoreSelection();
-			squire.focus();
+			withInternalFocus(() => {
+				const restoreSelection = bookmark();
+				slot = document.createComment("editor");
+				root.before(slot);
+				dialog.append(root);
+				dialog.showModal();
+				position();
+				refresh();
+				restoreSelection();
+				squire.focus();
+			});
+			requestAnimationFrame(syncToolbarScroll);
 			viewport?.addEventListener("resize", position);
 			viewport?.addEventListener("scroll", position);
 			window.addEventListener("resize", position);
 		}
 		function restore() {
 			if (!slot) return;
-			const restoreSelection = bookmark();
-			for (const popover of root.querySelectorAll(":popover-open")) popover.hidePopover();
-			slot.replaceWith(root);
-			slot = null;
-			restoreSelection();
-			viewport?.removeEventListener("resize", position);
-			viewport?.removeEventListener("scroll", position);
-			window.removeEventListener("resize", position);
-			refresh();
-			if (!destroyed && enabled()) edit.focus({ preventScroll: true });
+			withInternalFocus(() => {
+				const restoreSelection = bookmark();
+				for (const popover of root.querySelectorAll(":popover-open")) popover.hidePopover();
+				slot.replaceWith(root);
+				slot = null;
+				restoreSelection();
+				viewport?.removeEventListener("resize", position);
+				viewport?.removeEventListener("scroll", position);
+				window.removeEventListener("resize", position);
+				refresh();
+				if (!destroyed) {
+					if (enabled()) edit.focus({ preventScroll: true });
+					else if (!checkDisabled()) surface.focus({ preventScroll: true });
+				}
+			});
+			if (!destroyed) onClose?.();
 		}
 		function onToggle() {
 			if (dialog.open) dialog.close();
@@ -4966,6 +5069,7 @@ var Vanilia = (function(exports) {
 		mobile.addEventListener("change", refresh);
 		dialog.addEventListener("touchstart", onTouchStart, { passive: true });
 		dialog.addEventListener("touchmove", onTouchMove, { passive: false });
+		toolbar?.addEventListener("scroll", syncToolbarScroll, { passive: true });
 		refresh();
 		return {
 			refresh,
@@ -4990,6 +5094,8 @@ var Vanilia = (function(exports) {
 				dialog.removeEventListener("close", restore);
 				dialog.removeEventListener("touchstart", onTouchStart);
 				dialog.removeEventListener("touchmove", onTouchMove);
+				toolbar?.removeEventListener("scroll", syncToolbarScroll);
+				for (const type of INTERNAL_EVENTS$1) dialog.removeEventListener(type, stopInternal);
 				dialog.remove();
 				bar.remove();
 				preview.remove();
@@ -5003,32 +5109,41 @@ var Vanilia = (function(exports) {
 	* Highlights matches directly in the browser paint layer without mutating `contenteditable`.
 	*/
 	const SUPPORTS_HIGHLIGHTS = typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
-	function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon = icon, t = defaultTranslate }) {
+	function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon = icon, t = defaultTranslate, isEditable = () => true, withInternalFocus = (fn) => fn() }) {
 		const bar = document.createElement("div");
 		bar.className = "ve-find-bar";
 		bar.hidden = true;
 		bar.innerHTML = `
     <div class="ve-find-row">
-      <input type="search" class="ve-input ve-input--sm" data-find-input data-ve-placeholder="findPlaceholder" data-ve-aria-label="findLabel" />
+      <input type="search" form="ve-no-form" class="ve-input ve-input--sm" data-find-input data-ve-placeholder="findPlaceholder" data-ve-aria-label="findLabel" />
       <span class="ve-find-count" data-find-count></span>
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-action="prev" data-ve-title="previousMatch" data-ve-aria-label="previousMatch">↑</button>
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-action="next" data-ve-title="nextMatch" data-ve-aria-label="nextMatch">↓</button>
-      <input type="text" class="ve-input ve-input--sm" data-replace-input data-ve-placeholder="replacePlaceholder" data-ve-aria-label="replaceLabel" />
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace" data-ve-text="replace"></button>
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace-all" data-ve-text="replaceAll"></button>
-      <button type="button" class="ve-btn ve-btn--sm" data-action="close" data-ve-title="close" data-ve-aria-label="close">${renderIcon("x", 14)}</button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="prev" data-ve-title="previousMatch" data-ve-aria-label="previousMatch">↑</button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="next" data-ve-title="nextMatch" data-ve-aria-label="nextMatch">↓</button>
+      <input type="text" form="ve-no-form" class="ve-input ve-input--sm" data-replace-input data-ve-placeholder="replacePlaceholder" data-ve-aria-label="replaceLabel" />
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace" data-ve-text="replace"></button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace-all" data-ve-text="replaceAll"></button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-action="close" data-ve-title="close" data-ve-aria-label="close">${renderIcon("x", 14)}</button>
     </div>
   `;
 		applyLabels(bar, t);
 		barSlot.appendChild(bar);
 		const findInput = bar.querySelector("[data-find-input]");
 		const replaceInput = bar.querySelector("[data-replace-input]");
+		const replaceBtn = bar.querySelector("[data-action=\"replace\"]");
+		const replaceAllBtn = bar.querySelector("[data-action=\"replace-all\"]");
 		const countEl = bar.querySelector("[data-find-count]");
 		const zeroCount = () => t("matchCount", {
 			current: 0,
 			total: 0
 		});
 		countEl.textContent = zeroCount();
+		function syncEditable() {
+			const editable = isEditable();
+			replaceInput.disabled = !editable;
+			replaceBtn.disabled = !editable;
+			replaceAllBtn.disabled = !editable;
+		}
+		syncEditable();
 		let matches = [];
 		let activeIndex = -1;
 		function clearHighlights() {
@@ -5086,7 +5201,7 @@ var Vanilia = (function(exports) {
 			paintHighlights();
 		}
 		function replaceCurrent() {
-			if (activeIndex < 0 || !matches[activeIndex]) return;
+			if (!isEditable() || activeIndex < 0 || !matches[activeIndex]) return;
 			const replacement = replaceInput.value;
 			squire.saveUndoState();
 			computeMatches();
@@ -5098,7 +5213,7 @@ var Vanilia = (function(exports) {
 			computeMatches();
 		}
 		function replaceAll() {
-			if (!matches.length) return;
+			if (!isEditable() || !matches.length) return;
 			const replacement = replaceInput.value;
 			squire.saveUndoState();
 			computeMatches();
@@ -5112,6 +5227,7 @@ var Vanilia = (function(exports) {
 			computeMatches();
 		}
 		function open() {
+			syncEditable();
 			bar.hidden = false;
 			const selected = window.getSelection()?.toString().trim();
 			if (selected && !selected.includes("\n")) findInput.value = selected;
@@ -5120,11 +5236,14 @@ var Vanilia = (function(exports) {
 			findInput.select();
 		}
 		function close() {
-			bar.hidden = true;
-			clearHighlights();
-			matches = [];
-			activeIndex = -1;
-			squire.focus();
+			withInternalFocus(() => {
+				bar.hidden = true;
+				clearHighlights();
+				matches = [];
+				activeIndex = -1;
+				if (isEditable()) squire.focus();
+				else surface.focus();
+			});
 		}
 		function toggle() {
 			if (bar.hidden) open();
@@ -5134,6 +5253,7 @@ var Vanilia = (function(exports) {
 		findInput.addEventListener("keydown", (e) => {
 			if (e.key === "Enter") {
 				e.preventDefault();
+				if (e.isComposing || e.keyCode === 229) return;
 				step(e.shiftKey ? -1 : 1);
 			} else if (e.key === "Escape") {
 				e.preventDefault();
@@ -5143,6 +5263,7 @@ var Vanilia = (function(exports) {
 		replaceInput.addEventListener("keydown", (e) => {
 			if (e.key === "Enter") {
 				e.preventDefault();
+				if (e.isComposing || e.keyCode === 229) return;
 				replaceCurrent();
 			} else if (e.key === "Escape") {
 				e.preventDefault();
@@ -5177,6 +5298,7 @@ var Vanilia = (function(exports) {
 			open,
 			close,
 			toggle,
+			syncEditable,
 			destroy() {
 				clearHighlights();
 				squire.removeEventListener("input", onEditorInput);
@@ -5574,6 +5696,30 @@ var Vanilia = (function(exports) {
 	// src/vanilia-editor.ts
 	/** Built-in commands that a shortcut can run. */
 	const COMMANDS = /* @__PURE__ */ new Set([...BUTTON_NAMES, ...BUTTONLESS_COMMANDS]);
+	/** Internal form/input events stopped at the Light DOM boundary so only normalized host events escape. */
+	const INTERNAL_EVENTS = [
+		"input",
+		"change",
+		"beforeinput",
+		"submit",
+		"invalid"
+	];
+	/** Events that would let Squire change a readonly surface. */
+	const READONLY_BLOCKED_EVENTS = [
+		"beforeinput",
+		"paste",
+		"cut",
+		"drop",
+		"keydown"
+	];
+	/** Keys Squire handles itself to change content. */
+	const READONLY_BLOCKED_KEYS = /* @__PURE__ */ new Set([
+		"Backspace",
+		"Delete",
+		"Enter",
+		"Process",
+		"Dead"
+	]);
 	/**
 	* <vanilia-editor> — Form-Associated Custom Element (ElementInternals)
 	* powered by vendored Fastmail Squire + modular modern Web/CSS API extensions.
@@ -5584,7 +5730,9 @@ var Vanilia = (function(exports) {
 		static observedAttributes = [
 			"placeholder",
 			"disabled",
+			"readonly",
 			"required",
+			"value",
 			"upload-url",
 			"toolbar",
 			"bubble-menu",
@@ -5662,6 +5810,8 @@ var Vanilia = (function(exports) {
 		#imagePopover = null;
 		#fileInput = null;
 		#initialHTML = "";
+		/** The rendered default content; differing content means the user edited it. */
+		#defaultHTML = "";
 		#pendingValue = null;
 		#savedRange = null;
 		#stopPositioningPopover = null;
@@ -5672,6 +5822,14 @@ var Vanilia = (function(exports) {
 		#mounted = false;
 		#waitingForParse = false;
 		#uploadHandler = null;
+		#formDisabled = false;
+		#customValidity = "";
+		#lastNotifiedHTML = null;
+		#lastEmittedStateKey = null;
+		#stateEventQueued = false;
+		#hasFocus = false;
+		#valueAtFocus = null;
+		#suppressBlur = 0;
 		constructor() {
 			super();
 			this.#internals = this.attachInternals();
@@ -5730,11 +5888,48 @@ var Vanilia = (function(exports) {
 		get form() {
 			return this.#internals.form;
 		}
+		get name() {
+			return this.getAttribute("name") ?? "";
+		}
+		set name(value) {
+			this.setAttribute("name", value);
+		}
+		get disabled() {
+			return this.hasAttribute("disabled");
+		}
+		set disabled(value) {
+			this.toggleAttribute("disabled", Boolean(value));
+		}
+		get required() {
+			return this.hasAttribute("required");
+		}
+		set required(value) {
+			this.toggleAttribute("required", Boolean(value));
+		}
+		get readOnly() {
+			return this.hasAttribute("readonly");
+		}
+		set readOnly(value) {
+			this.toggleAttribute("readonly", Boolean(value));
+		}
+		get type() {
+			return this.localName || "vanilia-editor";
+		}
+		get labels() {
+			return this.#internals.labels;
+		}
+		get willValidate() {
+			return !this.readOnly && this.#internals.willValidate;
+		}
 		get validity() {
 			return this.#internals.validity;
 		}
 		get validationMessage() {
 			return this.#internals.validationMessage;
+		}
+		setCustomValidity(message) {
+			this.#customValidity = String(message ?? "");
+			this.#syncFormState();
 		}
 		checkValidity() {
 			return this.#internals.checkValidity();
@@ -5743,6 +5938,7 @@ var Vanilia = (function(exports) {
 			return this.#internals.reportValidity();
 		}
 		connectedCallback() {
+			this.#upgradeProperties();
 			if (this.#mounted) {
 				this.#syncFormState();
 				return;
@@ -5768,7 +5964,31 @@ var Vanilia = (function(exports) {
 			this.#buildDOM();
 			this.#initEditor();
 			this.#mounted = true;
+			const onHostClick = (e) => {
+				if (e.target !== this || this.#isDisabled()) return;
+				this.focus();
+			};
+			const onFocusIn = () => {
+				if (!this.#hasFocus) {
+					this.#hasFocus = true;
+					this.#valueAtFocus = this.getHTML();
+				}
+			};
+			const onFocusOut = (e) => {
+				if (this.#suppressBlur > 0) return;
+				const next = e.relatedTarget;
+				if (next instanceof Node && this.contains(next)) return;
+				if (!this.#hasFocus) return;
+				this.#hasFocus = false;
+				this.#commitChangeIfDirty();
+			};
+			this.addEventListener("click", onHostClick);
+			this.addEventListener("focusin", onFocusIn);
+			this.addEventListener("focusout", onFocusOut);
 			this.#unsubscribers = [
+				() => this.removeEventListener("click", onHostClick),
+				() => this.removeEventListener("focusin", onFocusIn),
+				() => this.removeEventListener("focusout", onFocusOut),
 				onIconsChange(() => this.#refreshIcons()),
 				onLabelsChange(() => this.#refreshLabels()),
 				onButtonsChange(() => this.#renderButtons()),
@@ -5776,27 +5996,42 @@ var Vanilia = (function(exports) {
 			];
 			this.#bindShortcuts();
 			if (this.#initialHTML) this.setHTML(this.#initialHTML, { silent: true });
-			this.#applyDisabled(this.hasAttribute("disabled"));
+			this.#lastNotifiedHTML = this.getHTML();
+			this.#defaultHTML = this.#lastNotifiedHTML;
+			this.#applyEditableState();
 			this.#syncFormState();
 			this.#syncToolbar();
+			this.#queueStateEvent();
 		}
 		disconnectedCallback() {
 			if (this.#squire) this.#pendingValue = this.getHTML();
 			this.#teardown();
 		}
-		attributeChangedCallback(name, _oldVal, newVal) {
+		attributeChangedCallback(name, oldVal, newVal) {
 			if (!this.#mounted) return;
 			if (name === "placeholder") this.#syncPlaceholder();
-			else if (name === "disabled") this.#applyDisabled(newVal !== null);
-			else if (name === "required") this.#syncFormState();
-			else if (name === "toolbar" || name === "bubble-menu" || name === "shortcuts") this.#renderButtons();
+			else if (name === "disabled" || name === "readonly") {
+				this.#applyEditableState();
+				this.#syncFormState();
+			} else if (name === "required") this.#syncFormState();
+			else if (name === "value") {
+				if (newVal === oldVal) return;
+				const pristine = this.getHTML() === this.#defaultHTML;
+				this.#initialHTML = newVal ?? "";
+				if (pristine) {
+					this.setHTML(this.#initialHTML, { silent: true });
+					this.#defaultHTML = this.getHTML();
+				}
+			} else if (name === "toolbar" || name === "bubble-menu" || name === "shortcuts") this.#renderButtons();
 			this.#mobileFullscreen?.refresh();
 		}
 		formDisabledCallback(disabled) {
-			this.#applyDisabled(disabled);
+			this.#formDisabled = disabled;
+			this.#applyEditableState();
 		}
 		formResetCallback() {
 			this.setHTML(this.#initialHTML || "");
+			this.#defaultHTML = this.getHTML();
 		}
 		formStateRestoreCallback(state) {
 			if (typeof state === "string") this.setHTML(state);
@@ -5822,20 +6057,22 @@ var Vanilia = (function(exports) {
 			this.#squire.setHTML(html || "");
 			this.#syncFormState();
 			this.#syncToolbar();
-			if (silent) this.#emitStateEvent();
-			else this.#emitUpdate();
+			if (silent) {
+				this.#lastNotifiedHTML = this.getHTML();
+				this.#queueStateEvent();
+			} else this.#emitUpdate();
 		}
 		/**
 		* Run a command, or the custom button of that name. `arg` is the URL for `makeLink`.
 		*/
 		exec(command, arg) {
-			if (!this.#squire || this.hasAttribute("disabled")) return;
+			if (!this.#squire || this.#isDisabled() || this.readOnly && command !== "find") return;
 			const custom = this.#customButton(command);
 			if (custom) {
 				if (this.#safeCall(custom, "isEnabled") === false) return;
 				custom.run(this);
 				this.#syncToolbar();
-				this.#emitStateEvent();
+				this.#queueStateEvent();
 				return;
 			}
 			if (command === "link") {
@@ -5944,14 +6181,80 @@ var Vanilia = (function(exports) {
 		getSelectedText() {
 			return this.#squire?.getSelectedText() ?? "";
 		}
-		focus() {
-			if (!this.#mobileFullscreen?.focus()) this.#squire?.focus();
+		focus(options) {
+			if (this.#isDisabled()) return;
+			if (!this.#mobileFullscreen?.focus()) {
+				if (options || this.readOnly) this.#surface?.focus(options);
+				else this.#squire?.focus();
+			}
+		}
+		#upgradeProperties() {
+			for (const prop of [
+				"value",
+				"name",
+				"disabled",
+				"required",
+				"readOnly",
+				"toolbar",
+				"bubbleMenu",
+				"theme",
+				"onImageUpload"
+			]) if (Object.prototype.hasOwnProperty.call(this, prop)) {
+				const val = this[prop];
+				delete this[prop];
+				this[prop] = val;
+			}
+		}
+		#isDisabled() {
+			if (this.hasAttribute("disabled") || this.#formDisabled) return true;
+			try {
+				return this.matches(":disabled");
+			} catch {
+				return false;
+			}
+		}
+		#allowsImageDropAndPaste() {
+			if (this.#isDisabled() || this.readOnly) return false;
+			if (this.getAttribute("toolbar")?.trim() === "none") return true;
+			return this.#toolbarItems().includes("image") || this.#bubbleItems().includes("image");
+		}
+		#withInternalFocus(fn) {
+			this.#suppressBlur += 1;
+			try {
+				return fn();
+			} finally {
+				this.#suppressBlur -= 1;
+			}
+		}
+		#commitChangeIfDirty() {
+			const current = this.getHTML();
+			if (this.#valueAtFocus !== null && current !== this.#valueAtFocus) {
+				this.#valueAtFocus = current;
+				this.dispatchEvent(new Event("change", {
+					bubbles: true,
+					composed: true
+				}));
+			}
 		}
 		#buildDOM() {
-			this.innerHTML = "";
 			const root = document.createElement("div");
 			root.className = "ve-root";
 			root.setAttribute("data-ignore", "");
+			const stopInternal = (e) => e.stopPropagation();
+			for (const type of INTERNAL_EVENTS) root.addEventListener(type, stopInternal);
+			const blockReadOnlyEdit = (e) => {
+				if (!this.readOnly || !e.target.closest?.(".ve-surface")) return;
+				if (e instanceof KeyboardEvent) {
+					if (e.key === "Tab") {
+						e.stopPropagation();
+						return;
+					}
+					if (!(e.key.length === 1 && !e.ctrlKey && !e.metaKey) && !READONLY_BLOCKED_KEYS.has(e.key)) return;
+				}
+				e.preventDefault();
+				e.stopPropagation();
+			};
+			for (const type of READONLY_BLOCKED_EVENTS) root.addEventListener(type, blockReadOnlyEdit, true);
 			root.innerHTML = `
       <div class="ve-toolbar" role="toolbar" data-ve-aria-label="toolbar"></div>
 
@@ -5971,27 +6274,27 @@ var Vanilia = (function(exports) {
         <span class="ve-metrics" data-metrics></span>
       </div>
 
-      <input type="file" accept="image/*" hidden data-file-input />
+      <input type="file" form="ve-no-form" accept="image/*" hidden data-file-input />
 
       <div class="ve-popover ve-form-popover" popover="auto" data-link-popover>
-        <form class="ve-popover-form" data-link-form>
+        <div role="group" class="ve-popover-form" data-link-form>
           <label class="ve-field">
             <span data-ve-text="linkUrl"></span>
-            <input type="url" class="ve-input" name="href" data-ve-placeholder="linkUrlPlaceholder" required />
+            <input type="url" form="ve-no-form" class="ve-input" name="href" data-ve-placeholder="linkUrlPlaceholder" required />
           </label>
           <div class="ve-popover-actions">
-            <button type="button" class="ve-btn ve-btn--sm ve-btn--danger ve-btn--text" data-remove-link data-ve-text="removeLink" hidden></button>
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--danger ve-btn--text" data-remove-link data-ve-text="removeLink" hidden></button>
             <span class="ve-spacer"></span>
-            <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
-            <button type="submit" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-ve-text="apply"></button>
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-apply-link data-ve-text="apply"></button>
           </div>
-        </form>
+        </div>
       </div>
 
       <div class="ve-popover ve-form-popover" popover="auto" data-image-popover>
-        <form class="ve-popover-form" data-image-form>
+        <div role="group" class="ve-popover-form" data-image-form>
           <div class="ve-upload-row">
-            <button type="button" class="ve-btn ve-btn--text ve-btn--upload" data-pick-file>
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--text ve-btn--upload" data-pick-file>
               ${this.#icon("upload", 15)}
               <span data-ve-text="chooseImageFile"></span>
             </button>
@@ -5999,21 +6302,21 @@ var Vanilia = (function(exports) {
           <div class="ve-divider-label"><span data-ve-text="orPasteUrl"></span></div>
           <label class="ve-field">
             <span data-ve-text="imageUrl"></span>
-            <input type="url" class="ve-input" name="src" data-ve-placeholder="imageUrlPlaceholder" required />
+            <input type="url" form="ve-no-form" class="ve-input" name="src" data-ve-placeholder="imageUrlPlaceholder" required />
           </label>
           <label class="ve-field">
             <span data-ve-text="altText"></span>
-            <input type="text" class="ve-input" name="alt" data-ve-placeholder="altTextPlaceholder" />
+            <input type="text" form="ve-no-form" class="ve-input" name="alt" data-ve-placeholder="altTextPlaceholder" />
           </label>
           <div class="ve-popover-actions">
             <span class="ve-spacer"></span>
-            <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
-            <button type="submit" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-ve-text="insert"></button>
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-insert-image data-ve-text="insert"></button>
           </div>
-        </form>
+        </div>
       </div>
     `;
-			this.appendChild(root);
+			this.replaceChildren(root);
 			this.#root = root;
 			this.#toolbar = root.querySelector(".ve-toolbar");
 			this.#surface = root.querySelector(".ve-surface");
@@ -6048,9 +6351,12 @@ var Vanilia = (function(exports) {
 				onChange: onEditorMutate,
 				onSelectChange: () => {
 					this.#syncToolbar();
-					this.#emitStateEvent();
+					this.#queueStateEvent();
 				},
 				getUploadHandler: () => this.#resolveUploadHandler(),
+				isEditable: () => !this.#isDisabled() && !this.readOnly,
+				canInsertImages: () => this.#allowsImageDropAndPaste(),
+				withInternalFocus: (fn) => this.#withInternalFocus(fn),
 				renderIcon: this.#icon,
 				t: this.#t,
 				onStatus: (msg) => {
@@ -6061,6 +6367,7 @@ var Vanilia = (function(exports) {
 				squire,
 				surface,
 				overlayHost,
+				editorToolbar: this.#toolbar,
 				onCommand: onEditorMutate,
 				onOpenLink: () => this.#openLinkPopover(),
 				isImageSelected: () => Boolean(this.#imageResize?.getSelectedImage()),
@@ -6075,6 +6382,8 @@ var Vanilia = (function(exports) {
 				barSlot: this.#root.querySelector(".ve-find-slot"),
 				squire,
 				onChange: onEditorMutate,
+				isEditable: () => !this.#isDisabled() && !this.readOnly,
+				withInternalFocus: (fn) => this.#withInternalFocus(fn),
 				renderIcon: this.#icon,
 				t: this.#t
 			});
@@ -6089,13 +6398,17 @@ var Vanilia = (function(exports) {
 				surface,
 				squire,
 				t: this.#t,
-				getHTML: () => this.getHTML()
+				getHTML: () => this.getHTML(),
+				withInternalFocus: (fn) => this.#withInternalFocus(fn),
+				onClose: () => this.#commitChangeIfDirty(),
+				isDisabled: () => this.#isDisabled(),
+				isReadOnly: () => this.readOnly
 			});
 			this.#extensions.push(this.#mobileFullscreen);
 			this.#bindShortcuts();
 			const onSelectionState = () => {
 				this.#syncToolbar();
-				this.#emitStateEvent();
+				this.#queueStateEvent();
 			};
 			squire.addEventListener("input", onEditorMutate);
 			squire.addEventListener("pathChange", onSelectionState);
@@ -6106,12 +6419,6 @@ var Vanilia = (function(exports) {
 				this.#canUndo = Boolean(detail?.canUndo);
 				this.#canRedo = Boolean(detail?.canRedo);
 				onSelectionState();
-			});
-			squire.addEventListener("blur", () => {
-				this.dispatchEvent(new Event("change", {
-					bubbles: true,
-					composed: true
-				}));
 			});
 		}
 		#bindUIEvents() {
@@ -6127,24 +6434,36 @@ var Vanilia = (function(exports) {
 				if (!btn || btn.disabled) return;
 				this.exec(btn.dataset.cmd);
 			});
-			const linkForm = linkPopover.querySelector("[data-link-form]");
-			const hrefInput = linkForm.querySelector("input[name=\"href\"]");
+			const hrefInput = linkPopover.querySelector("[data-link-form]").querySelector("input[name=\"href\"]");
+			const applyLinkBtn = linkPopover.querySelector("[data-apply-link]");
 			const removeLinkBtn = linkPopover.querySelector("[data-remove-link]");
-			linkForm.addEventListener("submit", (e) => {
-				e.preventDefault();
+			const submitLink = () => {
+				if (!hrefInput.reportValidity()) return;
 				const href = hrefInput.value.trim();
 				if (!isSafeUrl(href, "link")) return;
-				this.#hidePopover(linkPopover);
-				this.#restoreLinkRange();
+				this.#withInternalFocus(() => {
+					this.#hidePopover(linkPopover);
+					this.#restoreLinkRange();
+				});
 				this.exec("makeLink", href);
+			};
+			applyLinkBtn.addEventListener("click", submitLink);
+			hrefInput.addEventListener("keydown", (e) => {
+				if (e.key === "Enter") {
+					e.preventDefault();
+					if (e.isComposing || e.keyCode === 229) return;
+					submitLink();
+				}
 			});
 			removeLinkBtn.addEventListener("click", () => {
-				this.#hidePopover(linkPopover);
-				this.#restoreLinkRange();
+				this.#withInternalFocus(() => {
+					this.#hidePopover(linkPopover);
+					this.#restoreLinkRange();
+				});
 				this.exec("removeLink");
 			});
 			this.#surface.addEventListener("click", (e) => {
-				if (e.button !== 0 || !this.#squire || this.hasAttribute("disabled")) return;
+				if (e.button !== 0 || !this.#squire || this.#isDisabled()) return;
 				const anchor = e.target.closest?.("a[href]");
 				if (!anchor || !this.#surface.contains(anchor)) return;
 				if (e.ctrlKey || e.metaKey) {
@@ -6153,6 +6472,7 @@ var Vanilia = (function(exports) {
 					if (isSafeUrl(href, "link")) window.open(href, "_blank", "noopener,noreferrer");
 					return;
 				}
+				if (this.readOnly) return;
 				requestAnimationFrame(() => {
 					const selection = document.getSelection();
 					const node = selection?.anchorNode;
@@ -6164,31 +6484,49 @@ var Vanilia = (function(exports) {
 				});
 			});
 			linkPopover.querySelector("[data-close-popover]").addEventListener("click", () => {
-				this.#hidePopover(linkPopover);
-				this.#linkRange = null;
-				this.#restoreSavedRange();
+				this.#withInternalFocus(() => {
+					this.#hidePopover(linkPopover);
+					this.#linkRange = null;
+					this.#restoreSavedRange();
+				});
 			});
-			const imageForm = imagePopover.querySelector("[data-image-form]");
-			const srcInput = imageForm.querySelector("input[name=\"src\"]");
-			const altInput = imageForm.querySelector("input[name=\"alt\"]");
-			imageForm.addEventListener("submit", (e) => {
-				e.preventDefault();
+			const imageGroup = imagePopover.querySelector("[data-image-form]");
+			const srcInput = imageGroup.querySelector("input[name=\"src\"]");
+			const altInput = imageGroup.querySelector("input[name=\"alt\"]");
+			const insertImageBtn = imagePopover.querySelector("[data-insert-image]");
+			const submitImage = () => {
+				if (!srcInput.reportValidity()) return;
 				const src = srcInput.value.trim();
 				const alt = altInput.value.trim();
 				if (!isSafeUrl(src, "image")) return;
-				this.#hidePopover(imagePopover);
-				this.#restoreSavedRange();
+				this.#withInternalFocus(() => {
+					this.#hidePopover(imagePopover);
+					this.#restoreSavedRange();
+				});
 				this.#imageResize?.insertImageUrl(src, alt);
-				imageForm.reset();
+				srcInput.value = "";
+				altInput.value = "";
+			};
+			insertImageBtn.addEventListener("click", submitImage);
+			imageGroup.addEventListener("keydown", (e) => {
+				if (e.key === "Enter" && (e.target === srcInput || e.target === altInput)) {
+					e.preventDefault();
+					if (e.isComposing || e.keyCode === 229) return;
+					submitImage();
+				}
 			});
 			imagePopover.querySelector("[data-pick-file]").addEventListener("click", () => {
-				this.#hidePopover(imagePopover);
-				fileInput.value = "";
-				fileInput.click();
+				this.#withInternalFocus(() => {
+					this.#hidePopover(imagePopover);
+					fileInput.value = "";
+					fileInput.click();
+				});
 			});
 			imagePopover.querySelector("[data-close-popover]").addEventListener("click", () => {
-				this.#hidePopover(imagePopover);
-				this.#restoreSavedRange();
+				this.#withInternalFocus(() => {
+					this.#hidePopover(imagePopover);
+					this.#restoreSavedRange();
+				});
 			});
 			fileInput.addEventListener("change", () => {
 				const file = fileInput.files?.[0];
@@ -6279,10 +6617,13 @@ var Vanilia = (function(exports) {
 			const popover = this.#imagePopover;
 			if (!this.#squire || !popover) return;
 			this.#savedRange = this.#squire.getSelection()?.cloneRange() || null;
-			const form = popover.querySelector("[data-image-form]");
-			form.reset();
+			const group = popover.querySelector("[data-image-form]");
+			const srcInput = group.querySelector("input[name=\"src\"]");
+			const altInput = group.querySelector("input[name=\"alt\"]");
+			if (srcInput) srcInput.value = "";
+			if (altInput) altInput.value = "";
 			this.#showPopoverNearButton(popover, this.#toolbar?.querySelector("[data-cmd=\"image\"]") ?? null);
-			requestAnimationFrame(() => form.querySelector("input[name=\"src\"]")?.focus({ preventScroll: true }));
+			requestAnimationFrame(() => srcInput?.focus({ preventScroll: true }));
 		}
 		#selectedLink() {
 			const anchor = this.#selectionElement()?.closest("a");
@@ -6459,7 +6800,7 @@ var Vanilia = (function(exports) {
 		#buttonMarkup(b) {
 			const title = b.shortcut ? `${b.label} (${formatShortcut(b.shortcut)})` : b.label;
 			const keys = b.shortcut ? ` aria-keyshortcuts="${escapeAttr(ariaShortcut(b.shortcut))}"` : "";
-			return `<button type="button" class="${b.className}" data-cmd="${escapeAttr(b.name)}" title="${escapeAttr(title)}" aria-label="${escapeAttr(b.label)}"${keys}>${b.iconHTML}</button>`;
+			return `<button type="button" form="ve-no-form" class="${b.className}" data-cmd="${escapeAttr(b.name)}" title="${escapeAttr(title)}" aria-label="${escapeAttr(b.label)}"${keys}>${b.iconHTML}</button>`;
 		}
 		#renderToolbar() {
 			const toolbar = this.#toolbar;
@@ -6522,7 +6863,8 @@ var Vanilia = (function(exports) {
 		}
 		/** Pressed and disabled state of the buttons in `container`. */
 		#syncButtons(container) {
-			const editorDisabled = this.hasAttribute("disabled") || this.matches(":disabled");
+			const editorDisabled = this.#isDisabled();
+			const editorReadOnly = this.readOnly;
 			const active = this.#squire ? this.#getActiveState() : null;
 			for (const btn of container.querySelectorAll("button[data-cmd]")) {
 				const cmd = btn.dataset.cmd ?? "";
@@ -6535,7 +6877,7 @@ var Vanilia = (function(exports) {
 				} else if (active && cmd in active) isOn = active[cmd];
 				if (cmd === "undo") enabled = this.#canUndo;
 				if (cmd === "redo") enabled = this.#canRedo;
-				btn.disabled = editorDisabled || !enabled;
+				btn.disabled = editorDisabled || editorReadOnly && cmd !== "find" || !enabled;
 				if (isOn !== void 0) {
 					btn.classList.toggle("is-active", isOn);
 					btn.setAttribute("aria-pressed", String(isOn));
@@ -6580,18 +6922,37 @@ var Vanilia = (function(exports) {
 			const html = this.getHTML();
 			this.#internals.setFormValue(html, html);
 			this.#mobileFullscreen?.refresh();
+			const anchor = this.#mobileFullscreen?.validationAnchor ?? this.#surface ?? void 0;
+			if (this.readOnly) {
+				this.#internals.setValidity({});
+				return;
+			}
+			if (this.#customValidity) {
+				this.#internals.setValidity({ customError: true }, this.#customValidity, anchor);
+				return;
+			}
 			const isRequired = this.hasAttribute("required");
 			const hasContent = Boolean(this.getText() || this.#surface?.querySelector("img"));
-			if (isRequired && !hasContent) this.#internals.setValidity({ valueMissing: true }, this.#t("valueMissing"), this.#mobileFullscreen?.validationAnchor ?? this.#surface ?? void 0);
+			if (isRequired && !hasContent) this.#internals.setValidity({ valueMissing: true }, this.#t("valueMissing"), anchor);
 			else this.#internals.setValidity({});
 		}
-		#applyDisabled(disabled) {
+		#applyEditableState() {
 			if (!this.#surface || !this.#toolbar) return;
-			this.#surface.setAttribute("contenteditable", disabled ? "false" : "true");
+			const disabled = this.#isDisabled();
+			const readOnly = this.readOnly;
+			this.#surface.setAttribute("contenteditable", disabled || readOnly ? "false" : "true");
+			if (!disabled && readOnly) {
+				this.#surface.setAttribute("aria-readonly", "true");
+				this.#surface.setAttribute("tabindex", "0");
+			} else {
+				this.#surface.removeAttribute("aria-readonly");
+				this.#surface.removeAttribute("tabindex");
+			}
 			this.#root?.classList.toggle("is-disabled", disabled);
-			for (const btn of this.#toolbar.querySelectorAll("button")) btn.disabled = disabled;
-			if (!disabled) this.#syncButtons(this.#toolbar);
-			if (disabled) this.#imageResize?.deselect();
+			this.#root?.classList.toggle("is-readonly", !disabled && readOnly);
+			this.#syncButtons(this.#toolbar);
+			this.#findReplace?.syncEditable();
+			if (disabled || readOnly) this.#imageResize?.deselect();
 			this.#mobileFullscreen?.refresh();
 		}
 		#buildDetail() {
@@ -6608,8 +6969,20 @@ var Vanilia = (function(exports) {
 				canRedo: this.#canRedo
 			};
 		}
+		#queueStateEvent() {
+			if (this.#stateEventQueued) return;
+			this.#stateEventQueued = true;
+			queueMicrotask(() => {
+				this.#stateEventQueued = false;
+				if (!this.#mounted || !this.#squire) return;
+				this.#emitStateEvent();
+			});
+		}
 		#emitStateEvent() {
 			const detail = this.#buildDetail();
+			const key = JSON.stringify(detail);
+			if (key === this.#lastEmittedStateKey) return;
+			this.#lastEmittedStateKey = key;
 			this.dispatchEvent(new CustomEvent("ve:update", {
 				detail,
 				bubbles: true,
@@ -6622,11 +6995,15 @@ var Vanilia = (function(exports) {
 			}));
 		}
 		#emitUpdate() {
-			this.dispatchEvent(new Event("input", {
-				bubbles: true,
-				composed: true
-			}));
-			this.#emitStateEvent();
+			const html = this.getHTML();
+			if (html !== this.#lastNotifiedHTML) {
+				this.#lastNotifiedHTML = html;
+				this.dispatchEvent(new Event("input", {
+					bubbles: true,
+					composed: true
+				}));
+			}
+			this.#queueStateEvent();
 		}
 		#teardown() {
 			this.#stopPositioningPopover?.();
@@ -6640,6 +7017,12 @@ var Vanilia = (function(exports) {
 			this.#squire = null;
 			for (const unsubscribe of this.#unsubscribers) unsubscribe();
 			this.#unsubscribers = [];
+			this.#lastNotifiedHTML = null;
+			this.#lastEmittedStateKey = null;
+			this.#stateEventQueued = false;
+			this.#hasFocus = false;
+			this.#valueAtFocus = null;
+			this.#suppressBlur = 0;
 			this.#mounted = false;
 		}
 	};

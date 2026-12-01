@@ -42,6 +42,12 @@ export interface ImageResizeOptions {
   renderIcon?: IconRenderer;
   /** Label lookup (defaults to English). */
   t?: Translate;
+  /** Whether image selection and mutations are allowed (defaults to `true`). */
+  isEditable?: () => boolean;
+  /** Whether pasting or dropping image files is allowed (defaults to `true`). */
+  canInsertImages?: () => boolean;
+  /** Run an internal DOM/focus update without triggering an external blur/change. */
+  withInternalFocus?: <T>(fn: () => T) => T;
 }
 
 export interface ImageResizeExtension {
@@ -89,6 +95,9 @@ export function createImageResizeExtension({
   onStatus,
   renderIcon = icon,
   t = defaultTranslate,
+  isEditable = () => true,
+  canInsertImages = () => true,
+  withInternalFocus = (fn) => fn(),
 }: ImageResizeOptions): ImageResizeExtension {
   // Disable Squire's built-in DOM-polluting image resizer cleanly
   if (squire._imageResizer && typeof squire._imageResizer.destroy === "function") {
@@ -112,6 +121,7 @@ export function createImageResizeExtension({
   for (const { pos, cursor } of HANDLES) {
     const h = document.createElement("button");
     h.type = "button";
+    h.setAttribute("form", "ve-no-form");
     h.tabIndex = -1;
     h.className = `ve-img-handle ve-img-handle--${pos}`;
     h.dataset.handle = pos;
@@ -136,30 +146,46 @@ export function createImageResizeExtension({
 
     if (altEditing) {
       toolbar.innerHTML = `
-        <form class="ve-img-alt-form">
-          <input type="text" class="ve-input ve-input--sm" name="alt" placeholder="${escapeAttr(t("altInputPlaceholder"))}" value="${escapeAttr(selectedImg.getAttribute("alt") || "")}" />
-          <button type="submit" class="ve-btn ve-btn--sm ve-btn--primary" title="${escapeAttr(t("saveAlt"))}">${renderIcon("check", 14)}</button>
-          <button type="button" class="ve-btn ve-btn--sm" data-action="cancel-alt" title="${escapeAttr(t("cancel"))}">${renderIcon("x", 14)}</button>
-        </form>
+        <div role="group" class="ve-img-alt-form">
+          <input type="text" form="ve-no-form" class="ve-input ve-input--sm" name="alt" placeholder="${escapeAttr(t("altInputPlaceholder"))}" value="${escapeAttr(selectedImg.getAttribute("alt") || "")}" />
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary" data-action="save-alt" title="${escapeAttr(t("saveAlt"))}">${renderIcon("check", 14)}</button>
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-action="cancel-alt" title="${escapeAttr(t("cancel"))}">${renderIcon("x", 14)}</button>
+        </div>
       `;
-      const form = toolbar.querySelector("form")!;
-      const input = form.querySelector("input")!;
-      form.addEventListener("submit", (e) => {
-        e.preventDefault();
-        if (!selectedImg) return;
+      const input = toolbar.querySelector<HTMLInputElement>("input")!;
+      const saveAlt = () => {
+        if (!selectedImg || !isEditable()) return;
         squire.saveUndoState();
         const val = input.value.trim();
         if (val) selectedImg.setAttribute("alt", val);
         else selectedImg.removeAttribute("alt");
-        altEditing = false;
-        renderToolbar();
-        positionOverlay();
+        withInternalFocus(() => {
+          altEditing = false;
+          renderToolbar();
+          positionOverlay();
+          squire.focus();
+        });
         onChange?.();
-      });
-      toolbar.querySelector('[data-action="cancel-alt"]')!.addEventListener("click", () => {
-        altEditing = false;
-        renderToolbar();
-        positionOverlay();
+      };
+      const cancelAlt = () => {
+        withInternalFocus(() => {
+          altEditing = false;
+          renderToolbar();
+          positionOverlay();
+          squire.focus();
+        });
+      };
+      toolbar.querySelector('[data-action="save-alt"]')!.addEventListener("click", saveAlt);
+      toolbar.querySelector('[data-action="cancel-alt"]')!.addEventListener("click", cancelAlt);
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          if (e.isComposing || e.keyCode === 229) return;
+          saveAlt();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          cancelAlt();
+        }
       });
       requestAnimationFrame(() => input.focus());
       return;
@@ -172,19 +198,19 @@ export function createImageResizeExtension({
       <div class="ve-btn-group" role="group" aria-label="${escapeAttr(t("imageWidth"))}">
         ${WIDTH_PRESETS.map(
           (w) => `
-          <button type="button" class="ve-btn ve-btn--sm ve-btn--text ${currentStyleWidth === w ? "is-active" : ""}" data-width="${w}" title="${escapeAttr(t("widthPreset", { width: w }))}">${w}</button>
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text ${currentStyleWidth === w ? "is-active" : ""}" data-width="${w}" title="${escapeAttr(t("widthPreset", { width: w }))}">${w}</button>
         `,
         ).join("")}
       </div>
       <span class="ve-sep"></span>
       <div class="ve-btn-group" role="group" aria-label="${escapeAttr(t("imageAlignment"))}">
-        <button type="button" class="ve-btn ve-btn--sm ${currentAlign === "left" ? "is-active" : ""}" data-align="left" title="${escapeAttr(t("alignLeft"))}">${renderIcon("alignLeft", 14)}</button>
-        <button type="button" class="ve-btn ve-btn--sm ${currentAlign === "center" ? "is-active" : ""}" data-align="center" title="${escapeAttr(t("alignCenter"))}">${renderIcon("alignCenter", 14)}</button>
-        <button type="button" class="ve-btn ve-btn--sm ${currentAlign === "right" ? "is-active" : ""}" data-align="right" title="${escapeAttr(t("alignRight"))}">${renderIcon("alignRight", 14)}</button>
+        <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ${currentAlign === "left" ? "is-active" : ""}" data-align="left" title="${escapeAttr(t("alignLeft"))}">${renderIcon("alignLeft", 14)}</button>
+        <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ${currentAlign === "center" ? "is-active" : ""}" data-align="center" title="${escapeAttr(t("alignCenter"))}">${renderIcon("alignCenter", 14)}</button>
+        <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ${currentAlign === "right" ? "is-active" : ""}" data-align="right" title="${escapeAttr(t("alignRight"))}">${renderIcon("alignRight", 14)}</button>
       </div>
       <span class="ve-sep"></span>
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text ${selectedImg.getAttribute("alt") ? "is-active" : ""}" data-action="edit-alt" title="${escapeAttr(t("editAlt"))}">${escapeAttr(t("altButton"))}</button>
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--danger" data-action="delete" title="${escapeAttr(t("deleteImage"))}">${renderIcon("trash", 14)}</button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text ${selectedImg.getAttribute("alt") ? "is-active" : ""}" data-action="edit-alt" title="${escapeAttr(t("editAlt"))}">${escapeAttr(t("altButton"))}</button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--danger" data-action="delete" title="${escapeAttr(t("deleteImage"))}">${renderIcon("trash", 14)}</button>
     `;
   }
 
@@ -218,7 +244,7 @@ export function createImageResizeExtension({
   }
 
   function applyWidth(widthValue: string) {
-    if (!selectedImg) return;
+    if (!selectedImg || !isEditable()) return;
     squire.saveUndoState();
     selectedImg.style.width = widthValue;
     selectedImg.style.height = "auto";
@@ -230,7 +256,7 @@ export function createImageResizeExtension({
   }
 
   function applyAlignment(align: ImageAlign) {
-    if (!selectedImg) return;
+    if (!selectedImg || !isEditable()) return;
     squire.saveUndoState();
     selectedImg.setAttribute("data-align", align);
     selectedImg.style.display = "block";
@@ -250,7 +276,7 @@ export function createImageResizeExtension({
   }
 
   function deleteSelectedImage() {
-    if (!selectedImg) return;
+    if (!selectedImg || !isEditable()) return;
     const img = selectedImg;
     squire.saveUndoState();
     const parent = img.parentNode;
@@ -270,7 +296,7 @@ export function createImageResizeExtension({
   }
 
   function selectImage(img: HTMLImageElement) {
-    if (!img || !surface.contains(img)) return;
+    if (!isEditable() || !img || !surface.contains(img)) return;
     selectedImg = img;
     altEditing = false;
     box.hidden = false;
@@ -316,26 +342,35 @@ export function createImageResizeExtension({
     box.style.width = `${imgRect.width}px`;
     box.style.height = `${imgRect.height}px`;
 
-    // Position top-layer popover cleanly above image, below if near top edge, or clamped inside viewport
+    // Position top-layer popover cleanly above image, below if near top edge, or clamped inside visualViewport
+    const viewport = window.visualViewport;
+    const vpTop = viewport?.offsetTop ?? 0;
+    const vpLeft = viewport?.offsetLeft ?? 0;
+    const vpWidth = viewport?.width ?? window.innerWidth;
+    const vpHeight = viewport?.height ?? window.innerHeight;
+    toolbar.style.maxWidth = `${Math.max(0, Math.round(vpWidth - 16))}px`;
     const tbRect = toolbar.getBoundingClientRect();
     const gap = 8;
-    const maxTop = Math.max(8, window.innerHeight - tbRect.height - 8);
+    const minTop = vpTop + 8;
+    const maxTop = Math.max(minTop, vpTop + vpHeight - tbRect.height - 8);
     let top = imgRect.top - tbRect.height - gap;
-    if (top < 8) {
+    if (top < minTop) {
       const below = imgRect.bottom + gap;
-      top = below <= maxTop ? below : Math.max(8, Math.min(maxTop, imgRect.top + 8));
+      top = below <= maxTop ? below : Math.max(minTop, Math.min(maxTop, imgRect.top + 8));
     } else if (top > maxTop) {
       top = maxTop;
     }
+    const minLeft = vpLeft + 8;
+    const maxLeft = Math.max(minLeft, vpLeft + vpWidth - tbRect.width - 8);
     let left = imgRect.left + imgRect.width / 2 - tbRect.width / 2;
-    left = Math.max(8, Math.min(left, Math.max(8, window.innerWidth - tbRect.width - 8)));
+    left = Math.max(minLeft, Math.min(left, maxLeft));
 
     toolbar.style.top = `${Math.round(top)}px`;
     toolbar.style.left = `${Math.round(left)}px`;
   }
 
   function onHandlePointerDown(e: PointerEvent) {
-    if (!selectedImg) return;
+    if (!selectedImg || !isEditable()) return;
     e.preventDefault();
     e.stopPropagation();
 
@@ -457,6 +492,10 @@ export function createImageResizeExtension({
 
   // Click selection & outside dismissal
   function onSurfaceClick(e: MouseEvent) {
+    if (!isEditable()) {
+      if (selectedImg) deselect();
+      return;
+    }
     const img = (e.target as Element).closest("img");
     if (img && surface.contains(img)) {
       e.preventDefault();
@@ -501,7 +540,7 @@ export function createImageResizeExtension({
 
   // Image upload / paste / drag-and-drop
   async function insertImageFile(file: File): Promise<HTMLImageElement | null> {
-    if (!file || !file.type.startsWith("image/")) return null;
+    if (!isEditable() || !file || !file.type.startsWith("image/")) return null;
     onStatus?.(t("uploading", { name: file.name || "image" }));
     try {
       const uploader = getUploadHandler?.();
@@ -527,7 +566,7 @@ export function createImageResizeExtension({
   }
 
   function insertImageUrl(url: string, alt = ""): HTMLImageElement | null {
-    if (!isSafeUrl(url, "image")) return null;
+    if (!isEditable() || !isSafeUrl(url, "image")) return null;
     const img = squire.insertImage(url.trim(), {
       alt: alt.trim(),
       style: "width: 75%; height: auto;",
@@ -542,6 +581,7 @@ export function createImageResizeExtension({
   }
 
   function onPasteImage(e: Event) {
+    if (!isEditable() || !canInsertImages()) return;
     const items = (e as CustomEvent<{ clipboardData?: DataTransfer }>).detail?.clipboardData?.items;
     if (!items) return;
     for (const item of items) {
@@ -555,8 +595,15 @@ export function createImageResizeExtension({
     }
   }
 
+  function onWillPaste(e: Event) {
+    if (canInsertImages()) return;
+    const fragment = (e as CustomEvent<{ fragment?: DocumentFragment }>).detail?.fragment;
+    if (!fragment) return;
+    for (const img of fragment.querySelectorAll("img")) img.remove();
+  }
+
   function onDragOver(e: DragEvent) {
-    if (!e.dataTransfer?.types?.includes("Files")) return;
+    if (!isEditable() || !canInsertImages() || !e.dataTransfer?.types?.includes("Files")) return;
     e.preventDefault();
     surface.classList.add("ve-drag-over");
   }
@@ -575,6 +622,7 @@ export function createImageResizeExtension({
     if (!files.length) return;
     e.preventDefault();
     e.stopPropagation();
+    if (!isEditable() || !canInsertImages()) return;
     deselect();
     for (const file of files) {
       void insertImageFile(file);
@@ -595,10 +643,13 @@ export function createImageResizeExtension({
   surface.addEventListener("dragleave", onDragLeave);
   surface.addEventListener("drop", onDrop);
   squire.addEventListener("pasteImage", onPasteImage);
+  squire.addEventListener("willPaste", onWillPaste);
   document.addEventListener("pointerdown", onDocPointerDown, true);
   document.addEventListener("keydown", onDocKeyDown, true);
   window.addEventListener("scroll", onViewportChange, true);
   window.addEventListener("resize", onViewportChange);
+  window.visualViewport?.addEventListener("resize", onViewportChange);
+  window.visualViewport?.addEventListener("scroll", onViewportChange);
 
   return {
     name: "imageResize",
@@ -621,10 +672,13 @@ export function createImageResizeExtension({
       surface.removeEventListener("dragleave", onDragLeave);
       surface.removeEventListener("drop", onDrop);
       squire.removeEventListener("pasteImage", onPasteImage);
+      squire.removeEventListener("willPaste", onWillPaste);
       document.removeEventListener("pointerdown", onDocPointerDown, true);
       document.removeEventListener("keydown", onDocKeyDown, true);
       window.removeEventListener("scroll", onViewportChange, true);
       window.removeEventListener("resize", onViewportChange);
+      window.visualViewport?.removeEventListener("resize", onViewportChange);
+      window.visualViewport?.removeEventListener("scroll", onViewportChange);
       box.remove();
       toolbar.remove();
     },

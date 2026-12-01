@@ -2,6 +2,8 @@ import type Squire from "squire-rte";
 import type { Translate } from "../labels.js";
 import { sanitizeToDOMFragment } from "../sanitizer.js";
 
+const INTERNAL_EVENTS = ["input", "change", "beforeinput", "submit", "invalid"] as const;
+
 /** Reparent the existing editor chrome, never the form-associated custom element. */
 export function createMobileFullscreenExtension({
   host,
@@ -10,6 +12,10 @@ export function createMobileFullscreenExtension({
   squire,
   t,
   getHTML,
+  withInternalFocus = (fn) => fn(),
+  onClose,
+  isDisabled,
+  isReadOnly,
 }: {
   host: HTMLElement;
   root: HTMLElement;
@@ -17,16 +23,25 @@ export function createMobileFullscreenExtension({
   squire: Squire;
   t: Translate;
   getHTML: () => string;
+  withInternalFocus?: <T>(fn: () => T) => T;
+  onClose?: () => void;
+  isDisabled?: () => boolean;
+  isReadOnly?: () => boolean;
 }) {
   const mobile = window.matchMedia("(width < 640px) and (pointer: coarse)");
   const dialog = document.createElement("dialog");
   dialog.className = "ve-fullscreen";
   dialog.setAttribute("data-ignore", "");
+  const stopInternal = (event: Event) => event.stopPropagation();
+  for (const type of INTERNAL_EVENTS) {
+    dialog.addEventListener(type, stopInternal);
+  }
   const bar = document.createElement("div");
   bar.className = "ve-fullscreen-bar";
   const title = document.createElement("h1");
   const toggle = document.createElement("button");
   toggle.type = "button";
+  toggle.setAttribute("form", "ve-no-form");
   toggle.className = "ve-btn ve-btn--text";
   bar.append(title, toggle);
   root.prepend(bar);
@@ -37,11 +52,13 @@ export function createMobileFullscreenExtension({
   content.className = "ve-prose ve-preview-content";
   const edit = document.createElement("button");
   edit.type = "button";
+  edit.setAttribute("form", "ve-no-form");
   edit.className = "ve-btn ve-btn--text ve-preview-edit";
   edit.setAttribute("aria-haspopup", "dialog");
   preview.append(content, edit);
   root.before(preview);
   host.append(dialog);
+  const toolbar = root.querySelector<HTMLElement>(".ve-toolbar");
   let slot: Comment | null = null;
   let destroyed = false;
   let openFrame = 0;
@@ -49,11 +66,30 @@ export function createMobileFullscreenExtension({
   let previewPlaceholder = "";
   const viewport = window.visualViewport;
 
-  const enabled = () =>
-    host.hasAttribute("mobile-fullscreen") &&
-    mobile.matches &&
-    !host.hasAttribute("disabled") &&
-    !host.matches(":disabled");
+  const checkDisabled = () =>
+    isDisabled ? isDisabled() : host.hasAttribute("disabled") || host.matches(":disabled");
+  const checkReadOnly = () => (isReadOnly ? isReadOnly() : host.hasAttribute("readonly"));
+
+  // Keep an already-open dialog open across orientation changes (e.g. portrait -> landscape);
+  // only close if mobile-fullscreen is removed or the editor becomes disabled/read-only.
+  const canStayOpen = () =>
+    host.hasAttribute("mobile-fullscreen") && !checkDisabled() && !checkReadOnly();
+  const enabled = () => canStayOpen() && mobile.matches;
+
+  function syncToolbarScroll() {
+    if (!toolbar) return;
+    if (!dialog.open) {
+      toolbar.removeAttribute("data-scroll-left");
+      toolbar.removeAttribute("data-scroll-right");
+      return;
+    }
+    const overflow = toolbar.scrollWidth - toolbar.clientWidth > 1;
+    toolbar.toggleAttribute("data-scroll-left", overflow && toolbar.scrollLeft > 1);
+    toolbar.toggleAttribute(
+      "data-scroll-right",
+      overflow && toolbar.scrollLeft + toolbar.clientWidth < toolbar.scrollWidth - 1,
+    );
+  }
 
   function bookmark() {
     const range = squire.getSelection();
@@ -75,9 +111,13 @@ export function createMobileFullscreenExtension({
     toggle.textContent = t("done");
     edit.textContent = t("edit");
     edit.setAttribute("aria-label", `${t("edit")}: ${t("editor")}`);
-    edit.disabled = host.hasAttribute("disabled") || host.matches(":disabled");
-    if (dialog.open && !enabled()) dialog.close();
-    if (!dialog.open) {
+    edit.disabled = checkDisabled() || checkReadOnly();
+    if (dialog.open && !canStayOpen()) dialog.close();
+    if (dialog.open) {
+      position();
+      syncToolbarScroll();
+    } else {
+      syncToolbarScroll();
       const html = getHTML();
       const placeholder = host.getAttribute("placeholder") || t("placeholder");
       if (html !== previewHTML || placeholder !== previewPlaceholder) {
@@ -101,20 +141,24 @@ export function createMobileFullscreenExtension({
     dialog.style.left = `${viewport?.offsetLeft ?? 0}px`;
     dialog.style.width = `${viewport?.width ?? window.innerWidth}px`;
     dialog.style.height = `${viewport?.height ?? window.innerHeight}px`;
+    syncToolbarScroll();
   }
 
   function open() {
     if (destroyed || dialog.open || !enabled() || root.parentElement === dialog) return;
-    const restoreSelection = bookmark();
-    slot = document.createComment("editor");
-    root.before(slot);
-    // Moving a plain container keeps the Squire instance and host's form owner.
-    dialog.append(root);
-    dialog.showModal();
-    position();
-    refresh();
-    restoreSelection();
-    squire.focus();
+    withInternalFocus(() => {
+      const restoreSelection = bookmark();
+      slot = document.createComment("editor");
+      root.before(slot);
+      // Moving a plain container keeps the Squire instance and host's form owner.
+      dialog.append(root);
+      dialog.showModal();
+      position();
+      refresh();
+      restoreSelection();
+      squire.focus();
+    });
+    requestAnimationFrame(syncToolbarScroll);
     viewport?.addEventListener("resize", position);
     viewport?.addEventListener("scroll", position);
     window.addEventListener("resize", position);
@@ -122,20 +166,26 @@ export function createMobileFullscreenExtension({
 
   function restore() {
     if (!slot) return;
-    const restoreSelection = bookmark();
-    for (const popover of root.querySelectorAll<HTMLElement>(":popover-open")) {
-      popover.hidePopover();
-    }
-    slot.replaceWith(root);
-    slot = null;
-    restoreSelection();
-    viewport?.removeEventListener("resize", position);
-    viewport?.removeEventListener("scroll", position);
-    window.removeEventListener("resize", position);
-    refresh();
-    // Keep the keyboard dismissed when returning to the read-only preview.
-    // Programmatic focus on the hidden editing surface is not a useful invoker.
-    if (!destroyed && enabled()) edit.focus({ preventScroll: true });
+    withInternalFocus(() => {
+      const restoreSelection = bookmark();
+      for (const popover of root.querySelectorAll<HTMLElement>(":popover-open")) {
+        popover.hidePopover();
+      }
+      slot!.replaceWith(root);
+      slot = null;
+      restoreSelection();
+      viewport?.removeEventListener("resize", position);
+      viewport?.removeEventListener("scroll", position);
+      window.removeEventListener("resize", position);
+      refresh();
+      // Keep the keyboard dismissed when returning to the read-only preview.
+      // If the user rotated to landscape while fullscreen was open, return focus to the inline surface.
+      if (!destroyed) {
+        if (enabled()) edit.focus({ preventScroll: true });
+        else if (!checkDisabled()) surface.focus({ preventScroll: true });
+      }
+    });
+    if (!destroyed) onClose?.();
   }
 
   function onToggle() {
@@ -182,6 +232,7 @@ export function createMobileFullscreenExtension({
   mobile.addEventListener("change", refresh);
   dialog.addEventListener("touchstart", onTouchStart, { passive: true });
   dialog.addEventListener("touchmove", onTouchMove, { passive: false });
+  toolbar?.addEventListener("scroll", syncToolbarScroll, { passive: true });
   refresh();
 
   return {
@@ -207,6 +258,10 @@ export function createMobileFullscreenExtension({
       dialog.removeEventListener("close", restore);
       dialog.removeEventListener("touchstart", onTouchStart);
       dialog.removeEventListener("touchmove", onTouchMove);
+      toolbar?.removeEventListener("scroll", syncToolbarScroll);
+      for (const type of INTERNAL_EVENTS) {
+        dialog.removeEventListener(type, stopInternal);
+      }
       dialog.remove();
       bar.remove();
       preview.remove();

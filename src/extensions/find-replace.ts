@@ -21,6 +21,10 @@ export interface FindReplaceOptions {
   renderIcon?: IconRenderer;
   /** Label lookup (defaults to English). */
   t?: Translate;
+  /** Whether replace mutations are allowed (defaults to `true`). */
+  isEditable?: () => boolean;
+  /** Run an internal focus/DOM update without triggering an external blur/change. */
+  withInternalFocus?: <T>(fn: () => T) => T;
 }
 
 export interface FindReplaceExtension {
@@ -28,6 +32,7 @@ export interface FindReplaceExtension {
   open(): void;
   close(): void;
   toggle(): void;
+  syncEditable(): void;
   destroy(): void;
 }
 
@@ -38,20 +43,22 @@ export function createFindReplaceExtension({
   onChange,
   renderIcon = icon,
   t = defaultTranslate,
+  isEditable = () => true,
+  withInternalFocus = (fn) => fn(),
 }: FindReplaceOptions): FindReplaceExtension {
   const bar = document.createElement("div");
   bar.className = "ve-find-bar";
   bar.hidden = true;
   bar.innerHTML = `
     <div class="ve-find-row">
-      <input type="search" class="ve-input ve-input--sm" data-find-input data-ve-placeholder="findPlaceholder" data-ve-aria-label="findLabel" />
+      <input type="search" form="ve-no-form" class="ve-input ve-input--sm" data-find-input data-ve-placeholder="findPlaceholder" data-ve-aria-label="findLabel" />
       <span class="ve-find-count" data-find-count></span>
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-action="prev" data-ve-title="previousMatch" data-ve-aria-label="previousMatch">↑</button>
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-action="next" data-ve-title="nextMatch" data-ve-aria-label="nextMatch">↓</button>
-      <input type="text" class="ve-input ve-input--sm" data-replace-input data-ve-placeholder="replacePlaceholder" data-ve-aria-label="replaceLabel" />
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace" data-ve-text="replace"></button>
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace-all" data-ve-text="replaceAll"></button>
-      <button type="button" class="ve-btn ve-btn--sm" data-action="close" data-ve-title="close" data-ve-aria-label="close">${renderIcon("x", 14)}</button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="prev" data-ve-title="previousMatch" data-ve-aria-label="previousMatch">↑</button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="next" data-ve-title="nextMatch" data-ve-aria-label="nextMatch">↓</button>
+      <input type="text" form="ve-no-form" class="ve-input ve-input--sm" data-replace-input data-ve-placeholder="replacePlaceholder" data-ve-aria-label="replaceLabel" />
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace" data-ve-text="replace"></button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace-all" data-ve-text="replaceAll"></button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-action="close" data-ve-title="close" data-ve-aria-label="close">${renderIcon("x", 14)}</button>
     </div>
   `;
   applyLabels(bar, t);
@@ -59,9 +66,19 @@ export function createFindReplaceExtension({
 
   const findInput = bar.querySelector<HTMLInputElement>("[data-find-input]")!;
   const replaceInput = bar.querySelector<HTMLInputElement>("[data-replace-input]")!;
+  const replaceBtn = bar.querySelector<HTMLButtonElement>('[data-action="replace"]')!;
+  const replaceAllBtn = bar.querySelector<HTMLButtonElement>('[data-action="replace-all"]')!;
   const countEl = bar.querySelector<HTMLElement>("[data-find-count]")!;
   const zeroCount = () => t("matchCount", { current: 0, total: 0 });
   countEl.textContent = zeroCount();
+
+  function syncEditable() {
+    const editable = isEditable();
+    replaceInput.disabled = !editable;
+    replaceBtn.disabled = !editable;
+    replaceAllBtn.disabled = !editable;
+  }
+  syncEditable();
 
   let matches: Range[] = [];
   let activeIndex = -1;
@@ -133,7 +150,7 @@ export function createFindReplaceExtension({
   }
 
   function replaceCurrent() {
-    if (activeIndex < 0 || !matches[activeIndex]) return;
+    if (!isEditable() || activeIndex < 0 || !matches[activeIndex]) return;
     const replacement = replaceInput.value;
     squire.saveUndoState();
     // Squire's undo bookmarks split/merge text nodes, moving live ranges.
@@ -150,7 +167,7 @@ export function createFindReplaceExtension({
   }
 
   function replaceAll() {
-    if (!matches.length) return;
+    if (!isEditable() || !matches.length) return;
     const replacement = replaceInput.value;
     squire.saveUndoState();
     computeMatches();
@@ -168,6 +185,7 @@ export function createFindReplaceExtension({
   }
 
   function open() {
+    syncEditable();
     bar.hidden = false;
     const selected = window.getSelection()?.toString().trim();
     if (selected && !selected.includes("\n")) {
@@ -179,11 +197,14 @@ export function createFindReplaceExtension({
   }
 
   function close() {
-    bar.hidden = true;
-    clearHighlights();
-    matches = [];
-    activeIndex = -1;
-    squire.focus();
+    withInternalFocus(() => {
+      bar.hidden = true;
+      clearHighlights();
+      matches = [];
+      activeIndex = -1;
+      if (isEditable()) squire.focus();
+      else surface.focus();
+    });
   }
 
   function toggle() {
@@ -195,6 +216,7 @@ export function createFindReplaceExtension({
   findInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
+      if (e.isComposing || e.keyCode === 229) return;
       step(e.shiftKey ? -1 : 1);
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -204,6 +226,7 @@ export function createFindReplaceExtension({
   replaceInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
+      if (e.isComposing || e.keyCode === 229) return;
       replaceCurrent();
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -243,6 +266,7 @@ export function createFindReplaceExtension({
     open,
     close,
     toggle,
+    syncEditable,
     destroy() {
       clearHighlights();
       squire.removeEventListener("input", onEditorInput);
