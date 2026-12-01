@@ -20,9 +20,9 @@
 <p>Both scripts are readable, not minified, and include a pinned Squire 2.4.11 (MIT). Load one of them, not both.</p>
 
 <h2 id="script-tag">Script tag</h2>
-<p>The simplest setup: no import map, no module script, no build step. Put this in your page's <code>&lt;head&gt;</code>:</p>
-{{template "code" `<link rel="stylesheet" href="https://vanilia.peterszarvas.hu/dist/vanilia-editor.css" />
-<script src="https://vanilia.peterszarvas.hu/dist/vanilia-editor.iife.js" defer></script>`}}
+<p>The simplest setup: no import map, no module script, no build step. Put this in your page's <code>&lt;head&gt;</code> (the files come from <a href="https://www.jsdelivr.com/package/npm/vanilia-editor" target="_blank" rel="noopener noreferrer">jsDelivr</a>):</p>
+{{template "code" `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.css" />
+<script src="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.iife.js" defer></script>`}}
 <p>and use the element anywhere in the body:</p>
 {{template "code" `<vanilia-editor name="content"></vanilia-editor>`}}
 
@@ -41,12 +41,12 @@
   });
 </script>`}}
 
-<h3 id="cdn">From a CDN</h3>
-<p>From version 0.2.0 the npm package is also on the public CDNs. Pin a version in production:</p>
-{{template "code" `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.css" />
-<script src="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.iife.js" defer></script>
-
-<!-- or unpkg -->
+<h3 id="cdn">Versions and unpkg</h3>
+<p>
+  <code>@0.3</code> gets every 0.3.x fix. Pin an exact version like <code>@0.3.0</code> to stay on it. The same files
+  are on unpkg:
+</p>
+{{template "code" `<link rel="stylesheet" href="https://unpkg.com/vanilia-editor@0.3/dist/vanilia-editor.css" />
 <script src="https://unpkg.com/vanilia-editor@0.3/dist/vanilia-editor.iife.js" defer></script>`}}
 
 <h2 id="import-map">ES module with an import map</h2>
@@ -57,11 +57,11 @@
 {{template "code" `<script type="importmap">
   {
     "imports": {
-      "vanilia-editor": "https://vanilia.peterszarvas.hu/dist/vanilia-editor.js"
+      "vanilia-editor": "https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.js"
     }
   }
 </script>
-<link rel="stylesheet" href="https://vanilia.peterszarvas.hu/dist/vanilia-editor.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.css" />
 <script type="module">
   import { setLabels } from "vanilia-editor";
 </script>`}}
@@ -70,20 +70,19 @@
 </div>
 <p>
   Without an import map, a module script can import the file by URL instead:
-  <code>import "https://vanilia.peterszarvas.hu/dist/vanilia-editor.js"</code>, or
+  <code>import "https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.js"</code>, or
   <code>&lt;script type="module" src="..."&gt;</code>.
 </p>
 
 <h2 id="self-host">Self-hosting the files</h2>
 <p>
-  The files on this site are served with CORS headers, so you can link them directly. To serve them yourself,
-  download them into your static folder (for example <code>/static/vendor/</code>) and use the snippets above with
-  local paths:
+  To serve the files yourself, download them into your static folder (for example <code>/static/vendor/</code>) and
+  use the snippets above with local paths:
 </p>
-{{template "code" `curl -LO https://vanilia.peterszarvas.hu/dist/vanilia-editor.css
-curl -LO https://vanilia.peterszarvas.hu/dist/vanilia-editor.iife.js   # for a script tag
-curl -LO https://vanilia.peterszarvas.hu/dist/vanilia-editor.js        # for modules
-curl -LO https://vanilia.peterszarvas.hu/dist/vanilia-editor.d.ts      # optional, types for the module`}}
+{{template "code" `curl -LO https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.css
+curl -LO https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.iife.js   # for a script tag
+curl -LO https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.js        # for modules
+curl -LO https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.d.ts      # optional, types for the module`}}
 
 <h2 id="npm">npm and bundlers</h2>
 <h3 id="npm-install">From npm</h3>
