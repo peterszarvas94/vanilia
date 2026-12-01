@@ -133,6 +133,7 @@ export function createBubbleMenuExtension({
   }
 
   function show() {
+    if (surface.closest("dialog.ve-fullscreen[open]")) return hide();
     if (!visible) {
       visible = true;
       try {
@@ -155,7 +156,8 @@ export function createBubbleMenuExtension({
   }
 
   function update() {
-    if (empty || isImageSelected?.()) {
+    // The fullscreen toolbar already sits above the keyboard.
+    if (empty || isImageSelected?.() || surface.closest("dialog.ve-fullscreen[open]")) {
       hide();
       return;
     }
@@ -186,7 +188,16 @@ export function createBubbleMenuExtension({
 
     syncActive();
 
-    if (SUPPORTS_ANCHOR) {
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    const viewport = window.visualViewport;
+    const topEdge = (viewport?.offsetTop ?? 0) + 8;
+    const bottomEdge = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - 8;
+    if (rect.bottom < topEdge || rect.top > bottomEdge) {
+      hide();
+      return;
+    }
+
+    if (SUPPORTS_ANCHOR && !touch) {
       anchor.style.top = `${rect.top}px`;
       anchor.style.left = `${rect.left}px`;
       anchor.style.width = `${Math.max(1, rect.width)}px`;
@@ -195,8 +206,11 @@ export function createBubbleMenuExtension({
     } else {
       show();
       const menuRect = menu.getBoundingClientRect();
-      let top = rect.top - menuRect.height - 8;
-      if (top < 8) top = rect.bottom + 8;
+      // Leave room for Android's selection handles below, and its native
+      // Cut / Copy menu above. Never scroll the page to reveal our toolbar.
+      let top = touch ? rect.bottom + 32 : rect.top - menuRect.height - 8;
+      if (top < topEdge) top = rect.bottom + 8;
+      top = Math.max(topEdge, Math.min(top, bottomEdge - menuRect.height));
       let left = rect.left + rect.width / 2 - menuRect.width / 2;
       left = Math.max(8, Math.min(left, window.innerWidth - menuRect.width - 8));
       menu.style.top = `${Math.round(top)}px`;
@@ -214,6 +228,8 @@ export function createBubbleMenuExtension({
   document.addEventListener("selectionchange", scheduleUpdate);
   window.addEventListener("scroll", scheduleUpdate, true);
   window.addEventListener("resize", scheduleUpdate);
+  window.visualViewport?.addEventListener("resize", scheduleUpdate);
+  window.visualViewport?.addEventListener("scroll", scheduleUpdate);
   squire.addEventListener("blur", onBlur);
 
   return {
@@ -230,6 +246,8 @@ export function createBubbleMenuExtension({
       document.removeEventListener("selectionchange", scheduleUpdate);
       window.removeEventListener("scroll", scheduleUpdate, true);
       window.removeEventListener("resize", scheduleUpdate);
+      window.visualViewport?.removeEventListener("resize", scheduleUpdate);
+      window.visualViewport?.removeEventListener("scroll", scheduleUpdate);
       squire.removeEventListener("blur", onBlur);
       anchor.remove();
       menu.remove();

@@ -4054,6 +4054,8 @@ const DEFAULT_LABELS = Object.freeze({
 	toolbar: "Formatting toolbar",
 	bubbleMenu: "Text formatting",
 	editor: "Rich text editor",
+	edit: "Edit",
+	done: "Done",
 	placeholder: "Start writing, paste an image, or drop a photo here...",
 	linkUrl: "Link URL",
 	linkUrlPlaceholder: "https://example.com",
@@ -4716,6 +4718,7 @@ function createBubbleMenuExtension({ squire, surface, overlayHost, onCommand, on
 		}
 	}
 	function show() {
+		if (surface.closest("dialog.ve-fullscreen[open]")) return hide();
 		if (!visible) {
 			visible = true;
 			try {
@@ -4736,7 +4739,7 @@ function createBubbleMenuExtension({ squire, surface, overlayHost, onCommand, on
 		}
 	}
 	function update() {
-		if (empty || isImageSelected?.()) {
+		if (empty || isImageSelected?.() || surface.closest("dialog.ve-fullscreen[open]")) {
 			hide();
 			return;
 		}
@@ -4761,7 +4764,15 @@ function createBubbleMenuExtension({ squire, surface, overlayHost, onCommand, on
 			return;
 		}
 		syncActive();
-		if (SUPPORTS_ANCHOR) {
+		const touch = window.matchMedia("(pointer: coarse)").matches;
+		const viewport = window.visualViewport;
+		const topEdge = (viewport?.offsetTop ?? 0) + 8;
+		const bottomEdge = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - 8;
+		if (rect.bottom < topEdge || rect.top > bottomEdge) {
+			hide();
+			return;
+		}
+		if (SUPPORTS_ANCHOR && !touch) {
 			anchor.style.top = `${rect.top}px`;
 			anchor.style.left = `${rect.left}px`;
 			anchor.style.width = `${Math.max(1, rect.width)}px`;
@@ -4770,8 +4781,9 @@ function createBubbleMenuExtension({ squire, surface, overlayHost, onCommand, on
 		} else {
 			show();
 			const menuRect = menu.getBoundingClientRect();
-			let top = rect.top - menuRect.height - 8;
-			if (top < 8) top = rect.bottom + 8;
+			let top = touch ? rect.bottom + 32 : rect.top - menuRect.height - 8;
+			if (top < topEdge) top = rect.bottom + 8;
+			top = Math.max(topEdge, Math.min(top, bottomEdge - menuRect.height));
 			let left = rect.left + rect.width / 2 - menuRect.width / 2;
 			left = Math.max(8, Math.min(left, window.innerWidth - menuRect.width - 8));
 			menu.style.top = `${Math.round(top)}px`;
@@ -4786,6 +4798,8 @@ function createBubbleMenuExtension({ squire, surface, overlayHost, onCommand, on
 	document.addEventListener("selectionchange", scheduleUpdate);
 	window.addEventListener("scroll", scheduleUpdate, true);
 	window.addEventListener("resize", scheduleUpdate);
+	window.visualViewport?.addEventListener("resize", scheduleUpdate);
+	window.visualViewport?.addEventListener("scroll", scheduleUpdate);
 	squire.addEventListener("blur", onBlur);
 	return {
 		name: "bubbleMenu",
@@ -4801,9 +4815,182 @@ function createBubbleMenuExtension({ squire, surface, overlayHost, onCommand, on
 			document.removeEventListener("selectionchange", scheduleUpdate);
 			window.removeEventListener("scroll", scheduleUpdate, true);
 			window.removeEventListener("resize", scheduleUpdate);
+			window.visualViewport?.removeEventListener("resize", scheduleUpdate);
+			window.visualViewport?.removeEventListener("scroll", scheduleUpdate);
 			squire.removeEventListener("blur", onBlur);
 			anchor.remove();
 			menu.remove();
+		}
+	};
+}
+// src/extensions/mobile-fullscreen.ts
+/** Reparent the existing editor chrome, never the form-associated custom element. */
+function createMobileFullscreenExtension({ host, root, surface, squire, t, getHTML }) {
+	const mobile = window.matchMedia("(width < 640px) and (pointer: coarse)");
+	const dialog = document.createElement("dialog");
+	dialog.className = "ve-fullscreen";
+	dialog.setAttribute("data-ignore", "");
+	const bar = document.createElement("div");
+	bar.className = "ve-fullscreen-bar";
+	const title = document.createElement("h1");
+	const toggle = document.createElement("button");
+	toggle.type = "button";
+	toggle.className = "ve-btn ve-btn--text";
+	bar.append(title, toggle);
+	root.prepend(bar);
+	const preview = document.createElement("div");
+	preview.className = "ve-mobile-preview";
+	preview.setAttribute("data-ignore", "");
+	const content = document.createElement("div");
+	content.className = "ve-prose ve-preview-content";
+	const edit = document.createElement("button");
+	edit.type = "button";
+	edit.className = "ve-btn ve-btn--text ve-preview-edit";
+	edit.setAttribute("aria-haspopup", "dialog");
+	preview.append(content, edit);
+	root.before(preview);
+	host.append(dialog);
+	let slot = null;
+	let destroyed = false;
+	let openFrame = 0;
+	let previewHTML = null;
+	let previewPlaceholder = "";
+	const viewport = window.visualViewport;
+	const enabled = () => host.hasAttribute("mobile-fullscreen") && mobile.matches && !host.hasAttribute("disabled") && !host.matches(":disabled");
+	function bookmark() {
+		const { startContainer, startOffset, endContainer, endOffset } = squire.getSelection();
+		return () => {
+			if (!surface.contains(startContainer) || !surface.contains(endContainer)) return;
+			const restored = document.createRange();
+			restored.setStart(startContainer, startOffset);
+			restored.setEnd(endContainer, endOffset);
+			squire.setSelection(restored);
+		};
+	}
+	function refresh() {
+		title.textContent = t("editor");
+		dialog.setAttribute("aria-label", t("editor"));
+		toggle.textContent = t("done");
+		edit.textContent = t("edit");
+		edit.setAttribute("aria-label", `${t("edit")}: ${t("editor")}`);
+		edit.disabled = host.hasAttribute("disabled") || host.matches(":disabled");
+		if (dialog.open && !enabled()) dialog.close();
+		if (!dialog.open) {
+			const html = getHTML();
+			const placeholder = host.getAttribute("placeholder") || t("placeholder");
+			if (html !== previewHTML || placeholder !== previewPlaceholder) {
+				previewHTML = html;
+				previewPlaceholder = placeholder;
+				const fragment = sanitizeToDOMFragment(html);
+				for (const link of fragment.querySelectorAll("a")) link.removeAttribute("href");
+				const empty = !fragment.textContent?.trim() && !fragment.querySelector("img, hr");
+				content.replaceChildren(empty ? document.createTextNode(placeholder) : fragment);
+				content.classList.toggle("is-empty", empty);
+			}
+		}
+	}
+	function position() {
+		if (!dialog.open) return;
+		dialog.style.top = `${viewport?.offsetTop ?? 0}px`;
+		dialog.style.left = `${viewport?.offsetLeft ?? 0}px`;
+		dialog.style.width = `${viewport?.width ?? window.innerWidth}px`;
+		dialog.style.height = `${viewport?.height ?? window.innerHeight}px`;
+	}
+	function open() {
+		if (destroyed || dialog.open || !enabled() || root.parentElement === dialog) return;
+		const restoreSelection = bookmark();
+		slot = document.createComment("editor");
+		root.before(slot);
+		dialog.append(root);
+		dialog.showModal();
+		position();
+		refresh();
+		restoreSelection();
+		squire.focus();
+		viewport?.addEventListener("resize", position);
+		viewport?.addEventListener("scroll", position);
+		window.addEventListener("resize", position);
+	}
+	function restore() {
+		if (!slot) return;
+		const restoreSelection = bookmark();
+		for (const popover of root.querySelectorAll(":popover-open")) popover.hidePopover();
+		slot.replaceWith(root);
+		slot = null;
+		restoreSelection();
+		viewport?.removeEventListener("resize", position);
+		viewport?.removeEventListener("scroll", position);
+		window.removeEventListener("resize", position);
+		refresh();
+		if (!destroyed && enabled()) edit.focus({ preventScroll: true });
+	}
+	function onToggle() {
+		if (dialog.open) dialog.close();
+		else open();
+	}
+	const onFocus = () => {
+		cancelAnimationFrame(openFrame);
+		openFrame = requestAnimationFrame(open);
+	};
+	let touch = null;
+	const onTouchStart = (event) => {
+		const point = event.touches[0];
+		touch = event.touches.length === 1 ? {
+			x: point.clientX,
+			y: point.clientY
+		} : null;
+	};
+	const onTouchMove = (event) => {
+		if (!touch || event.touches.length !== 1) return;
+		const point = event.touches[0];
+		const dx = point.clientX - touch.x;
+		const dy = point.clientY - touch.y;
+		touch = {
+			x: point.clientX,
+			y: point.clientY
+		};
+		if (Math.abs(dx) >= Math.abs(dy)) return;
+		let node = event.target instanceof Element ? event.target : null;
+		while (node && node !== dialog) {
+			if (/auto|scroll/.test(getComputedStyle(node).overflowY) && (dy > 0 ? node.scrollTop > 0 : node.scrollTop + node.clientHeight < node.scrollHeight - 1)) return;
+			node = node.parentElement;
+		}
+		event.preventDefault();
+	};
+	toggle.addEventListener("click", onToggle);
+	edit.addEventListener("click", open);
+	surface.addEventListener("focus", onFocus);
+	dialog.addEventListener("close", restore);
+	mobile.addEventListener("change", refresh);
+	dialog.addEventListener("touchstart", onTouchStart, { passive: true });
+	dialog.addEventListener("touchmove", onTouchMove, { passive: false });
+	refresh();
+	return {
+		refresh,
+		get validationAnchor() {
+			return enabled() && !dialog.open ? edit : surface;
+		},
+		focus() {
+			if (!enabled()) return false;
+			open();
+			squire.focus();
+			return true;
+		},
+		destroy() {
+			destroyed = true;
+			cancelAnimationFrame(openFrame);
+			dialog.close();
+			restore();
+			toggle.removeEventListener("click", onToggle);
+			edit.removeEventListener("click", open);
+			surface.removeEventListener("focus", onFocus);
+			mobile.removeEventListener("change", refresh);
+			dialog.removeEventListener("close", restore);
+			dialog.removeEventListener("touchstart", onTouchStart);
+			dialog.removeEventListener("touchmove", onTouchMove);
+			dialog.remove();
+			bar.remove();
+			preview.remove();
 		}
 	};
 }
@@ -4900,6 +5087,7 @@ function createFindReplaceExtension({ surface, barSlot, squire, onChange, render
 		if (activeIndex < 0 || !matches[activeIndex]) return;
 		const replacement = replaceInput.value;
 		squire.saveUndoState();
+		computeMatches();
 		const range = matches[activeIndex];
 		range.deleteContents();
 		if (replacement) range.insertNode(document.createTextNode(replacement));
@@ -4911,6 +5099,7 @@ function createFindReplaceExtension({ surface, barSlot, squire, onChange, render
 		if (!matches.length) return;
 		const replacement = replaceInput.value;
 		squire.saveUndoState();
+		computeMatches();
 		for (let i = matches.length - 1; i >= 0; i -= 1) {
 			const range = matches[i];
 			range.deleteContents();
@@ -5397,7 +5586,8 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		"upload-url",
 		"toolbar",
 		"bubble-menu",
-		"shortcuts"
+		"shortcuts",
+		"mobile-fullscreen"
 	];
 	/** Override icons for every editor on the page (same as the `setIcons` export). */
 	static setIcons(map) {
@@ -5460,6 +5650,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 	#imageResize = null;
 	#bubbleMenu = null;
 	#findReplace = null;
+	#mobileFullscreen = null;
 	#root = null;
 	#toolbar = null;
 	#surface = null;
@@ -5471,6 +5662,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 	#initialHTML = "";
 	#pendingValue = null;
 	#savedRange = null;
+	#stopPositioningPopover = null;
 	/** The whole link the link popup edits, when it was opened inside one. */
 	#linkRange = null;
 	#canUndo = false;
@@ -5596,6 +5788,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		else if (name === "disabled") this.#applyDisabled(newVal !== null);
 		else if (name === "required") this.#syncFormState();
 		else if (name === "toolbar" || name === "bubble-menu" || name === "shortcuts") this.#renderButtons();
+		this.#mobileFullscreen?.refresh();
 	}
 	formDisabledCallback(disabled) {
 		this.#applyDisabled(disabled);
@@ -5750,7 +5943,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		return this.#squire?.getSelectedText() ?? "";
 	}
 	focus() {
-		this.#squire?.focus();
+		if (!this.#mobileFullscreen?.focus()) this.#squire?.focus();
 	}
 	#buildDOM() {
 		this.innerHTML = "";
@@ -5888,6 +6081,15 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 			this.#bubbleMenu,
 			this.#findReplace
 		];
+		this.#mobileFullscreen = createMobileFullscreenExtension({
+			host: this,
+			root: this.#root,
+			surface,
+			squire,
+			t: this.#t,
+			getHTML: () => this.getHTML()
+		});
+		this.#extensions.push(this.#mobileFullscreen);
 		this.#bindShortcuts();
 		const onSelectionState = () => {
 			this.#syncToolbar();
@@ -6038,7 +6240,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		removeBtn.hidden = !existingHref;
 		this.#showPopoverNearButton(popover, anchor ?? this.#toolbar?.querySelector("[data-cmd=\"link\"]") ?? null);
 		if (focus) requestAnimationFrame(() => {
-			hrefInput.focus();
+			hrefInput.focus({ preventScroll: true });
 			hrefInput.select();
 		});
 		else if (anchor) this.#closeLinkPopoverOutside(popover, anchor);
@@ -6078,7 +6280,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		const form = popover.querySelector("[data-image-form]");
 		form.reset();
 		this.#showPopoverNearButton(popover, this.#toolbar?.querySelector("[data-cmd=\"image\"]") ?? null);
-		requestAnimationFrame(() => form.querySelector("input[name=\"src\"]")?.focus());
+		requestAnimationFrame(() => form.querySelector("input[name=\"src\"]")?.focus({ preventScroll: true }));
 	}
 	#selectedLink() {
 		const anchor = this.#selectionElement()?.closest("a");
@@ -6099,20 +6301,45 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		this.#savedRange = null;
 	}
 	#showPopoverNearButton(popoverEl, btnEl) {
+		this.#stopPositioningPopover?.();
 		try {
 			if (!popoverEl.matches(":popover-open")) popoverEl.showPopover();
 		} catch {
 			popoverEl.hidden = false;
 		}
-		const bRect = btnEl?.getClientRects().length ? btnEl.getBoundingClientRect() : this.#selectionRect();
-		if (!bRect) return;
-		const pRect = popoverEl.getBoundingClientRect();
-		let top = bRect.bottom + 8;
-		if (top + pRect.height > window.innerHeight - 8) top = Math.max(8, bRect.top - pRect.height - 8);
-		let left = bRect.left;
-		left = Math.max(8, Math.min(left, window.innerWidth - pRect.width - 8));
-		popoverEl.style.top = `${Math.round(top)}px`;
-		popoverEl.style.left = `${Math.round(left)}px`;
+		const viewport = window.visualViewport;
+		const position = () => {
+			const topEdge = (viewport?.offsetTop ?? 0) + 8;
+			const leftEdge = (viewport?.offsetLeft ?? 0) + 8;
+			const height = viewport?.height ?? window.innerHeight;
+			const width = viewport?.width ?? window.innerWidth;
+			popoverEl.style.maxHeight = `${Math.max(0, height - 16)}px`;
+			popoverEl.style.maxWidth = `${Math.max(0, width - 16)}px`;
+			const bRect = btnEl?.getClientRects().length ? btnEl.getBoundingClientRect() : this.#selectionRect();
+			if (!bRect) return;
+			const pRect = popoverEl.getBoundingClientRect();
+			let top = bRect.bottom + 8;
+			if (top + pRect.height > topEdge + height - 16) top = bRect.top - pRect.height - 8;
+			top = Math.max(topEdge, Math.min(top, topEdge + height - 16 - pRect.height));
+			const left = Math.max(leftEdge, Math.min(bRect.left, leftEdge + width - pRect.width - 16));
+			popoverEl.style.top = `${Math.round(top)}px`;
+			popoverEl.style.left = `${Math.round(left)}px`;
+		};
+		const onToggle = (event) => {
+			if (event.newState === "closed") this.#stopPositioningPopover?.();
+		};
+		this.#stopPositioningPopover = () => {
+			viewport?.removeEventListener("resize", position);
+			viewport?.removeEventListener("scroll", position);
+			window.removeEventListener("resize", position);
+			popoverEl.removeEventListener("toggle", onToggle);
+			this.#stopPositioningPopover = null;
+		};
+		viewport?.addEventListener("resize", position);
+		viewport?.addEventListener("scroll", position);
+		window.addEventListener("resize", position);
+		popoverEl.addEventListener("toggle", onToggle);
+		position();
 	}
 	#selectionRect() {
 		const range = this.#savedRange || this.#squire?.getSelection();
@@ -6324,6 +6551,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		this.#root.querySelector(".ve-bubble-menu")?.setAttribute("aria-label", this.#t("bubbleMenu"));
 		this.#syncToolbar();
 		this.#syncFormState();
+		this.#mobileFullscreen?.refresh();
 	}
 	#afterChange() {
 		this.#syncFormState();
@@ -6349,9 +6577,10 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 	#syncFormState() {
 		const html = this.getHTML();
 		this.#internals.setFormValue(html, html);
+		this.#mobileFullscreen?.refresh();
 		const isRequired = this.hasAttribute("required");
 		const hasContent = Boolean(this.getText() || this.#surface?.querySelector("img"));
-		if (isRequired && !hasContent) this.#internals.setValidity({ valueMissing: true }, this.#t("valueMissing"), this.#surface || void 0);
+		if (isRequired && !hasContent) this.#internals.setValidity({ valueMissing: true }, this.#t("valueMissing"), this.#mobileFullscreen?.validationAnchor ?? this.#surface ?? void 0);
 		else this.#internals.setValidity({});
 	}
 	#applyDisabled(disabled) {
@@ -6361,6 +6590,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		for (const btn of this.#toolbar.querySelectorAll("button")) btn.disabled = disabled;
 		if (!disabled) this.#syncButtons(this.#toolbar);
 		if (disabled) this.#imageResize?.deselect();
+		this.#mobileFullscreen?.refresh();
 	}
 	#buildDetail() {
 		const text = this.getText();
@@ -6397,11 +6627,13 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		this.#emitStateEvent();
 	}
 	#teardown() {
+		this.#stopPositioningPopover?.();
 		for (const ext of this.#extensions) ext.destroy();
 		this.#extensions = [];
 		this.#imageResize = null;
 		this.#bubbleMenu = null;
 		this.#findReplace = null;
+		this.#mobileFullscreen = null;
 		this.#squire?.destroy();
 		this.#squire = null;
 		for (const unsubscribe of this.#unsubscribers) unsubscribe();

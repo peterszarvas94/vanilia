@@ -16,6 +16,7 @@ import {
   type UploadHandler,
 } from "./extensions/image-resize.js";
 import { createBubbleMenuExtension, type BubbleMenuExtension } from "./extensions/bubble-menu.js";
+import { createMobileFullscreenExtension } from "./extensions/mobile-fullscreen.js";
 import {
   createFindReplaceExtension,
   type FindReplaceExtension,
@@ -120,6 +121,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     "toolbar",
     "bubble-menu",
     "shortcuts",
+    "mobile-fullscreen",
   ];
 
   /** Override icons for every editor on the page (same as the `setIcons` export). */
@@ -196,6 +198,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   #imageResize: ImageResizeExtension | null = null;
   #bubbleMenu: BubbleMenuExtension | null = null;
   #findReplace: FindReplaceExtension | null = null;
+  #mobileFullscreen: ReturnType<typeof createMobileFullscreenExtension> | null = null;
 
   #root: HTMLElement | null = null;
   #toolbar: HTMLElement | null = null;
@@ -209,6 +212,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   #initialHTML = "";
   #pendingValue: string | null = null;
   #savedRange: Range | null = null;
+  #stopPositioningPopover: (() => void) | null = null;
   /** The whole link the link popup edits, when it was opened inside one. */
   #linkRange: Range | null = null;
   #canUndo = false;
@@ -381,6 +385,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     } else if (name === "toolbar" || name === "bubble-menu" || name === "shortcuts") {
       this.#renderButtons();
     }
+    this.#mobileFullscreen?.refresh();
   }
 
   formDisabledCallback(disabled: boolean) {
@@ -576,7 +581,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   }
 
   override focus(): void {
-    this.#squire?.focus();
+    if (!this.#mobileFullscreen?.focus()) this.#squire?.focus();
   }
 
   // ---- Internal Setup ----
@@ -727,6 +732,15 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     });
 
     this.#extensions = [this.#imageResize, this.#bubbleMenu, this.#findReplace];
+    this.#mobileFullscreen = createMobileFullscreenExtension({
+      host: this,
+      root: this.#root!,
+      surface,
+      squire,
+      t: this.#t,
+      getHTML: () => this.getHTML(),
+    });
+    this.#extensions.push(this.#mobileFullscreen);
 
     // Keyboard shortcuts all come from the shortcut map (see #bindShortcuts)
     this.#bindShortcuts();
@@ -912,7 +926,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     );
     if (focus) {
       requestAnimationFrame(() => {
-        hrefInput.focus();
+        hrefInput.focus({ preventScroll: true });
         hrefInput.select();
       });
     } else if (anchor) {
@@ -962,7 +976,9 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       popover,
       this.#toolbar?.querySelector('[data-cmd="image"]') ?? null,
     );
-    requestAnimationFrame(() => form.querySelector<HTMLInputElement>('input[name="src"]')?.focus());
+    requestAnimationFrame(() =>
+      form.querySelector<HTMLInputElement>('input[name="src"]')?.focus({ preventScroll: true }),
+    );
   }
 
   #selectedLink(): HTMLAnchorElement | null {
@@ -989,25 +1005,49 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   }
 
   #showPopoverNearButton(popoverEl: HTMLElement, btnEl: Element | null) {
+    this.#stopPositioningPopover?.();
     try {
       if (!popoverEl.matches(":popover-open")) popoverEl.showPopover();
     } catch {
       popoverEl.hidden = false;
     }
-    // With toolbar="none" the trigger button is hidden: anchor to the caret / selection instead
-    const bRect = btnEl?.getClientRects().length
-      ? btnEl.getBoundingClientRect()
-      : this.#selectionRect();
-    if (!bRect) return;
-    const pRect = popoverEl.getBoundingClientRect();
-    let top = bRect.bottom + 8;
-    if (top + pRect.height > window.innerHeight - 8) {
-      top = Math.max(8, bRect.top - pRect.height - 8);
-    }
-    let left = bRect.left;
-    left = Math.max(8, Math.min(left, window.innerWidth - pRect.width - 8));
-    popoverEl.style.top = `${Math.round(top)}px`;
-    popoverEl.style.left = `${Math.round(left)}px`;
+    const viewport = window.visualViewport;
+    const position = () => {
+      // The keyboard may resize only the visual viewport, not innerHeight.
+      const topEdge = (viewport?.offsetTop ?? 0) + 8;
+      const leftEdge = (viewport?.offsetLeft ?? 0) + 8;
+      const height = viewport?.height ?? window.innerHeight;
+      const width = viewport?.width ?? window.innerWidth;
+      popoverEl.style.maxHeight = `${Math.max(0, height - 16)}px`;
+      popoverEl.style.maxWidth = `${Math.max(0, width - 16)}px`;
+      // With toolbar="none", anchor to the caret / selection instead.
+      const bRect = btnEl?.getClientRects().length
+        ? btnEl.getBoundingClientRect()
+        : this.#selectionRect();
+      if (!bRect) return;
+      const pRect = popoverEl.getBoundingClientRect();
+      let top = bRect.bottom + 8;
+      if (top + pRect.height > topEdge + height - 16) top = bRect.top - pRect.height - 8;
+      top = Math.max(topEdge, Math.min(top, topEdge + height - 16 - pRect.height));
+      const left = Math.max(leftEdge, Math.min(bRect.left, leftEdge + width - pRect.width - 16));
+      popoverEl.style.top = `${Math.round(top)}px`;
+      popoverEl.style.left = `${Math.round(left)}px`;
+    };
+    const onToggle = (event: Event) => {
+      if ((event as ToggleEvent).newState === "closed") this.#stopPositioningPopover?.();
+    };
+    this.#stopPositioningPopover = () => {
+      viewport?.removeEventListener("resize", position);
+      viewport?.removeEventListener("scroll", position);
+      window.removeEventListener("resize", position);
+      popoverEl.removeEventListener("toggle", onToggle);
+      this.#stopPositioningPopover = null;
+    };
+    viewport?.addEventListener("resize", position);
+    viewport?.addEventListener("scroll", position);
+    window.addEventListener("resize", position);
+    popoverEl.addEventListener("toggle", onToggle);
+    position();
   }
 
   #selectionRect(): DOMRect | null {
@@ -1282,6 +1322,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#root.querySelector(".ve-bubble-menu")?.setAttribute("aria-label", this.#t("bubbleMenu"));
     this.#syncToolbar();
     this.#syncFormState();
+    this.#mobileFullscreen?.refresh();
   }
 
   #afterChange() {
@@ -1313,6 +1354,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   #syncFormState() {
     const html = this.getHTML();
     this.#internals.setFormValue(html, html);
+    this.#mobileFullscreen?.refresh();
 
     const isRequired = this.hasAttribute("required");
     const hasContent = Boolean(this.getText() || this.#surface?.querySelector("img"));
@@ -1320,7 +1362,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       this.#internals.setValidity(
         { valueMissing: true },
         this.#t("valueMissing"),
-        this.#surface || undefined,
+        this.#mobileFullscreen?.validationAnchor ?? this.#surface ?? undefined,
       );
     } else {
       this.#internals.setValidity({});
@@ -1336,6 +1378,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     }
     if (!disabled) this.#syncButtons(this.#toolbar);
     if (disabled) this.#imageResize?.deselect();
+    this.#mobileFullscreen?.refresh();
   }
 
   #buildDetail(): VaniliaEditorDetail {
@@ -1365,6 +1408,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   }
 
   #teardown() {
+    this.#stopPositioningPopover?.();
     for (const ext of this.#extensions) {
       ext.destroy();
     }
@@ -1372,6 +1416,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#imageResize = null;
     this.#bubbleMenu = null;
     this.#findReplace = null;
+    this.#mobileFullscreen = null;
     this.#squire?.destroy();
     this.#squire = null;
     for (const unsubscribe of this.#unsubscribers) unsubscribe();

@@ -43,6 +43,8 @@ export const DEFAULT_LABELS = Object.freeze({
   toolbar: "Formatting toolbar",
   bubbleMenu: "Text formatting",
   editor: "Rich text editor",
+  edit: "Edit",
+  done: "Done",
   placeholder: "Start writing, paste an image, or drop a photo here...",
 
   // Link popover

@@ -286,6 +286,8 @@ export declare const DEFAULT_LABELS: Readonly<{
   toolbar: string;
   bubbleMenu: string;
   editor: string;
+  edit: string;
+  done: string;
   placeholder: string;
   linkUrl: string;
   linkUrlPlaceholder: string;

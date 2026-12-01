@@ -1,4 +1,5 @@
 @layer ve-tokens, ve-base, ve-chrome, ve-surface, ve-popovers;
+@layer ve-fullscreen;
 
 @layer ve-tokens {
   :root {
@@ -62,6 +63,160 @@
     }
     &[theme="dark"] {
       color-scheme: dark;
+    }
+  }
+}
+
+@layer ve-fullscreen {
+  .ve-mobile-preview {
+    display: none;
+  }
+
+  .ve-fullscreen-bar {
+    display: none;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--ve-border);
+  }
+
+  @media (width < 640px) and (pointer: coarse) {
+    vanilia-editor[mobile-fullscreen] {
+      & > .ve-root {
+        display: none;
+      }
+
+      & > .ve-mobile-preview {
+        position: relative;
+        display: grid;
+        gap: 12px;
+        padding: var(--ve-padding-y) var(--ve-padding-x);
+        border: 1px solid var(--ve-border);
+        border-radius: var(--ve-radius);
+        background: var(--ve-surface-bg);
+        color: var(--ve-text);
+        font-family: var(--ve-font-sans);
+        text-align: start;
+      }
+    }
+
+    .ve-mobile-preview:has(.ve-preview-edit:focus-visible) {
+      outline: 2px solid var(--ve-accent);
+      outline-offset: 2px;
+    }
+
+    .ve-mobile-preview:has(.ve-preview-edit:hover:not(:disabled)) {
+      border-color: var(--ve-accent);
+    }
+
+    .ve-preview-content {
+      max-height: 18rem;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+
+    .ve-preview-content.is-empty {
+      color: var(--ve-text-muted);
+    }
+
+    .ve-preview-edit {
+      position: static;
+      justify-self: end;
+      color: var(--ve-accent);
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: var(--ve-radius);
+      }
+
+      &:focus-visible {
+        outline: none;
+      }
+    }
+  }
+
+  dialog.ve-fullscreen {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    background: var(--ve-bg);
+    color: var(--ve-text);
+    overflow: hidden;
+    overscroll-behavior: contain;
+
+    &::backdrop {
+      background: var(--ve-bg);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    &[open] {
+      display: flex;
+    }
+
+    & > .ve-root {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    & .ve-fullscreen-bar {
+      display: flex;
+      flex: none;
+      justify-content: space-between;
+      padding-top: max(4px, env(safe-area-inset-top, 0px));
+      padding-inline: max(12px, env(safe-area-inset-left, 0px))
+        max(12px, env(safe-area-inset-right, 0px));
+
+      & h1 {
+        display: block;
+        margin: 0;
+        font: 600 15px / 1.3 var(--ve-font-sans);
+      }
+    }
+
+    & .ve-stage {
+      flex: 1;
+      min-height: 0;
+      max-height: none;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      border-radius: 0;
+    }
+
+    & .ve-surface {
+      box-sizing: border-box;
+      min-height: 100%;
+    }
+
+    & .ve-toolbar {
+      order: 1;
+      flex: none;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      overscroll-behavior: contain;
+      border-top: 1px solid var(--ve-border);
+      border-bottom: 0;
+      border-radius: 0;
+      padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+
+      & .ve-btn-group {
+        flex-shrink: 0;
+      }
+    }
+
+    & .ve-footer {
+      display: none;
     }
   }
 }
@@ -154,6 +309,7 @@
     color: var(--ve-text);
     font: 500 13px / 1 var(--ve-font-sans);
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
     transition:
       background-color 110ms ease,
       color 110ms ease,
@@ -772,7 +928,8 @@
   .ve-virtual-anchor {
     position: fixed;
     pointer-events: none;
-    visibility: hidden;
+    /* A hidden anchor also hides its anchor-positioned popover in Chromium. */
+    opacity: 0;
   }
 
   .ve-popover {
@@ -851,6 +1008,22 @@
     position: fixed;
     width: 290px;
     padding: 12px;
+    overflow-y: auto;
+  }
+
+  @media (pointer: coarse) {
+    .ve-btn {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    .ve-bubble-menu {
+      /* Touch selection has its own native menu above the selected text. */
+      position-anchor: auto;
+      position-area: none;
+      margin: 0;
+      flex-wrap: wrap;
+    }
   }
 
   .ve-popover-form {
