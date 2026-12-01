@@ -14,14 +14,15 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --content: 1120px;
   --ve-accent: var(--accent);
-}
 
-:root[data-theme="light"] {
-  color-scheme: light;
-}
+  /* The color-scheme <meta> holds the override; without JS it stays "light dark" */
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
 
-:root[data-theme="dark"] {
-  color-scheme: dark;
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
 }
 
 *,
@@ -173,9 +174,9 @@ p {
   display: none;
 }
 
-:root:not([data-theme]) .theme-icon--system,
-:root[data-theme="light"] .theme-icon--light,
-:root[data-theme="dark"] .theme-icon--dark {
+:root:has(> head > meta[name="color-scheme"][content="light dark"]) .theme-icon--system,
+:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-icon--light,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-icon--dark {
   display: block;
 }
 
