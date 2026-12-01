@@ -32,11 +32,17 @@ import "vanilia-editor/vanilia-editor.css";
 
 ## Script tag
 
-No import map, no module, no build step: one stylesheet and one classic script, [`dist/vanilia-editor.iife.js`](./dist/vanilia-editor.iife.js) (~53 kB gzipped, readable, Squire built in). It registers `<vanilia-editor>` and puts the API on `window.Vanilia`. Link the hosted deployment (CORS-enabled), a CDN (jsDelivr or unpkg, from 0.2.0), or copy the files into your project:
+No import map, no module, no build step: one stylesheet and one classic script, [`dist/vanilia-editor.iife.js`](./dist/vanilia-editor.iife.js) (~53 kB gzipped, readable, Squire built in). It registers `<vanilia-editor>` and puts the API on `window.Vanilia`. Link it from jsDelivr (or unpkg), or copy the files into your project:
 
 ```html
-<link rel="stylesheet" href="https://vanilia.peterszarvas.hu/dist/vanilia-editor.css" />
-<script src="https://vanilia.peterszarvas.hu/dist/vanilia-editor.iife.js" defer></script>
+<link
+  rel="stylesheet"
+  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.css"
+/>
+<script
+  src="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.iife.js"
+  defer
+></script>
 
 <form method="POST" action="/save">
   <vanilia-editor name="content" placeholder="Start writing..."></vanilia-editor>
@@ -58,11 +64,14 @@ The same editor as one ES module: [`dist/vanilia-editor.js`](./dist/vanilia-edit
 <script type="importmap">
   {
     "imports": {
-      "vanilia-editor": "https://vanilia.peterszarvas.hu/dist/vanilia-editor.js"
+      "vanilia-editor": "https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.js"
     }
   }
 </script>
-<link rel="stylesheet" href="https://vanilia.peterszarvas.hu/dist/vanilia-editor.css" />
+<link
+  rel="stylesheet"
+  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.css"
+/>
 <script type="module">
   import "vanilia-editor";
 </script>
