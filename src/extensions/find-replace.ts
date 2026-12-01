@@ -136,6 +136,9 @@ export function createFindReplaceExtension({
     if (activeIndex < 0 || !matches[activeIndex]) return;
     const replacement = replaceInput.value;
     squire.saveUndoState();
+    // Squire's undo bookmarks split/merge text nodes, moving live ranges.
+    // Rebuild offsets before editing rather than replacing those stale ranges.
+    computeMatches();
     const range = matches[activeIndex];
     range.deleteContents();
     if (replacement) {
@@ -150,6 +153,7 @@ export function createFindReplaceExtension({
     if (!matches.length) return;
     const replacement = replaceInput.value;
     squire.saveUndoState();
+    computeMatches();
     // Replace from end to start so earlier offsets remain valid
     for (let i = matches.length - 1; i >= 0; i -= 1) {
       const range = matches[i];
