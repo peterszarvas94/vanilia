@@ -60,6 +60,11 @@ func init() {
 // Asset files are looked up next to the templates directory.
 func mustLoadTemplates(dir string) {
 	assetRoot = filepath.Dir(filepath.Clean(dir))
+	version, err := readPackageVersion(assetRoot)
+	if err != nil {
+		panic(err)
+	}
+	pkgVersion = version
 	templates = template.Must(template.New("").Funcs(assetFuncs).ParseGlob(filepath.Join(dir, "*.html")))
 	templates = template.Must(templates.ParseGlob(filepath.Join(dir, "docs", "*.html")))
 }

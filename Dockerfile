@@ -9,6 +9,7 @@ FROM alpine:3.22
 RUN apk add --no-cache ca-certificates
 WORKDIR /app
 COPY --from=build /out/app ./app
+COPY package.json ./
 COPY templates/ ./templates/
 COPY dist/ ./dist/
 COPY static/ ./static/

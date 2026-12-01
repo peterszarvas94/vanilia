@@ -11,7 +11,8 @@
 - Live site: https://vanilia.peterszarvas.hu (the old `wysiwyg.peterszarvas.hu` domain is retired).
 - Coolify app `Vanilia` (`iompqyo5c6n63lljt8rwjrm4`) in the `Vanilia` project on the hub Coolify, Dockerfile build, native **Forgejo** source (`peterszarvas/vanilia`), branch `master`.
 - Pushes to `master` deploy automatically: the mirror pushes to Forgejo within a minute, and Forgejo's signed push hook triggers Coolify. Check the site after merging. To redeploy by hand: `coolify deploy uuid iompqyo5c6n63lljt8rwjrm4`.
-- Install snippets (`README.md`, `templates/home.html`, `templates/docs/install.html`) load the files from jsDelivr (`https://cdn.jsdelivr.net/npm/vanilia-editor@<major>.<minor>/dist/…`), with unpkg as the alternative, not from this site. Update the `@<major>.<minor>` in all three together on minor/major bumps.
+- Install snippets load the files from jsDelivr (`https://cdn.jsdelivr.net/npm/vanilia-editor@<major>.<minor>/dist/…`), with unpkg as the alternative, not from this site.
+- The version lives only in `package.json`; never write it anywhere else. Templates write `vanilia-editor@VERSION` in code snippets and `{{cdnVersion}}` / `{{packageVersion}}` in prose, and the server fills them in (`cmd/server/version.go`). `npm run build` rewrites `README.md`'s CDN links (`scripts/sync-cdn-version.sh`). `go test` fails on a stale README or a hard-coded version in a template.
 
 ## Build
 
@@ -22,7 +23,7 @@
 
 ## Releases
 
-- Published on npm as `vanilia-editor` (`files: dist`). Pick the version with semver from what changed since the last published version (`npm view vanilia-editor version`): before 1.0.0, breaking bumps minor, everything else bumps patch. Bump `package.json` (and the `@<major>.<minor>` CDN snippets in `README.md`, `templates/home.html` and `templates/docs/install.html` on minor/major bumps) in a PR.
+- Published on npm as `vanilia-editor` (`files: dist`). Pick the version with semver from what changed since the last published version (`npm view vanilia-editor version`): before 1.0.0, breaking bumps minor, everything else bumps patch. Bump the version in `package.json` (`npm version <x.y.z> --no-git-tag-version`, which also updates the lockfile), run `npm run build` to sync the README, and commit both in a PR.
 - Publishing runs automatically on pushes to `master` via `.github/workflows/publish.yml` (npm OIDC Trusted Publishing, no npm token needed; also runnable via `workflow_dispatch`). When `package.json`'s version is not yet on npm, the workflow runs `npm run check`, `npm test`, `npm run build`, and `npm publish`.
 - After the publish workflow succeeds, without asking: push an annotated `v<version>` tag on the published commit and create the GitHub release (`gh release create v<version> --verify-tag --latest`) with Breaking, New and Fixes sections, PR numbers and a compare link to the previous tag.
 
