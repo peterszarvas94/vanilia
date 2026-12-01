@@ -11,7 +11,7 @@
 - Live site: https://vanilia.peterszarvas.hu (the old `wysiwyg.peterszarvas.hu` domain is retired).
 - Coolify app `Vanilia` (`iompqyo5c6n63lljt8rwjrm4`) in the `Vanilia` project on the hub Coolify, Dockerfile build, native **Forgejo** source (`peterszarvas/vanilia`), branch `master`.
 - Pushes to `master` deploy automatically: the mirror pushes to Forgejo within a minute, and Forgejo's signed push hook triggers Coolify. Check the site after merging. To redeploy by hand: `coolify deploy uuid iompqyo5c6n63lljt8rwjrm4`.
-- Hosted install snippets (README, `templates/home.html`, `templates/docs.html`) point at `https://vanilia.peterszarvas.hu/dist/…`. Update them together if the domain changes.
+- Hosted install snippets (`README.md`, `templates/home.html`, `templates/docs/install.html`) point at `https://vanilia.peterszarvas.hu/dist/…`. Update them together if the domain changes.
 
 ## Build
 
@@ -20,7 +20,13 @@
 - Site JavaScript is Datastar plugins in `static/site.js`. Pages load everything through the import map and one module script in `templates/_layout.html`.
 - Pages link `/static`, `/dist` and `/assets` files through `{{asset "/path"}}` (content-hash `?v=`, see `cmd/server/assets.go`): fingerprinted URLs are cached as immutable, plain ones revalidate. Never hard-code those paths in page templates.
 
-## Checks (no CI, run locally)
+## Releases
+
+- Published on npm as `vanilia-editor` (`files: dist`). Pick the version with semver from what changed since the last published version (`npm view vanilia-editor version`): before 1.0.0, breaking bumps minor, everything else bumps patch. Bump `package.json` (and the `@<major>.<minor>` CDN snippets in `templates/docs/install.html` on minor/major bumps) in a PR.
+- Publishing runs automatically on pushes to `master` via `.github/workflows/publish.yml` (npm OIDC Trusted Publishing, no npm token needed; also runnable via `workflow_dispatch`). When `package.json`'s version is not yet on npm, the workflow runs `npm run check`, `npm test`, `npm run build`, and `npm publish`.
+- After the publish workflow succeeds, without asking: push an annotated `v<version>` tag on the published commit and create the GitHub release (`gh release create v<version> --verify-tag --latest`) with Breaking, New and Fixes sections, PR numbers and a compare link to the previous tag.
+
+## Checks (no PR CI, run locally)
 
 - `npm run check` (`vp check`: oxfmt, oxlint, type check)
 - `npm test` (`vp test`)
