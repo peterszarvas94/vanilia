@@ -42,6 +42,8 @@ export interface ImageResizeOptions {
   renderIcon?: IconRenderer;
   /** Label lookup (defaults to English). */
   t?: Translate;
+  /** Whether image selection and mutations are allowed (defaults to `true`). */
+  isEditable?: () => boolean;
   /** Whether pasting or dropping image files is allowed (defaults to `true`). */
   canInsertImages?: () => boolean;
   /** Run an internal DOM/focus update without triggering an external blur/change. */
@@ -93,6 +95,7 @@ export function createImageResizeExtension({
   onStatus,
   renderIcon = icon,
   t = defaultTranslate,
+  isEditable = () => true,
   canInsertImages = () => true,
   withInternalFocus = (fn) => fn(),
 }: ImageResizeOptions): ImageResizeExtension {
@@ -151,7 +154,7 @@ export function createImageResizeExtension({
       `;
       const input = toolbar.querySelector<HTMLInputElement>("input")!;
       const saveAlt = () => {
-        if (!selectedImg) return;
+        if (!selectedImg || !isEditable()) return;
         squire.saveUndoState();
         const val = input.value.trim();
         if (val) selectedImg.setAttribute("alt", val);
@@ -177,6 +180,7 @@ export function createImageResizeExtension({
       input.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
+          if (e.isComposing || e.keyCode === 229) return;
           saveAlt();
         } else if (e.key === "Escape") {
           e.preventDefault();
@@ -240,7 +244,7 @@ export function createImageResizeExtension({
   }
 
   function applyWidth(widthValue: string) {
-    if (!selectedImg) return;
+    if (!selectedImg || !isEditable()) return;
     squire.saveUndoState();
     selectedImg.style.width = widthValue;
     selectedImg.style.height = "auto";
@@ -252,7 +256,7 @@ export function createImageResizeExtension({
   }
 
   function applyAlignment(align: ImageAlign) {
-    if (!selectedImg) return;
+    if (!selectedImg || !isEditable()) return;
     squire.saveUndoState();
     selectedImg.setAttribute("data-align", align);
     selectedImg.style.display = "block";
@@ -272,7 +276,7 @@ export function createImageResizeExtension({
   }
 
   function deleteSelectedImage() {
-    if (!selectedImg) return;
+    if (!selectedImg || !isEditable()) return;
     const img = selectedImg;
     squire.saveUndoState();
     const parent = img.parentNode;
@@ -292,7 +296,7 @@ export function createImageResizeExtension({
   }
 
   function selectImage(img: HTMLImageElement) {
-    if (!img || !surface.contains(img)) return;
+    if (!isEditable() || !img || !surface.contains(img)) return;
     selectedImg = img;
     altEditing = false;
     box.hidden = false;
@@ -366,7 +370,7 @@ export function createImageResizeExtension({
   }
 
   function onHandlePointerDown(e: PointerEvent) {
-    if (!selectedImg) return;
+    if (!selectedImg || !isEditable()) return;
     e.preventDefault();
     e.stopPropagation();
 
@@ -488,6 +492,10 @@ export function createImageResizeExtension({
 
   // Click selection & outside dismissal
   function onSurfaceClick(e: MouseEvent) {
+    if (!isEditable()) {
+      if (selectedImg) deselect();
+      return;
+    }
     const img = (e.target as Element).closest("img");
     if (img && surface.contains(img)) {
       e.preventDefault();
@@ -532,7 +540,7 @@ export function createImageResizeExtension({
 
   // Image upload / paste / drag-and-drop
   async function insertImageFile(file: File): Promise<HTMLImageElement | null> {
-    if (!file || !file.type.startsWith("image/")) return null;
+    if (!isEditable() || !file || !file.type.startsWith("image/")) return null;
     onStatus?.(t("uploading", { name: file.name || "image" }));
     try {
       const uploader = getUploadHandler?.();
@@ -558,7 +566,7 @@ export function createImageResizeExtension({
   }
 
   function insertImageUrl(url: string, alt = ""): HTMLImageElement | null {
-    if (!isSafeUrl(url, "image")) return null;
+    if (!isEditable() || !isSafeUrl(url, "image")) return null;
     const img = squire.insertImage(url.trim(), {
       alt: alt.trim(),
       style: "width: 75%; height: auto;",
@@ -573,7 +581,7 @@ export function createImageResizeExtension({
   }
 
   function onPasteImage(e: Event) {
-    if (!canInsertImages()) return;
+    if (!isEditable() || !canInsertImages()) return;
     const items = (e as CustomEvent<{ clipboardData?: DataTransfer }>).detail?.clipboardData?.items;
     if (!items) return;
     for (const item of items) {
@@ -595,7 +603,7 @@ export function createImageResizeExtension({
   }
 
   function onDragOver(e: DragEvent) {
-    if (!canInsertImages() || !e.dataTransfer?.types?.includes("Files")) return;
+    if (!isEditable() || !canInsertImages() || !e.dataTransfer?.types?.includes("Files")) return;
     e.preventDefault();
     surface.classList.add("ve-drag-over");
   }
@@ -614,7 +622,7 @@ export function createImageResizeExtension({
     if (!files.length) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!canInsertImages()) return;
+    if (!isEditable() || !canInsertImages()) return;
     deselect();
     for (const file of files) {
       void insertImageFile(file);

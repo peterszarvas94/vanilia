@@ -365,6 +365,8 @@ interface ImageResizeOptions {
   renderIcon?: IconRenderer;
   /** Label lookup (defaults to English). */
   t?: Translate;
+  /** Whether image selection and mutations are allowed (defaults to `true`). */
+  isEditable?: () => boolean;
   /** Whether pasting or dropping image files is allowed (defaults to `true`). */
   canInsertImages?: () => boolean;
   /** Run an internal DOM/focus update without triggering an external blur/change. */
@@ -382,7 +384,7 @@ interface ImageResizeExtension {
   getSelectedImage(): HTMLImageElement | null;
   destroy(): void;
 }
-export declare function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon, t, canInsertImages, withInternalFocus }: ImageResizeOptions): ImageResizeExtension;
+export declare function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon, t, isEditable, canInsertImages, withInternalFocus }: ImageResizeOptions): ImageResizeExtension;
 /** Names of the built-in toolbar buttons. Each runs the command of the same name. */
 type BuiltinButtonName = "bold" | "italic" | "underline" | "strike" | "code" | "paragraph" | "h1" | "h2" | "h3" | "bulletList" | "orderedList" | "blockquote" | "hr" | "alignLeft" | "alignCenter" | "alignRight" | "link" | "image" | "clearFormatting" | "undo" | "redo" | "find";
 /** One toolbar entry: a button name, or `"|"` for a separator between groups. */
@@ -693,6 +695,8 @@ interface FindReplaceOptions {
   renderIcon?: IconRenderer;
   /** Label lookup (defaults to English). */
   t?: Translate;
+  /** Whether replace mutations are allowed (defaults to `true`). */
+  isEditable?: () => boolean;
   /** Run an internal focus/DOM update without triggering an external blur/change. */
   withInternalFocus?: <T>(fn: () => T) => T;
 }
@@ -701,7 +705,8 @@ interface FindReplaceExtension {
   open(): void;
   close(): void;
   toggle(): void;
+  syncEditable(): void;
   destroy(): void;
 }
-export declare function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon, t, withInternalFocus }: FindReplaceOptions): FindReplaceExtension;
+export declare function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon, t, isEditable, withInternalFocus }: FindReplaceOptions): FindReplaceExtension;
 export type { BuiltinButtonName, ColorScheme, EditorActiveState, EditorCommand, FormatName, HeadingLevel, IconMap, IconName, IconRenderer, ImageAlign, Label, LabelMap, LabelName, LabelVars, Shortcut, ShortcutMap, ThemeToken, ThemeTokens, ToolbarButton, ToolbarItem, ToolbarLayout, Translate, UploadHandler, VaniliaEditorDetail };

@@ -692,7 +692,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   override focus(options?: FocusOptions): void {
     if (this.#isDisabled()) return;
     if (!this.#mobileFullscreen?.focus()) {
-      if (options) this.#surface?.focus(options);
+      if (options || this.readOnly) this.#surface?.focus(options);
       else this.#squire?.focus();
     }
   }
@@ -753,8 +753,6 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   }
 
   #buildDOM() {
-    this.innerHTML = "";
-
     const root = document.createElement("div");
     root.className = "ve-root";
     // Keep hypermedia frameworks (e.g. Datastar) from scanning internal contenteditable mutations
@@ -825,7 +823,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       </div>
     `;
 
-    this.appendChild(root);
+    this.replaceChildren(root);
 
     this.#root = root;
     this.#toolbar = root.querySelector<HTMLElement>(".ve-toolbar");
@@ -869,6 +867,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
         this.#queueStateEvent();
       },
       getUploadHandler: () => this.#resolveUploadHandler(),
+      isEditable: () => !this.#isDisabled() && !this.readOnly,
       canInsertImages: () => this.#allowsImageDropAndPaste(),
       withInternalFocus: (fn) => this.#withInternalFocus(fn),
       renderIcon: this.#icon,
@@ -900,6 +899,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       barSlot: this.#root!.querySelector<HTMLElement>(".ve-find-slot")!,
       squire,
       onChange: onEditorMutate,
+      isEditable: () => !this.#isDisabled() && !this.readOnly,
       withInternalFocus: (fn) => this.#withInternalFocus(fn),
       renderIcon: this.#icon,
       t: this.#t,
@@ -979,6 +979,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     hrefInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
+        if (e.isComposing || e.keyCode === 229) return;
         submitLink();
       }
     });
@@ -1049,6 +1050,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     imageGroup.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && (e.target === srcInput || e.target === altInput)) {
         e.preventDefault();
+        if (e.isComposing || e.keyCode === 229) return;
         submitImage();
       }
     });
@@ -1589,11 +1591,17 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     const disabled = this.#isDisabled();
     const readOnly = this.readOnly;
     this.#surface.setAttribute("contenteditable", disabled || readOnly ? "false" : "true");
-    if (readOnly) this.#surface.setAttribute("aria-readonly", "true");
-    else this.#surface.removeAttribute("aria-readonly");
+    if (!disabled && readOnly) {
+      this.#surface.setAttribute("aria-readonly", "true");
+      this.#surface.setAttribute("tabindex", "0");
+    } else {
+      this.#surface.removeAttribute("aria-readonly");
+      this.#surface.removeAttribute("tabindex");
+    }
     this.#root?.classList.toggle("is-disabled", disabled);
     this.#root?.classList.toggle("is-readonly", !disabled && readOnly);
     this.#syncButtons(this.#toolbar);
+    this.#findReplace?.syncEditable();
     if (disabled || readOnly) this.#imageResize?.deselect();
     this.#mobileFullscreen?.refresh();
   }

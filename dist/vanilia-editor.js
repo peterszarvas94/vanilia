@@ -4201,7 +4201,7 @@ function fileToDataUrl(file) {
 		reader.readAsDataURL(file);
 	});
 }
-function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon = icon, t = defaultTranslate, canInsertImages = () => true, withInternalFocus = (fn) => fn() }) {
+function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon = icon, t = defaultTranslate, isEditable = () => true, canInsertImages = () => true, withInternalFocus = (fn) => fn() }) {
 	if (squire._imageResizer && typeof squire._imageResizer.destroy === "function") squire._imageResizer.destroy();
 	let selectedImg = null;
 	let dragState = null;
@@ -4245,7 +4245,7 @@ function createImageResizeExtension({ squire, surface, overlayHost, editorToolba
       `;
 			const input = toolbar.querySelector("input");
 			const saveAlt = () => {
-				if (!selectedImg) return;
+				if (!selectedImg || !isEditable()) return;
 				squire.saveUndoState();
 				const val = input.value.trim();
 				if (val) selectedImg.setAttribute("alt", val);
@@ -4271,6 +4271,7 @@ function createImageResizeExtension({ squire, surface, overlayHost, editorToolba
 			input.addEventListener("keydown", (e) => {
 				if (e.key === "Enter") {
 					e.preventDefault();
+					if (e.isComposing || e.keyCode === 229) return;
 					saveAlt();
 				} else if (e.key === "Escape") {
 					e.preventDefault();
@@ -4320,7 +4321,7 @@ function createImageResizeExtension({ squire, surface, overlayHost, editorToolba
 		return "left";
 	}
 	function applyWidth(widthValue) {
-		if (!selectedImg) return;
+		if (!selectedImg || !isEditable()) return;
 		squire.saveUndoState();
 		selectedImg.style.width = widthValue;
 		selectedImg.style.height = "auto";
@@ -4331,7 +4332,7 @@ function createImageResizeExtension({ squire, surface, overlayHost, editorToolba
 		onChange?.();
 	}
 	function applyAlignment(align) {
-		if (!selectedImg) return;
+		if (!selectedImg || !isEditable()) return;
 		squire.saveUndoState();
 		selectedImg.setAttribute("data-align", align);
 		selectedImg.style.display = "block";
@@ -4350,7 +4351,7 @@ function createImageResizeExtension({ squire, surface, overlayHost, editorToolba
 		onChange?.();
 	}
 	function deleteSelectedImage() {
-		if (!selectedImg) return;
+		if (!selectedImg || !isEditable()) return;
 		const img = selectedImg;
 		squire.saveUndoState();
 		const parent = img.parentNode;
@@ -4361,7 +4362,7 @@ function createImageResizeExtension({ squire, surface, overlayHost, editorToolba
 		onChange?.();
 	}
 	function selectImage(img) {
-		if (!img || !surface.contains(img)) return;
+		if (!isEditable() || !img || !surface.contains(img)) return;
 		selectedImg = img;
 		altEditing = false;
 		box.hidden = false;
@@ -4425,7 +4426,7 @@ function createImageResizeExtension({ squire, surface, overlayHost, editorToolba
 		toolbar.style.left = `${Math.round(left)}px`;
 	}
 	function onHandlePointerDown(e) {
-		if (!selectedImg) return;
+		if (!selectedImg || !isEditable()) return;
 		e.preventDefault();
 		e.stopPropagation();
 		const handle = e.currentTarget;
@@ -4518,6 +4519,10 @@ function createImageResizeExtension({ squire, surface, overlayHost, editorToolba
 		});
 	}
 	function onSurfaceClick(e) {
+		if (!isEditable()) {
+			if (selectedImg) deselect();
+			return;
+		}
 		const img = e.target.closest("img");
 		if (img && surface.contains(img)) {
 			e.preventDefault();
@@ -4554,7 +4559,7 @@ function createImageResizeExtension({ squire, surface, overlayHost, editorToolba
 		}
 	}
 	async function insertImageFile(file) {
-		if (!file || !file.type.startsWith("image/")) return null;
+		if (!isEditable() || !file || !file.type.startsWith("image/")) return null;
 		onStatus?.(t("uploading", { name: file.name || "image" }));
 		try {
 			const uploader = getUploadHandler?.();
@@ -4580,7 +4585,7 @@ function createImageResizeExtension({ squire, surface, overlayHost, editorToolba
 		}
 	}
 	function insertImageUrl(url, alt = "") {
-		if (!isSafeUrl(url, "image")) return null;
+		if (!isEditable() || !isSafeUrl(url, "image")) return null;
 		const img = squire.insertImage(url.trim(), {
 			alt: alt.trim(),
 			style: "width: 75%; height: auto;"
@@ -4594,7 +4599,7 @@ function createImageResizeExtension({ squire, surface, overlayHost, editorToolba
 		return img;
 	}
 	function onPasteImage(e) {
-		if (!canInsertImages()) return;
+		if (!isEditable() || !canInsertImages()) return;
 		const items = e.detail?.clipboardData?.items;
 		if (!items) return;
 		for (const item of items) if (item.type && item.type.startsWith("image/")) {
@@ -4612,7 +4617,7 @@ function createImageResizeExtension({ squire, surface, overlayHost, editorToolba
 		for (const img of fragment.querySelectorAll("img")) img.remove();
 	}
 	function onDragOver(e) {
-		if (!canInsertImages() || !e.dataTransfer?.types?.includes("Files")) return;
+		if (!isEditable() || !canInsertImages() || !e.dataTransfer?.types?.includes("Files")) return;
 		e.preventDefault();
 		surface.classList.add("ve-drag-over");
 	}
@@ -4625,7 +4630,7 @@ function createImageResizeExtension({ squire, surface, overlayHost, editorToolba
 		if (!files.length) return;
 		e.preventDefault();
 		e.stopPropagation();
-		if (!canInsertImages()) return;
+		if (!isEditable() || !canInsertImages()) return;
 		deselect();
 		for (const file of files) insertImageFile(file);
 	}
@@ -5102,7 +5107,7 @@ function createMobileFullscreenExtension({ host, root, surface, squire, t, getHT
 * Highlights matches directly in the browser paint layer without mutating `contenteditable`.
 */
 const SUPPORTS_HIGHLIGHTS = typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
-function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon = icon, t = defaultTranslate, withInternalFocus = (fn) => fn() }) {
+function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon = icon, t = defaultTranslate, isEditable = () => true, withInternalFocus = (fn) => fn() }) {
 	const bar = document.createElement("div");
 	bar.className = "ve-find-bar";
 	bar.hidden = true;
@@ -5122,12 +5127,21 @@ function createFindReplaceExtension({ surface, barSlot, squire, onChange, render
 	barSlot.appendChild(bar);
 	const findInput = bar.querySelector("[data-find-input]");
 	const replaceInput = bar.querySelector("[data-replace-input]");
+	const replaceBtn = bar.querySelector("[data-action=\"replace\"]");
+	const replaceAllBtn = bar.querySelector("[data-action=\"replace-all\"]");
 	const countEl = bar.querySelector("[data-find-count]");
 	const zeroCount = () => t("matchCount", {
 		current: 0,
 		total: 0
 	});
 	countEl.textContent = zeroCount();
+	function syncEditable() {
+		const editable = isEditable();
+		replaceInput.disabled = !editable;
+		replaceBtn.disabled = !editable;
+		replaceAllBtn.disabled = !editable;
+	}
+	syncEditable();
 	let matches = [];
 	let activeIndex = -1;
 	function clearHighlights() {
@@ -5185,7 +5199,7 @@ function createFindReplaceExtension({ surface, barSlot, squire, onChange, render
 		paintHighlights();
 	}
 	function replaceCurrent() {
-		if (activeIndex < 0 || !matches[activeIndex]) return;
+		if (!isEditable() || activeIndex < 0 || !matches[activeIndex]) return;
 		const replacement = replaceInput.value;
 		squire.saveUndoState();
 		computeMatches();
@@ -5197,7 +5211,7 @@ function createFindReplaceExtension({ surface, barSlot, squire, onChange, render
 		computeMatches();
 	}
 	function replaceAll() {
-		if (!matches.length) return;
+		if (!isEditable() || !matches.length) return;
 		const replacement = replaceInput.value;
 		squire.saveUndoState();
 		computeMatches();
@@ -5211,6 +5225,7 @@ function createFindReplaceExtension({ surface, barSlot, squire, onChange, render
 		computeMatches();
 	}
 	function open() {
+		syncEditable();
 		bar.hidden = false;
 		const selected = window.getSelection()?.toString().trim();
 		if (selected && !selected.includes("\n")) findInput.value = selected;
@@ -5224,7 +5239,8 @@ function createFindReplaceExtension({ surface, barSlot, squire, onChange, render
 			clearHighlights();
 			matches = [];
 			activeIndex = -1;
-			squire.focus();
+			if (isEditable()) squire.focus();
+			else surface.focus();
 		});
 	}
 	function toggle() {
@@ -5235,6 +5251,7 @@ function createFindReplaceExtension({ surface, barSlot, squire, onChange, render
 	findInput.addEventListener("keydown", (e) => {
 		if (e.key === "Enter") {
 			e.preventDefault();
+			if (e.isComposing || e.keyCode === 229) return;
 			step(e.shiftKey ? -1 : 1);
 		} else if (e.key === "Escape") {
 			e.preventDefault();
@@ -5244,6 +5261,7 @@ function createFindReplaceExtension({ surface, barSlot, squire, onChange, render
 	replaceInput.addEventListener("keydown", (e) => {
 		if (e.key === "Enter") {
 			e.preventDefault();
+			if (e.isComposing || e.keyCode === 229) return;
 			replaceCurrent();
 		} else if (e.key === "Escape") {
 			e.preventDefault();
@@ -5278,6 +5296,7 @@ function createFindReplaceExtension({ surface, barSlot, squire, onChange, render
 		open,
 		close,
 		toggle,
+		syncEditable,
 		destroy() {
 			clearHighlights();
 			squire.removeEventListener("input", onEditorInput);
@@ -6146,7 +6165,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 	focus(options) {
 		if (this.#isDisabled()) return;
 		if (!this.#mobileFullscreen?.focus()) {
-			if (options) this.#surface?.focus(options);
+			if (options || this.readOnly) this.#surface?.focus(options);
 			else this.#squire?.focus();
 		}
 	}
@@ -6199,7 +6218,6 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		}
 	}
 	#buildDOM() {
-		this.innerHTML = "";
 		const root = document.createElement("div");
 		root.className = "ve-root";
 		root.setAttribute("data-ignore", "");
@@ -6266,7 +6284,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
         </div>
       </div>
     `;
-		this.appendChild(root);
+		this.replaceChildren(root);
 		this.#root = root;
 		this.#toolbar = root.querySelector(".ve-toolbar");
 		this.#surface = root.querySelector(".ve-surface");
@@ -6304,6 +6322,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 				this.#queueStateEvent();
 			},
 			getUploadHandler: () => this.#resolveUploadHandler(),
+			isEditable: () => !this.#isDisabled() && !this.readOnly,
 			canInsertImages: () => this.#allowsImageDropAndPaste(),
 			withInternalFocus: (fn) => this.#withInternalFocus(fn),
 			renderIcon: this.#icon,
@@ -6331,6 +6350,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 			barSlot: this.#root.querySelector(".ve-find-slot"),
 			squire,
 			onChange: onEditorMutate,
+			isEditable: () => !this.#isDisabled() && !this.readOnly,
 			withInternalFocus: (fn) => this.#withInternalFocus(fn),
 			renderIcon: this.#icon,
 			t: this.#t
@@ -6399,6 +6419,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		hrefInput.addEventListener("keydown", (e) => {
 			if (e.key === "Enter") {
 				e.preventDefault();
+				if (e.isComposing || e.keyCode === 229) return;
 				submitLink();
 			}
 		});
@@ -6458,6 +6479,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		imageGroup.addEventListener("keydown", (e) => {
 			if (e.key === "Enter" && (e.target === srcInput || e.target === altInput)) {
 				e.preventDefault();
+				if (e.isComposing || e.keyCode === 229) return;
 				submitImage();
 			}
 		});
@@ -6887,11 +6909,17 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		const disabled = this.#isDisabled();
 		const readOnly = this.readOnly;
 		this.#surface.setAttribute("contenteditable", disabled || readOnly ? "false" : "true");
-		if (readOnly) this.#surface.setAttribute("aria-readonly", "true");
-		else this.#surface.removeAttribute("aria-readonly");
+		if (!disabled && readOnly) {
+			this.#surface.setAttribute("aria-readonly", "true");
+			this.#surface.setAttribute("tabindex", "0");
+		} else {
+			this.#surface.removeAttribute("aria-readonly");
+			this.#surface.removeAttribute("tabindex");
+		}
 		this.#root?.classList.toggle("is-disabled", disabled);
 		this.#root?.classList.toggle("is-readonly", !disabled && readOnly);
 		this.#syncButtons(this.#toolbar);
+		this.#findReplace?.syncEditable();
 		if (disabled || readOnly) this.#imageResize?.deselect();
 		this.#mobileFullscreen?.refresh();
 	}

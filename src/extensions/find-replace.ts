@@ -21,6 +21,8 @@ export interface FindReplaceOptions {
   renderIcon?: IconRenderer;
   /** Label lookup (defaults to English). */
   t?: Translate;
+  /** Whether replace mutations are allowed (defaults to `true`). */
+  isEditable?: () => boolean;
   /** Run an internal focus/DOM update without triggering an external blur/change. */
   withInternalFocus?: <T>(fn: () => T) => T;
 }
@@ -30,6 +32,7 @@ export interface FindReplaceExtension {
   open(): void;
   close(): void;
   toggle(): void;
+  syncEditable(): void;
   destroy(): void;
 }
 
@@ -40,6 +43,7 @@ export function createFindReplaceExtension({
   onChange,
   renderIcon = icon,
   t = defaultTranslate,
+  isEditable = () => true,
   withInternalFocus = (fn) => fn(),
 }: FindReplaceOptions): FindReplaceExtension {
   const bar = document.createElement("div");
@@ -62,9 +66,19 @@ export function createFindReplaceExtension({
 
   const findInput = bar.querySelector<HTMLInputElement>("[data-find-input]")!;
   const replaceInput = bar.querySelector<HTMLInputElement>("[data-replace-input]")!;
+  const replaceBtn = bar.querySelector<HTMLButtonElement>('[data-action="replace"]')!;
+  const replaceAllBtn = bar.querySelector<HTMLButtonElement>('[data-action="replace-all"]')!;
   const countEl = bar.querySelector<HTMLElement>("[data-find-count]")!;
   const zeroCount = () => t("matchCount", { current: 0, total: 0 });
   countEl.textContent = zeroCount();
+
+  function syncEditable() {
+    const editable = isEditable();
+    replaceInput.disabled = !editable;
+    replaceBtn.disabled = !editable;
+    replaceAllBtn.disabled = !editable;
+  }
+  syncEditable();
 
   let matches: Range[] = [];
   let activeIndex = -1;
@@ -136,7 +150,7 @@ export function createFindReplaceExtension({
   }
 
   function replaceCurrent() {
-    if (activeIndex < 0 || !matches[activeIndex]) return;
+    if (!isEditable() || activeIndex < 0 || !matches[activeIndex]) return;
     const replacement = replaceInput.value;
     squire.saveUndoState();
     // Squire's undo bookmarks split/merge text nodes, moving live ranges.
@@ -153,7 +167,7 @@ export function createFindReplaceExtension({
   }
 
   function replaceAll() {
-    if (!matches.length) return;
+    if (!isEditable() || !matches.length) return;
     const replacement = replaceInput.value;
     squire.saveUndoState();
     computeMatches();
@@ -171,6 +185,7 @@ export function createFindReplaceExtension({
   }
 
   function open() {
+    syncEditable();
     bar.hidden = false;
     const selected = window.getSelection()?.toString().trim();
     if (selected && !selected.includes("\n")) {
@@ -187,7 +202,8 @@ export function createFindReplaceExtension({
       clearHighlights();
       matches = [];
       activeIndex = -1;
-      squire.focus();
+      if (isEditable()) squire.focus();
+      else surface.focus();
     });
   }
 
@@ -200,6 +216,7 @@ export function createFindReplaceExtension({
   findInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
+      if (e.isComposing || e.keyCode === 229) return;
       step(e.shiftKey ? -1 : 1);
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -209,6 +226,7 @@ export function createFindReplaceExtension({
   replaceInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
+      if (e.isComposing || e.keyCode === 229) return;
       replaceCurrent();
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -248,6 +266,7 @@ export function createFindReplaceExtension({
     open,
     close,
     toggle,
+    syncEditable,
     destroy() {
       clearHighlights();
       squire.removeEventListener("input", onEditorInput);

@@ -4203,7 +4203,7 @@ var Vanilia = (function(exports) {
 			reader.readAsDataURL(file);
 		});
 	}
-	function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon = icon, t = defaultTranslate, canInsertImages = () => true, withInternalFocus = (fn) => fn() }) {
+	function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon = icon, t = defaultTranslate, isEditable = () => true, canInsertImages = () => true, withInternalFocus = (fn) => fn() }) {
 		if (squire._imageResizer && typeof squire._imageResizer.destroy === "function") squire._imageResizer.destroy();
 		let selectedImg = null;
 		let dragState = null;
@@ -4247,7 +4247,7 @@ var Vanilia = (function(exports) {
       `;
 				const input = toolbar.querySelector("input");
 				const saveAlt = () => {
-					if (!selectedImg) return;
+					if (!selectedImg || !isEditable()) return;
 					squire.saveUndoState();
 					const val = input.value.trim();
 					if (val) selectedImg.setAttribute("alt", val);
@@ -4273,6 +4273,7 @@ var Vanilia = (function(exports) {
 				input.addEventListener("keydown", (e) => {
 					if (e.key === "Enter") {
 						e.preventDefault();
+						if (e.isComposing || e.keyCode === 229) return;
 						saveAlt();
 					} else if (e.key === "Escape") {
 						e.preventDefault();
@@ -4322,7 +4323,7 @@ var Vanilia = (function(exports) {
 			return "left";
 		}
 		function applyWidth(widthValue) {
-			if (!selectedImg) return;
+			if (!selectedImg || !isEditable()) return;
 			squire.saveUndoState();
 			selectedImg.style.width = widthValue;
 			selectedImg.style.height = "auto";
@@ -4333,7 +4334,7 @@ var Vanilia = (function(exports) {
 			onChange?.();
 		}
 		function applyAlignment(align) {
-			if (!selectedImg) return;
+			if (!selectedImg || !isEditable()) return;
 			squire.saveUndoState();
 			selectedImg.setAttribute("data-align", align);
 			selectedImg.style.display = "block";
@@ -4352,7 +4353,7 @@ var Vanilia = (function(exports) {
 			onChange?.();
 		}
 		function deleteSelectedImage() {
-			if (!selectedImg) return;
+			if (!selectedImg || !isEditable()) return;
 			const img = selectedImg;
 			squire.saveUndoState();
 			const parent = img.parentNode;
@@ -4363,7 +4364,7 @@ var Vanilia = (function(exports) {
 			onChange?.();
 		}
 		function selectImage(img) {
-			if (!img || !surface.contains(img)) return;
+			if (!isEditable() || !img || !surface.contains(img)) return;
 			selectedImg = img;
 			altEditing = false;
 			box.hidden = false;
@@ -4427,7 +4428,7 @@ var Vanilia = (function(exports) {
 			toolbar.style.left = `${Math.round(left)}px`;
 		}
 		function onHandlePointerDown(e) {
-			if (!selectedImg) return;
+			if (!selectedImg || !isEditable()) return;
 			e.preventDefault();
 			e.stopPropagation();
 			const handle = e.currentTarget;
@@ -4520,6 +4521,10 @@ var Vanilia = (function(exports) {
 			});
 		}
 		function onSurfaceClick(e) {
+			if (!isEditable()) {
+				if (selectedImg) deselect();
+				return;
+			}
 			const img = e.target.closest("img");
 			if (img && surface.contains(img)) {
 				e.preventDefault();
@@ -4556,7 +4561,7 @@ var Vanilia = (function(exports) {
 			}
 		}
 		async function insertImageFile(file) {
-			if (!file || !file.type.startsWith("image/")) return null;
+			if (!isEditable() || !file || !file.type.startsWith("image/")) return null;
 			onStatus?.(t("uploading", { name: file.name || "image" }));
 			try {
 				const uploader = getUploadHandler?.();
@@ -4582,7 +4587,7 @@ var Vanilia = (function(exports) {
 			}
 		}
 		function insertImageUrl(url, alt = "") {
-			if (!isSafeUrl(url, "image")) return null;
+			if (!isEditable() || !isSafeUrl(url, "image")) return null;
 			const img = squire.insertImage(url.trim(), {
 				alt: alt.trim(),
 				style: "width: 75%; height: auto;"
@@ -4596,7 +4601,7 @@ var Vanilia = (function(exports) {
 			return img;
 		}
 		function onPasteImage(e) {
-			if (!canInsertImages()) return;
+			if (!isEditable() || !canInsertImages()) return;
 			const items = e.detail?.clipboardData?.items;
 			if (!items) return;
 			for (const item of items) if (item.type && item.type.startsWith("image/")) {
@@ -4614,7 +4619,7 @@ var Vanilia = (function(exports) {
 			for (const img of fragment.querySelectorAll("img")) img.remove();
 		}
 		function onDragOver(e) {
-			if (!canInsertImages() || !e.dataTransfer?.types?.includes("Files")) return;
+			if (!isEditable() || !canInsertImages() || !e.dataTransfer?.types?.includes("Files")) return;
 			e.preventDefault();
 			surface.classList.add("ve-drag-over");
 		}
@@ -4627,7 +4632,7 @@ var Vanilia = (function(exports) {
 			if (!files.length) return;
 			e.preventDefault();
 			e.stopPropagation();
-			if (!canInsertImages()) return;
+			if (!isEditable() || !canInsertImages()) return;
 			deselect();
 			for (const file of files) insertImageFile(file);
 		}
@@ -5104,7 +5109,7 @@ var Vanilia = (function(exports) {
 	* Highlights matches directly in the browser paint layer without mutating `contenteditable`.
 	*/
 	const SUPPORTS_HIGHLIGHTS = typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
-	function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon = icon, t = defaultTranslate, withInternalFocus = (fn) => fn() }) {
+	function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon = icon, t = defaultTranslate, isEditable = () => true, withInternalFocus = (fn) => fn() }) {
 		const bar = document.createElement("div");
 		bar.className = "ve-find-bar";
 		bar.hidden = true;
@@ -5124,12 +5129,21 @@ var Vanilia = (function(exports) {
 		barSlot.appendChild(bar);
 		const findInput = bar.querySelector("[data-find-input]");
 		const replaceInput = bar.querySelector("[data-replace-input]");
+		const replaceBtn = bar.querySelector("[data-action=\"replace\"]");
+		const replaceAllBtn = bar.querySelector("[data-action=\"replace-all\"]");
 		const countEl = bar.querySelector("[data-find-count]");
 		const zeroCount = () => t("matchCount", {
 			current: 0,
 			total: 0
 		});
 		countEl.textContent = zeroCount();
+		function syncEditable() {
+			const editable = isEditable();
+			replaceInput.disabled = !editable;
+			replaceBtn.disabled = !editable;
+			replaceAllBtn.disabled = !editable;
+		}
+		syncEditable();
 		let matches = [];
 		let activeIndex = -1;
 		function clearHighlights() {
@@ -5187,7 +5201,7 @@ var Vanilia = (function(exports) {
 			paintHighlights();
 		}
 		function replaceCurrent() {
-			if (activeIndex < 0 || !matches[activeIndex]) return;
+			if (!isEditable() || activeIndex < 0 || !matches[activeIndex]) return;
 			const replacement = replaceInput.value;
 			squire.saveUndoState();
 			computeMatches();
@@ -5199,7 +5213,7 @@ var Vanilia = (function(exports) {
 			computeMatches();
 		}
 		function replaceAll() {
-			if (!matches.length) return;
+			if (!isEditable() || !matches.length) return;
 			const replacement = replaceInput.value;
 			squire.saveUndoState();
 			computeMatches();
@@ -5213,6 +5227,7 @@ var Vanilia = (function(exports) {
 			computeMatches();
 		}
 		function open() {
+			syncEditable();
 			bar.hidden = false;
 			const selected = window.getSelection()?.toString().trim();
 			if (selected && !selected.includes("\n")) findInput.value = selected;
@@ -5226,7 +5241,8 @@ var Vanilia = (function(exports) {
 				clearHighlights();
 				matches = [];
 				activeIndex = -1;
-				squire.focus();
+				if (isEditable()) squire.focus();
+				else surface.focus();
 			});
 		}
 		function toggle() {
@@ -5237,6 +5253,7 @@ var Vanilia = (function(exports) {
 		findInput.addEventListener("keydown", (e) => {
 			if (e.key === "Enter") {
 				e.preventDefault();
+				if (e.isComposing || e.keyCode === 229) return;
 				step(e.shiftKey ? -1 : 1);
 			} else if (e.key === "Escape") {
 				e.preventDefault();
@@ -5246,6 +5263,7 @@ var Vanilia = (function(exports) {
 		replaceInput.addEventListener("keydown", (e) => {
 			if (e.key === "Enter") {
 				e.preventDefault();
+				if (e.isComposing || e.keyCode === 229) return;
 				replaceCurrent();
 			} else if (e.key === "Escape") {
 				e.preventDefault();
@@ -5280,6 +5298,7 @@ var Vanilia = (function(exports) {
 			open,
 			close,
 			toggle,
+			syncEditable,
 			destroy() {
 				clearHighlights();
 				squire.removeEventListener("input", onEditorInput);
@@ -6148,7 +6167,7 @@ var Vanilia = (function(exports) {
 		focus(options) {
 			if (this.#isDisabled()) return;
 			if (!this.#mobileFullscreen?.focus()) {
-				if (options) this.#surface?.focus(options);
+				if (options || this.readOnly) this.#surface?.focus(options);
 				else this.#squire?.focus();
 			}
 		}
@@ -6201,7 +6220,6 @@ var Vanilia = (function(exports) {
 			}
 		}
 		#buildDOM() {
-			this.innerHTML = "";
 			const root = document.createElement("div");
 			root.className = "ve-root";
 			root.setAttribute("data-ignore", "");
@@ -6268,7 +6286,7 @@ var Vanilia = (function(exports) {
         </div>
       </div>
     `;
-			this.appendChild(root);
+			this.replaceChildren(root);
 			this.#root = root;
 			this.#toolbar = root.querySelector(".ve-toolbar");
 			this.#surface = root.querySelector(".ve-surface");
@@ -6306,6 +6324,7 @@ var Vanilia = (function(exports) {
 					this.#queueStateEvent();
 				},
 				getUploadHandler: () => this.#resolveUploadHandler(),
+				isEditable: () => !this.#isDisabled() && !this.readOnly,
 				canInsertImages: () => this.#allowsImageDropAndPaste(),
 				withInternalFocus: (fn) => this.#withInternalFocus(fn),
 				renderIcon: this.#icon,
@@ -6333,6 +6352,7 @@ var Vanilia = (function(exports) {
 				barSlot: this.#root.querySelector(".ve-find-slot"),
 				squire,
 				onChange: onEditorMutate,
+				isEditable: () => !this.#isDisabled() && !this.readOnly,
 				withInternalFocus: (fn) => this.#withInternalFocus(fn),
 				renderIcon: this.#icon,
 				t: this.#t
@@ -6401,6 +6421,7 @@ var Vanilia = (function(exports) {
 			hrefInput.addEventListener("keydown", (e) => {
 				if (e.key === "Enter") {
 					e.preventDefault();
+					if (e.isComposing || e.keyCode === 229) return;
 					submitLink();
 				}
 			});
@@ -6460,6 +6481,7 @@ var Vanilia = (function(exports) {
 			imageGroup.addEventListener("keydown", (e) => {
 				if (e.key === "Enter" && (e.target === srcInput || e.target === altInput)) {
 					e.preventDefault();
+					if (e.isComposing || e.keyCode === 229) return;
 					submitImage();
 				}
 			});
@@ -6889,11 +6911,17 @@ var Vanilia = (function(exports) {
 			const disabled = this.#isDisabled();
 			const readOnly = this.readOnly;
 			this.#surface.setAttribute("contenteditable", disabled || readOnly ? "false" : "true");
-			if (readOnly) this.#surface.setAttribute("aria-readonly", "true");
-			else this.#surface.removeAttribute("aria-readonly");
+			if (!disabled && readOnly) {
+				this.#surface.setAttribute("aria-readonly", "true");
+				this.#surface.setAttribute("tabindex", "0");
+			} else {
+				this.#surface.removeAttribute("aria-readonly");
+				this.#surface.removeAttribute("tabindex");
+			}
 			this.#root?.classList.toggle("is-disabled", disabled);
 			this.#root?.classList.toggle("is-readonly", !disabled && readOnly);
 			this.#syncButtons(this.#toolbar);
+			this.#findReplace?.syncEditable();
 			if (disabled || readOnly) this.#imageResize?.deselect();
 			this.#mobileFullscreen?.refresh();
 		}

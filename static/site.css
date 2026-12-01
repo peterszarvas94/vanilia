@@ -16,10 +16,12 @@
   --ve-accent: var(--accent);
 }
 
+:root:has(> head > meta[name="color-scheme"][content="light"]),
 :root[data-theme="light"] {
   color-scheme: light;
 }
 
+:root:has(> head > meta[name="color-scheme"][content="dark"]),
 :root[data-theme="dark"] {
   color-scheme: dark;
 }
