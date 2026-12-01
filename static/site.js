@@ -7,31 +7,17 @@
 // No editor import here: pages load it themselves, as a module or a classic script
 import { action, attribute } from "datastar";
 
-function applyTheme(theme) {
-  const root = document.documentElement;
-  const meta = document.querySelector('meta[name="color-scheme"]');
-  if (theme === "light" || theme === "dark") {
-    root.dataset.theme = theme;
-    if (meta) meta.content = theme;
-  } else {
-    delete root.dataset.theme;
-    if (meta) meta.content = "light dark";
-  }
-}
-
 action({
   name: "theme",
   apply(_ctx, theme) {
-    applyTheme(theme);
+    const root = document.documentElement;
+    if (theme === "light" || theme === "dark") root.dataset.theme = theme;
+    else delete root.dataset.theme;
     try {
-      if (theme === "light" || theme === "dark") localStorage.setItem("vanilia-theme", theme);
+      if (root.dataset.theme) localStorage.setItem("vanilia-theme", theme);
       else localStorage.removeItem("vanilia-theme");
     } catch {}
   },
-});
-
-window.addEventListener("storage", (e) => {
-  if (e.key === "vanilia-theme") applyTheme(e.newValue);
 });
 
 action({

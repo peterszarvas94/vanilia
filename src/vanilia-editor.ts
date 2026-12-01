@@ -84,6 +84,12 @@ const COMMANDS = new Set<string>([...BUTTON_NAMES, ...BUTTONLESS_COMMANDS]);
 /** Internal form/input events stopped at the Light DOM boundary so only normalized host events escape. */
 const INTERNAL_EVENTS = ["input", "change", "beforeinput", "submit", "invalid"] as const;
 
+/** Events that would let Squire change a readonly surface. */
+const READONLY_BLOCKED_EVENTS = ["beforeinput", "paste", "cut", "drop", "keydown"] as const;
+
+/** Keys Squire handles itself to change content. */
+const READONLY_BLOCKED_KEYS = new Set(["Backspace", "Delete", "Enter", "Process", "Dead"]);
+
 /** A toolbar layout: a string like `"bold italic | link"`, or an array of items. */
 export type ToolbarLayout = string | readonly ToolbarItem[];
 
@@ -215,6 +221,8 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   #fileInput: HTMLInputElement | null = null;
 
   #initialHTML = "";
+  /** The rendered default content; differing content means the user edited it. */
+  #defaultHTML = "";
   #pendingValue: string | null = null;
   #savedRange: Range | null = null;
   #stopPositioningPopover: (() => void) | null = null;
@@ -419,10 +427,6 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       if (e.target !== this || this.#isDisabled()) return;
       this.focus();
     };
-    const onHostFocus = (e: FocusEvent) => {
-      if (e.target !== this || this.#isDisabled() || !this.#squire) return;
-      this.focus();
-    };
     const onFocusIn = () => {
       if (!this.#hasFocus) {
         this.#hasFocus = true;
@@ -438,13 +442,11 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       this.#commitChangeIfDirty();
     };
     this.addEventListener("click", onHostClick);
-    this.addEventListener("focus", onHostFocus);
     this.addEventListener("focusin", onFocusIn);
     this.addEventListener("focusout", onFocusOut);
 
     this.#unsubscribers = [
       () => this.removeEventListener("click", onHostClick),
-      () => this.removeEventListener("focus", onHostFocus),
       () => this.removeEventListener("focusin", onFocusIn),
       () => this.removeEventListener("focusout", onFocusOut),
       onIconsChange(() => this.#refreshIcons()),
@@ -458,6 +460,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       this.setHTML(this.#initialHTML, { silent: true });
     }
     this.#lastNotifiedHTML = this.getHTML();
+    this.#defaultHTML = this.#lastNotifiedHTML;
     this.#applyEditableState();
     this.#syncFormState();
     this.#syncToolbar();
@@ -483,9 +486,14 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       this.#syncFormState();
     } else if (name === "value") {
       if (newVal === oldVal) return;
-      const next = newVal ?? "";
-      this.#initialHTML = next;
-      if (next !== this.getHTML()) this.setHTML(next, { silent: true });
+      // Like a native input: the attribute is the default value, and it only
+      // replaces the content while the user has not edited it.
+      const pristine = this.getHTML() === this.#defaultHTML;
+      this.#initialHTML = newVal ?? "";
+      if (pristine) {
+        this.setHTML(this.#initialHTML, { silent: true });
+        this.#defaultHTML = this.getHTML();
+      }
     } else if (name === "toolbar" || name === "bubble-menu" || name === "shortcuts") {
       this.#renderButtons();
     }
@@ -499,6 +507,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
 
   formResetCallback() {
     this.setHTML(this.#initialHTML || "");
+    this.#defaultHTML = this.getHTML();
   }
 
   formStateRestoreCallback(state: unknown) {
@@ -760,6 +769,25 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     const stopInternal = (e: Event) => e.stopPropagation();
     for (const type of INTERNAL_EVENTS) {
       root.addEventListener(type, stopInternal);
+    }
+    // A readonly surface stays focusable, so keep Squire's own paste, cut,
+    // drop and editing-key handlers (which skip exec()) from reaching it.
+    const blockReadOnlyEdit = (e: Event) => {
+      if (!this.readOnly || !(e.target as Element).closest?.(".ve-surface")) return;
+      if (e instanceof KeyboardEvent) {
+        if (e.key === "Tab") {
+          e.stopPropagation();
+          return;
+        }
+        // Squire deletes a selection itself before a typed character lands
+        const typed = e.key.length === 1 && !e.ctrlKey && !e.metaKey;
+        if (!typed && !READONLY_BLOCKED_KEYS.has(e.key)) return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    for (const type of READONLY_BLOCKED_EVENTS) {
+      root.addEventListener(type, blockReadOnlyEdit, true);
     }
     root.innerHTML = `
       <div class="ve-toolbar" role="toolbar" data-ve-aria-label="toolbar"></div>

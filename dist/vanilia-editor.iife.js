@@ -5704,6 +5704,22 @@ var Vanilia = (function(exports) {
 		"submit",
 		"invalid"
 	];
+	/** Events that would let Squire change a readonly surface. */
+	const READONLY_BLOCKED_EVENTS = [
+		"beforeinput",
+		"paste",
+		"cut",
+		"drop",
+		"keydown"
+	];
+	/** Keys Squire handles itself to change content. */
+	const READONLY_BLOCKED_KEYS = /* @__PURE__ */ new Set([
+		"Backspace",
+		"Delete",
+		"Enter",
+		"Process",
+		"Dead"
+	]);
 	/**
 	* <vanilia-editor> — Form-Associated Custom Element (ElementInternals)
 	* powered by vendored Fastmail Squire + modular modern Web/CSS API extensions.
@@ -5794,6 +5810,8 @@ var Vanilia = (function(exports) {
 		#imagePopover = null;
 		#fileInput = null;
 		#initialHTML = "";
+		/** The rendered default content; differing content means the user edited it. */
+		#defaultHTML = "";
 		#pendingValue = null;
 		#savedRange = null;
 		#stopPositioningPopover = null;
@@ -5950,10 +5968,6 @@ var Vanilia = (function(exports) {
 				if (e.target !== this || this.#isDisabled()) return;
 				this.focus();
 			};
-			const onHostFocus = (e) => {
-				if (e.target !== this || this.#isDisabled() || !this.#squire) return;
-				this.focus();
-			};
 			const onFocusIn = () => {
 				if (!this.#hasFocus) {
 					this.#hasFocus = true;
@@ -5969,12 +5983,10 @@ var Vanilia = (function(exports) {
 				this.#commitChangeIfDirty();
 			};
 			this.addEventListener("click", onHostClick);
-			this.addEventListener("focus", onHostFocus);
 			this.addEventListener("focusin", onFocusIn);
 			this.addEventListener("focusout", onFocusOut);
 			this.#unsubscribers = [
 				() => this.removeEventListener("click", onHostClick),
-				() => this.removeEventListener("focus", onHostFocus),
 				() => this.removeEventListener("focusin", onFocusIn),
 				() => this.removeEventListener("focusout", onFocusOut),
 				onIconsChange(() => this.#refreshIcons()),
@@ -5985,6 +5997,7 @@ var Vanilia = (function(exports) {
 			this.#bindShortcuts();
 			if (this.#initialHTML) this.setHTML(this.#initialHTML, { silent: true });
 			this.#lastNotifiedHTML = this.getHTML();
+			this.#defaultHTML = this.#lastNotifiedHTML;
 			this.#applyEditableState();
 			this.#syncFormState();
 			this.#syncToolbar();
@@ -6003,9 +6016,12 @@ var Vanilia = (function(exports) {
 			} else if (name === "required") this.#syncFormState();
 			else if (name === "value") {
 				if (newVal === oldVal) return;
-				const next = newVal ?? "";
-				this.#initialHTML = next;
-				if (next !== this.getHTML()) this.setHTML(next, { silent: true });
+				const pristine = this.getHTML() === this.#defaultHTML;
+				this.#initialHTML = newVal ?? "";
+				if (pristine) {
+					this.setHTML(this.#initialHTML, { silent: true });
+					this.#defaultHTML = this.getHTML();
+				}
 			} else if (name === "toolbar" || name === "bubble-menu" || name === "shortcuts") this.#renderButtons();
 			this.#mobileFullscreen?.refresh();
 		}
@@ -6015,6 +6031,7 @@ var Vanilia = (function(exports) {
 		}
 		formResetCallback() {
 			this.setHTML(this.#initialHTML || "");
+			this.#defaultHTML = this.getHTML();
 		}
 		formStateRestoreCallback(state) {
 			if (typeof state === "string") this.setHTML(state);
@@ -6225,6 +6242,19 @@ var Vanilia = (function(exports) {
 			root.setAttribute("data-ignore", "");
 			const stopInternal = (e) => e.stopPropagation();
 			for (const type of INTERNAL_EVENTS) root.addEventListener(type, stopInternal);
+			const blockReadOnlyEdit = (e) => {
+				if (!this.readOnly || !e.target.closest?.(".ve-surface")) return;
+				if (e instanceof KeyboardEvent) {
+					if (e.key === "Tab") {
+						e.stopPropagation();
+						return;
+					}
+					if (!(e.key.length === 1 && !e.ctrlKey && !e.metaKey) && !READONLY_BLOCKED_KEYS.has(e.key)) return;
+				}
+				e.preventDefault();
+				e.stopPropagation();
+			};
+			for (const type of READONLY_BLOCKED_EVENTS) root.addEventListener(type, blockReadOnlyEdit, true);
 			root.innerHTML = `
       <div class="ve-toolbar" role="toolbar" data-ve-aria-label="toolbar"></div>
 
