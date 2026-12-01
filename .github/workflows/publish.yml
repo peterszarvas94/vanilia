@@ -1,0 +1,63 @@
+name: Publish to npm
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+
+      - name: Check if version is already published
+        id: check
+        run: |
+          node --input-type=module -e '
+            import { execFileSync } from "node:child_process";
+            import { appendFileSync, readFileSync } from "node:fs";
+            const pkg = JSON.parse(readFileSync("./package.json", "utf8"));
+            const raw = execFileSync("npm", ["view", pkg.name, "versions", "--json"], { encoding: "utf8" });
+            const parsed = JSON.parse(raw);
+            const versions = Array.isArray(parsed) ? parsed : [parsed];
+            const exists = versions.includes(pkg.version);
+            appendFileSync(process.env.GITHUB_OUTPUT, `should_publish=${!exists}\n`);
+            console.log(exists ? `${pkg.name}@${pkg.version} is already published; skipping.` : `Publishing ${pkg.name}@${pkg.version}.`);
+          '
+
+      - name: Install dependencies
+        if: steps.check.outputs.should_publish == 'true'
+        run: npm ci
+
+      - name: Check
+        if: steps.check.outputs.should_publish == 'true'
+        run: npm run check
+
+      - name: Test
+        if: steps.check.outputs.should_publish == 'true'
+        run: npm test
+
+      - name: Build
+        if: steps.check.outputs.should_publish == 'true'
+        run: npm run build
+
+      - name: Publish to npm
+        if: steps.check.outputs.should_publish == 'true'
+        run: npm publish
