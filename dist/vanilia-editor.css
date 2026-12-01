@@ -210,6 +210,24 @@
       border-radius: 0;
       padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
 
+      &[data-scroll-right]:not([data-scroll-left]) {
+        mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+      }
+
+      &[data-scroll-left]:not([data-scroll-right]) {
+        mask-image: linear-gradient(to right, transparent, #000 28px);
+      }
+
+      &[data-scroll-left][data-scroll-right] {
+        mask-image: linear-gradient(
+          to right,
+          transparent,
+          #000 28px,
+          #000 calc(100% - 28px),
+          transparent
+        );
+      }
+
       & .ve-btn-group {
         flex-shrink: 0;
       }
@@ -990,6 +1008,10 @@
       position-area: top center;
       position-try-fallbacks: flip-block;
       margin-block: 8px;
+
+      &.is-flipped {
+        position-area: bottom center;
+      }
     }
   }
 
@@ -998,9 +1020,18 @@
     align-items: center;
     gap: 4px;
     padding: 2px;
+    flex: 0 1 auto;
+    max-width: 100%;
+    min-width: 0;
 
     & .ve-input {
-      width: 210px;
+      width: min(210px, 100%);
+      min-width: 0;
+      flex: 1 1 210px;
+    }
+
+    & .ve-btn {
+      flex-shrink: 0;
     }
   }
 

@@ -10,8 +10,11 @@
     <code>#datastar-output</code>, one sets <code>$savedAt</code>.
   </li>
   <li>
-    The editor marks its internals with <code>data-ignore</code>, so Datastar never walks or morphs them. Patch the
-    elements around the editor, not the editor itself.
+    The editor marks its internals with <code>data-ignore</code> so Datastar does not walk internal contenteditable
+    mutations, but <code>data-ignore</code> does not prevent Datastar from morphing the element itself. When an SSE
+    patch may morph an ancestor container, put <code>data-ignore-morph</code> on <code>&lt;vanilia-editor&gt;</code>
+    (in both the page and the incoming patch), or patch only elements beside the editor. (For other morphing libraries,
+    use <code>x-ignore</code> with Alpine Morph or <code>hx-morph-skip</code> / <code>hx-preserve</code> with htmx.)
   </li>
   <li>
     For formatting state, use the <code>editorupdate</code> event:

@@ -21,6 +21,8 @@ export interface FindReplaceOptions {
   renderIcon?: IconRenderer;
   /** Label lookup (defaults to English). */
   t?: Translate;
+  /** Run an internal focus/DOM update without triggering an external blur/change. */
+  withInternalFocus?: <T>(fn: () => T) => T;
 }
 
 export interface FindReplaceExtension {
@@ -38,20 +40,21 @@ export function createFindReplaceExtension({
   onChange,
   renderIcon = icon,
   t = defaultTranslate,
+  withInternalFocus = (fn) => fn(),
 }: FindReplaceOptions): FindReplaceExtension {
   const bar = document.createElement("div");
   bar.className = "ve-find-bar";
   bar.hidden = true;
   bar.innerHTML = `
     <div class="ve-find-row">
-      <input type="search" class="ve-input ve-input--sm" data-find-input data-ve-placeholder="findPlaceholder" data-ve-aria-label="findLabel" />
+      <input type="search" form="ve-no-form" class="ve-input ve-input--sm" data-find-input data-ve-placeholder="findPlaceholder" data-ve-aria-label="findLabel" />
       <span class="ve-find-count" data-find-count></span>
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-action="prev" data-ve-title="previousMatch" data-ve-aria-label="previousMatch">↑</button>
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-action="next" data-ve-title="nextMatch" data-ve-aria-label="nextMatch">↓</button>
-      <input type="text" class="ve-input ve-input--sm" data-replace-input data-ve-placeholder="replacePlaceholder" data-ve-aria-label="replaceLabel" />
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace" data-ve-text="replace"></button>
-      <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace-all" data-ve-text="replaceAll"></button>
-      <button type="button" class="ve-btn ve-btn--sm" data-action="close" data-ve-title="close" data-ve-aria-label="close">${renderIcon("x", 14)}</button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="prev" data-ve-title="previousMatch" data-ve-aria-label="previousMatch">↑</button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="next" data-ve-title="nextMatch" data-ve-aria-label="nextMatch">↓</button>
+      <input type="text" form="ve-no-form" class="ve-input ve-input--sm" data-replace-input data-ve-placeholder="replacePlaceholder" data-ve-aria-label="replaceLabel" />
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace" data-ve-text="replace"></button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace-all" data-ve-text="replaceAll"></button>
+      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-action="close" data-ve-title="close" data-ve-aria-label="close">${renderIcon("x", 14)}</button>
     </div>
   `;
   applyLabels(bar, t);
@@ -179,11 +182,13 @@ export function createFindReplaceExtension({
   }
 
   function close() {
-    bar.hidden = true;
-    clearHighlights();
-    matches = [];
-    activeIndex = -1;
-    squire.focus();
+    withInternalFocus(() => {
+      bar.hidden = true;
+      clearHighlights();
+      matches = [];
+      activeIndex = -1;
+      squire.focus();
+    });
   }
 
   function toggle() {

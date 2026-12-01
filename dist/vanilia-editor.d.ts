@@ -365,6 +365,10 @@ interface ImageResizeOptions {
   renderIcon?: IconRenderer;
   /** Label lookup (defaults to English). */
   t?: Translate;
+  /** Whether pasting or dropping image files is allowed (defaults to `true`). */
+  canInsertImages?: () => boolean;
+  /** Run an internal DOM/focus update without triggering an external blur/change. */
+  withInternalFocus?: <T>(fn: () => T) => T;
 }
 interface ImageResizeExtension {
   name: "imageResize";
@@ -378,7 +382,7 @@ interface ImageResizeExtension {
   getSelectedImage(): HTMLImageElement | null;
   destroy(): void;
 }
-export declare function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon, t }: ImageResizeOptions): ImageResizeExtension;
+export declare function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon, t, canInsertImages, withInternalFocus }: ImageResizeOptions): ImageResizeExtension;
 /** Names of the built-in toolbar buttons. Each runs the command of the same name. */
 type BuiltinButtonName = "bold" | "italic" | "underline" | "strike" | "code" | "paragraph" | "h1" | "h2" | "h3" | "bulletList" | "orderedList" | "blockquote" | "hr" | "alignLeft" | "alignCenter" | "alignRight" | "link" | "image" | "clearFormatting" | "undo" | "redo" | "find";
 /** One toolbar entry: a button name, or `"|"` for a separator between groups. */
@@ -547,13 +551,25 @@ export declare class VaniliaEditorElement extends BaseHTMLElement {
   /** The underlying Squire instance (advanced; `null` until the editor is connected). */
   get squire(): Squire | null;
   get form(): HTMLFormElement | null;
+  get name(): string;
+  set name(value: string);
+  get disabled(): boolean;
+  set disabled(value: boolean);
+  get required(): boolean;
+  set required(value: boolean);
+  get readOnly(): boolean;
+  set readOnly(value: boolean);
+  get type(): string;
+  get labels(): NodeList;
+  get willValidate(): boolean;
   get validity(): ValidityState;
   get validationMessage(): string;
+  setCustomValidity(message: string): void;
   checkValidity(): boolean;
   reportValidity(): boolean;
   connectedCallback(): void;
   disconnectedCallback(): void;
-  attributeChangedCallback(name: string, _oldVal: string | null, newVal: string | null): void;
+  attributeChangedCallback(name: string, oldVal: string | null, newVal: string | null): void;
   formDisabledCallback(disabled: boolean): void;
   formResetCallback(): void;
   formStateRestoreCallback(state: unknown): void;
@@ -608,7 +624,7 @@ export declare class VaniliaEditorElement extends BaseHTMLElement {
   insertText(text: string): void;
   /** The selected text (`""` when the selection is collapsed). */
   getSelectedText(): string;
-  focus(): void;
+  focus(options?: FocusOptions): void;
 }
 declare global {
   interface HTMLElementTagNameMap {
@@ -640,6 +656,8 @@ interface BubbleMenuOptions {
   surface: HTMLElement;
   /** Where the menu and its anchor are mounted. */
   overlayHost: HTMLElement;
+  /** The editor's main toolbar; the bubble menu flips below line 1 rather than covering it. */
+  editorToolbar?: HTMLElement | null;
   onCommand?: () => void;
   onOpenLink?: () => void;
   isImageSelected?: () => boolean;
@@ -664,7 +682,7 @@ interface BubbleMenuExtension {
   refresh(): void;
   destroy(): void;
 }
-export declare function createBubbleMenuExtension({ squire, surface, overlayHost, onCommand, onOpenLink, isImageSelected, renderIcon, label, renderButtons, runCommand, syncButtons }: BubbleMenuOptions): BubbleMenuExtension;
+export declare function createBubbleMenuExtension({ squire, surface, overlayHost, editorToolbar, onCommand, onOpenLink, isImageSelected, renderIcon, label, renderButtons, runCommand, syncButtons }: BubbleMenuOptions): BubbleMenuExtension;
 interface FindReplaceOptions {
   /** The editable element to search in. */
   surface: HTMLElement;
@@ -675,6 +693,8 @@ interface FindReplaceOptions {
   renderIcon?: IconRenderer;
   /** Label lookup (defaults to English). */
   t?: Translate;
+  /** Run an internal focus/DOM update without triggering an external blur/change. */
+  withInternalFocus?: <T>(fn: () => T) => T;
 }
 interface FindReplaceExtension {
   name: "findReplace";
@@ -683,5 +703,5 @@ interface FindReplaceExtension {
   toggle(): void;
   destroy(): void;
 }
-export declare function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon, t }: FindReplaceOptions): FindReplaceExtension;
+export declare function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon, t, withInternalFocus }: FindReplaceOptions): FindReplaceExtension;
 export type { BuiltinButtonName, ColorScheme, EditorActiveState, EditorCommand, FormatName, HeadingLevel, IconMap, IconName, IconRenderer, ImageAlign, Label, LabelMap, LabelName, LabelVars, Shortcut, ShortcutMap, ThemeToken, ThemeTokens, ToolbarButton, ToolbarItem, ToolbarLayout, Translate, UploadHandler, VaniliaEditorDetail };

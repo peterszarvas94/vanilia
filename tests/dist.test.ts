@@ -8,6 +8,7 @@ test("dist/vanilia-editor.js is one self-contained, readable module", () => {
   expect(js).not.toMatch(/^import\s/m);
   expect(js).toMatch(/var Squire = class/);
   expect(js).toMatch(/customElements\.define\("vanilia-editor"/);
+  expect(js).not.toMatch(/<form\b[^>]*class="ve-/);
   for (const name of [
     "VaniliaEditorElement",
     "setIcons",
@@ -27,7 +28,11 @@ test("dist/vanilia-editor.js is one self-contained, readable module", () => {
 });
 
 test("dist ships types, the stylesheet and Squire's license", () => {
-  expect(read("vanilia-editor.d.ts")).toMatch(/declare class VaniliaEditorElement/);
+  const dts = read("vanilia-editor.d.ts");
+  expect(dts).toMatch(/declare class VaniliaEditorElement/);
+  for (const member of ["readOnly", "willValidate", "labels", "setCustomValidity"]) {
+    expect(dts).toMatch(new RegExp(`\\b${member}\\b`));
+  }
   expect(read("vanilia-editor.css")).toMatch(
     /@layer ve-tokens, ve-base, ve-chrome, ve-surface, ve-popovers;/,
   );
