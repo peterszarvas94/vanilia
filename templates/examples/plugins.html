@@ -1,64 +1,274 @@
+<style>
+  .demo-callout-editor .ve-surface aside.ve-callout {
+    padding: 10px 14px;
+    border-radius: 6px;
+    border-inline-start: 4px solid #3b82f6;
+    background: light-dark(#eff6ff, #172554);
+    margin: 8px 0;
+  }
+  .demo-callout-editor .ve-surface aside.ve-callout--warn {
+    border-inline-start-color: #f59e0b;
+    background: light-dark(#fffbeb, #451a03);
+  }
+  .demo-callout-editor .ve-slash-menu {
+    display: flex;
+    flex-direction: column;
+    min-width: 190px;
+    padding: 4px;
+    gap: 2px;
+  }
+  .demo-callout-editor .ve-slash-item {
+    text-align: left;
+    border: 0;
+    background: transparent;
+    padding: 6px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+  }
+  .demo-callout-editor .ve-slash-item.is-selected,
+  .demo-callout-editor .ve-slash-item:hover {
+    background: var(--ve-hover-bg);
+  }
+</style>
+
 <div class="row" id="plugin-controls">
+  <button type="button" data-action="callout-info">Insert info callout</button>
+  <button type="button" data-action="callout-warn">Insert warning callout</button>
+  <button type="button" data-action="insert-image">Insert image (66%, center)</button>
+  <button type="button" data-action="bump-max">Set max-chars=250</button>
   <button type="button" data-action="toggle-image">Disable image plugin</button>
-  <button type="button" data-action="insert-sample">Insert sample image</button>
-  <button type="button" data-action="bump-goal">Set goal to 50</button>
-  <button type="button" data-action="reset">Reset plugins</button>
 </div>
-<vanilia-editor id="plugins-editor">
+
+<vanilia-editor id="plugins-editor" class="demo-callout-editor" max-chars="120">
   <template>
-    <p>Built-in features like images, links, find and the bubble menu are plugins. Toggle the image plugin or call methods via <code>editor.getPlugin()</code>.</p>
+    <p>Type <strong>/</strong> for slash commands, click the Callout button, or try the buttons above. The <code>max-chars</code> attribute is observed live by the custom <code>charLimit</code> plugin.</p>
   </template>
 </vanilia-editor>
+
+<p class="hint" style="margin-top: 1.5rem">
+  HTML-only attribute control: <code>plugins="-image -find watermark"</code> disables built-in <code>image</code> (stripping <code>&lt;img&gt;</code>) and <code>find</code>, and opts into the global <code>watermark</code> plugin:
+</p>
+<vanilia-editor id="plugins-attr-editor" plugins="-image -find watermark">
+  <template>
+    <p>Images are stripped (<img src="/assets/sample-mountain.svg" alt="stripped">) and Find is disabled, while <code>watermark</code> adds "Protected" in the footer.</p>
+  </template>
+</vanilia-editor>
+
 <pre class="output" id="plugins-output"></pre>
 
 <script type="module">
-  await customElements.whenDefined("vanilia-editor");
-  const editor = document.getElementById("plugins-editor");
-  const output = document.getElementById("plugins-output");
-  const toggleBtn = document.querySelector("[data-action=toggle-image]");
+  import { definePlugin, imagePlugin } from "vanilia-editor";
 
-  const wordGoalPlugin = (initialGoal = 25) => ({
-    name: "wordGoal",
+  // 1. Custom Callout plugin: sanitizer rules, icon, label, shortcut, toolbar button & live API
+  const calloutPlugin = () => ({
+    name: "callout",
+    sanitize: {
+      tags: ["ASIDE"],
+      attrs: { ASIDE: ["data-callout"] },
+      classes: ["ve-callout", "ve-callout--info", "ve-callout--warn"],
+    },
+    icons: {
+      callout: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+    },
+    labels: { callout: "Insert callout" },
+    shortcuts: { callout: ["Mod+Shift+C"] },
+    buttons: [
+      {
+        name: "callout",
+        labelKey: "callout",
+        icon: "callout",
+        run(editor) {
+          editor.getPlugin("callout")?.insertCallout("info", "Heads up: inserted from the Callout plugin!");
+        },
+      },
+    ],
     setup(ctx) {
-      let goal = initialGoal;
-      const sync = () => {
-        const words = ctx.editor.getText().split(/\s+/).filter(Boolean).length;
-        ctx.setMetric("wordGoal", `${words}/${goal} goal`);
-      };
-      ctx.onContentChange(sync);
-      sync();
+      function insertCallout(kind = "info", text = "Note") {
+        ctx.squire.focus();
+        ctx.squire.saveUndoState();
+        const aside = document.createElement("aside");
+        aside.setAttribute("data-callout", kind);
+        aside.className = kind === "warn" ? "ve-callout ve-callout--warn" : "ve-callout ve-callout--info";
+        const p = document.createElement("p");
+        p.textContent = text;
+        aside.appendChild(p);
+        ctx.squire.insertElement(aside);
+        ctx.notifyChange();
+      }
       return {
         api: {
-          setGoal(n) { goal = n; sync(); },
-          getGoal() { return goal; },
+          insertCallout,
+          getCount: () => ctx.surface.querySelectorAll("aside[data-callout]").length,
         },
-        destroy() { ctx.setMetric("wordGoal", ""); },
       };
     },
   });
 
-  editor.addPlugin(wordGoalPlugin(25));
+  // 2. Character-limit plugin: observes custom HTML attribute "max-chars", footer metric & form validity
+  const charLimitPlugin = () => ({
+    name: "charLimit",
+    setup(ctx) {
+      const getMax = () => {
+        const n = Number(ctx.editor.getAttribute("max-chars"));
+        return Number.isFinite(n) && n > 0 ? n : null;
+      };
+      const sync = () => {
+        const count = ctx.editor.getText().length;
+        const max = getMax();
+        ctx.setMetric("chars", max ? `${count}/${max} chars` : `${count} chars`);
+        if (max && count > max) {
+          ctx.setStatus(`Over limit by ${count - max} chars`);
+          ctx.editor.setCustomValidity(`Maximum ${max} characters allowed.`);
+        } else {
+          ctx.setStatus("");
+          ctx.editor.setCustomValidity("");
+        }
+      };
+      ctx.onContentChange(sync);
+      ctx.onAttributeChange("max-chars", sync);
+      sync();
+      return {
+        api: {
+          setMax: (n) => ctx.editor.setAttribute("max-chars", String(n)),
+          unsetMax: () => ctx.editor.removeAttribute("max-chars"),
+          getMax,
+        },
+        destroy() {
+          ctx.setMetric("chars", "");
+          ctx.setStatus("");
+          ctx.editor.setCustomValidity("");
+        },
+      };
+    },
+  });
+
+  // 3. Slash-command menu plugin: caret-anchored popover with keyboard navigation
+  const slashMenuPlugin = () => ({
+    name: "slashMenu",
+    setup(ctx) {
+      const items = [
+        { label: "Heading 2", run: () => ctx.editor.exec("h2") },
+        { label: "Blockquote", run: () => ctx.editor.exec("blockquote") },
+        { label: "Horizontal rule", run: () => ctx.editor.exec("hr") },
+        { label: "Warning callout", run: () => ctx.editor.getPlugin("callout")?.insertCallout("warn", "Inserted from the / slash menu!") },
+      ];
+      let open = false;
+      let selected = 0;
+
+      const menu = document.createElement("div");
+      menu.className = "ve-popover ve-slash-menu";
+      menu.setAttribute("popover", "manual");
+      ctx.overlayHost.appendChild(menu);
+
+      const render = () => {
+        menu.innerHTML = items.map((item, i) =>
+          `<button type="button" form="ve-no-form" class="ve-slash-item ${i === selected ? "is-selected" : ""}" data-idx="${i}">${item.label}</button>`
+        ).join("");
+      };
+      const show = () => { open = true; selected = 0; render(); ctx.showPopover(menu, null); };
+      const hide = () => { if (!open) return; open = false; ctx.hidePopover(menu); };
+      const pick = (idx) => {
+        const item = items[idx];
+        hide();
+        if (!item) return;
+        const sel = ctx.squire.getSelection();
+        if (sel?.collapsed && sel.startContainer.nodeType === Node.TEXT_NODE && sel.startOffset > 0) {
+          if (sel.startContainer.nodeValue?.[sel.startOffset - 1] === "/") {
+            const del = document.createRange();
+            del.setStart(sel.startContainer, sel.startOffset - 1);
+            del.setEnd(sel.startContainer, sel.startOffset);
+            ctx.squire.setSelection(del);
+            ctx.squire.insertPlainText("", false);
+          }
+        }
+        item.run();
+      };
+
+      menu.addEventListener("mousedown", (e) => e.preventDefault());
+      menu.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-idx]");
+        if (btn) pick(Number(btn.dataset.idx));
+      });
+      const onKeyDown = (e) => {
+        if (!open) return;
+        if (e.key === "ArrowDown") { e.preventDefault(); selected = (selected + 1) % items.length; render(); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); selected = (selected - 1 + items.length) % items.length; render(); }
+        else if (e.key === "Enter") { e.preventDefault(); pick(selected); }
+        else if (e.key === "Escape") { e.preventDefault(); hide(); }
+      };
+      const onKeyUp = (e) => {
+        if (e.key === "/") show();
+        else if (open && (e.key === "Backspace" || e.key === " ")) hide();
+      };
+      ctx.surface.addEventListener("keydown", onKeyDown, true);
+      ctx.surface.addEventListener("keyup", onKeyUp);
+
+      return {
+        api: { open: show, close: hide },
+        destroy() {
+          hide();
+          ctx.surface.removeEventListener("keydown", onKeyDown, true);
+          ctx.surface.removeEventListener("keyup", onKeyUp);
+          menu.remove();
+        },
+      };
+    },
+  });
+
+  // 4. Global opt-in plugin: only active on editors that include "watermark" in plugins="..."
+  definePlugin({
+    name: "watermark",
+    defaultEnabled: false,
+    setup(ctx) {
+      ctx.setMetric("watermark", "Protected");
+      return {
+        api: { getTag: () => "Protected" },
+        destroy() { ctx.setMetric("watermark", ""); },
+      };
+    },
+  });
+
+  await customElements.whenDefined("vanilia-editor");
+  const editor = document.getElementById("plugins-editor");
+  const attrEditor = document.getElementById("plugins-attr-editor");
+  const output = document.getElementById("plugins-output");
+  const toggleBtn = document.querySelector("[data-action=toggle-image]");
+
+  // Attach custom plugins & replace built-in image plugin with custom presets
+  editor.addPlugin(calloutPlugin());
+  editor.addPlugin(charLimitPlugin());
+  editor.addPlugin(slashMenuPlugin());
+  editor.addPlugin(imagePlugin({ widthPresets: ["33%", "66%", "100%"] }));
 
   const renderStatus = () => {
     const active = editor.getPlugins();
     const hasImage = active.includes("image");
     toggleBtn.textContent = hasImage ? "Disable image plugin" : "Enable image plugin";
-    output.textContent = `Active plugins: ${active.join(", ")}`;
+    output.textContent =
+      `Editor 1 plugins: ${active.join(", ")}\n` +
+      `Editor 2 plugins: ${attrEditor.getPlugins().join(", ")}`;
   };
   renderStatus();
 
   document.getElementById("plugin-controls").onclick = (e) => {
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
-    if (btn.dataset.action === "toggle-image") {
+    if (btn.dataset.action === "callout-info") {
+      editor.getPlugin("callout")?.insertCallout("info", "Info callout via getPlugin('callout')");
+    } else if (btn.dataset.action === "callout-warn") {
+      editor.getPlugin("callout")?.insertCallout("warn", "Warning callout via getPlugin('callout')");
+    } else if (btn.dataset.action === "insert-image") {
+      const img = editor.getPlugin("image");
+      img?.insertImage("/assets/sample-mountain.svg", "Mountain");
+      img?.setWidth("66%");
+      img?.setAlignment("center");
+    } else if (btn.dataset.action === "bump-max") {
+      editor.setAttribute("max-chars", "250");
+    } else if (btn.dataset.action === "toggle-image") {
       if (editor.getPlugins().includes("image")) editor.disablePlugin("image");
       else editor.enablePlugin("image");
-    } else if (btn.dataset.action === "insert-sample") {
-      editor.getPlugin("image")?.insertImage("/assets/sample-mountain.svg", "Mountain");
-    } else if (btn.dataset.action === "bump-goal") {
-      editor.getPlugin("wordGoal")?.setGoal(50);
-    } else if (btn.dataset.action === "reset") {
-      editor.unsetPlugins();
     }
     renderStatus();
   };

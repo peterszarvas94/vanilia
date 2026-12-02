@@ -39,7 +39,6 @@ var exampleIndex = []example{
 	{Group: "Examples", Slug: "basic", Title: "Basic editor", Description: "The smallest setup: one element with initial content in a <code>&lt;template&gt;</code>."},
 	{Group: "Examples", Slug: "form", Title: "Inside a form", Description: "The editor is form-associated: <code>name</code>, <code>required</code>, <code>FormData</code> and <code>reset</code> work like a native field."},
 	{Group: "Examples", Slug: "api", Title: "JavaScript API", Description: "Read and write content, run commands and listen to state updates."},
-	{Group: "Examples", Slug: "plugins", Title: "Plugins", Description: "Toggle built-in plugins with <code>plugins=\"-image\"</code> or <code>disablePlugin()</code>, call plugin methods with <code>getPlugin()</code>, and attach custom plugins."},
 	{Group: "Examples", Slug: "theme", Title: "Custom theme", Description: "Restyle everything with <code>--ve-*</code> CSS custom properties, pin light or dark with <code>theme</code>, and set tokens from JavaScript with <code>setTheme()</code>."},
 	{Group: "Examples", Slug: "icons", Title: "Custom icons", Description: "Swap individual icons per editor with <code>setIcons()</code>, and tune the built-in ones with CSS."},
 	{Group: "Examples", Slug: "toolbar", Title: "Toolbar layout", Description: "Pick the toolbar and selection-menu buttons with <code>toolbar</code> and <code>bubble-menu</code>, and add your own with <code>addButton()</code>."},
@@ -54,6 +53,7 @@ var demoIndex = []example{
 	{Group: "Stacks", Slug: "datastar", Title: "Datastar", Stack: "Datastar + Go", Description: "Bind the editor to a signal and save it over SSE."},
 	{Group: "Stacks", Slug: "htmx", Title: "htmx", Stack: "htmx + Go", Modules: []string{"htmx.org"}, Description: "Post the editor like any form field and swap in the server's HTML."},
 	{Group: "Stacks", Slug: "alpine", Title: "Alpine.js", Stack: "Alpine.js", Modules: []string{"alpine"}, Description: "Bind the content both ways with <code>x-model</code> and react to editor events."},
+	{Group: "Features", Slug: "plugins", Title: "Plugins", Stack: "Plugins", Description: "Live plugin playground: custom <code>callout</code>, <code>charLimit</code> (observing <code>max-chars</code>), <code>slashMenu</code> (<code>/</code>), customized <code>imagePlugin</code>, and HTML <code>plugins=\"-image -find watermark\"</code>."},
 }
 
 const demoContentMarker = "<!-- demo-content -->"
