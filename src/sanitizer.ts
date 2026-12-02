@@ -1,10 +1,31 @@
 /**
  * Zero-dependency allowlist HTML sanitizer for Squire (`sanitizeToDOMFragment`)
  * and semantic HTML cleanup / pretty printing.
+ *
+ * Plugins can extend the allowlist per editor with `SanitizeRules`.
  */
 import type Squire from "squire-rte";
 
-const ALLOWED_TAGS = new Set([
+/** Extra tags, attributes, style properties or classes allowed by a plugin. */
+export interface SanitizeRules {
+  /** Extra allowed HTML tag names (case-insensitive, e.g. `["IMG", "FIGURE"]`). */
+  tags?: readonly string[];
+  /** Extra allowed attributes by tag name (`"*"` for all tags). */
+  attrs?: Record<string, readonly string[]>;
+  /** Extra allowed inline CSS property names (e.g. `["aspect-ratio"]`). */
+  styles?: readonly string[];
+  /** Extra allowed CSS class names. */
+  classes?: readonly string[];
+}
+
+interface CompiledSanitizer {
+  tags: Set<string>;
+  attrs: Map<string, Set<string>>;
+  styles: Set<string>;
+  classes: Set<string>;
+}
+
+const BASE_TAGS: readonly string[] = [
   "P",
   "DIV",
   "BR",
@@ -32,10 +53,6 @@ const ALLOWED_TAGS = new Set([
   "SUP",
   "MARK",
   "SPAN",
-  "A",
-  "IMG",
-  "FIGURE",
-  "FIGCAPTION",
   "TABLE",
   "THEAD",
   "TBODY",
@@ -43,7 +60,7 @@ const ALLOWED_TAGS = new Set([
   "TR",
   "TH",
   "TD",
-]);
+];
 
 const DROP_CONTENT_TAGS = new Set([
   "SCRIPT",
@@ -61,16 +78,14 @@ const DROP_CONTENT_TAGS = new Set([
   "HEAD",
 ]);
 
-const ALLOWED_ATTRS: Record<string, Set<string> | undefined> = {
-  "*": new Set(["dir", "class", "style"]),
-  A: new Set(["href", "title", "target", "rel"]),
-  IMG: new Set(["src", "alt", "title", "width", "height", "data-align", "data-width"]),
-  TD: new Set(["colspan", "rowspan"]),
-  TH: new Set(["colspan", "rowspan", "scope"]),
-  OL: new Set(["start"]),
+const BASE_ATTRS: Record<string, readonly string[]> = {
+  "*": ["dir", "class", "style"],
+  TD: ["colspan", "rowspan"],
+  TH: ["colspan", "rowspan", "scope"],
+  OL: ["start"],
 };
 
-const ALLOWED_STYLE_PROPS = new Set([
+const BASE_STYLE_PROPS: readonly string[] = [
   "width",
   "max-width",
   "height",
@@ -83,7 +98,26 @@ const ALLOWED_STYLE_PROPS = new Set([
   "margin-inline",
   "margin-left",
   "margin-right",
-]);
+];
+
+const BASE_CLASSES: readonly string[] = [
+  "align-left",
+  "align-center",
+  "align-right",
+  "align-justify",
+];
+
+/** Default extra rules included by standalone `sanitizeToDOMFragment()`. */
+export const DEFAULT_PLUGIN_SANITIZE_RULES: readonly SanitizeRules[] = [
+  {
+    tags: ["A"],
+    attrs: { A: ["href", "title", "target", "rel"] },
+  },
+  {
+    tags: ["IMG", "FIGURE", "FIGCAPTION"],
+    attrs: { IMG: ["src", "alt", "title", "width", "height", "data-align", "data-width"] },
+  },
+];
 
 const SAFE_LINK_PROTOCOLS = /^(https?:|mailto:|tel:|#|\/(?!\/))/i;
 const SAFE_IMG_PROTOCOLS =
@@ -98,7 +132,48 @@ export function isSafeUrl(url: unknown, kind: "link" | "image" = "link"): boolea
   return kind === "image" ? SAFE_IMG_PROTOCOLS.test(trimmed) : SAFE_LINK_PROTOCOLS.test(trimmed);
 }
 
-function sanitizeStyle(rawStyle: string): string {
+function compileRules(extraRules: readonly SanitizeRules[]): CompiledSanitizer {
+  const tags = new Set(BASE_TAGS);
+  const attrs = new Map<string, Set<string>>();
+  for (const [tag, list] of Object.entries(BASE_ATTRS)) {
+    attrs.set(tag, new Set(list));
+  }
+  const styles = new Set(BASE_STYLE_PROPS);
+  const classes = new Set(BASE_CLASSES);
+
+  for (const rule of extraRules) {
+    if (rule.tags) {
+      for (const raw of rule.tags) {
+        const tag = raw.toUpperCase();
+        if (!DROP_CONTENT_TAGS.has(tag)) tags.add(tag);
+      }
+    }
+    if (rule.attrs) {
+      for (const [rawTag, list] of Object.entries(rule.attrs)) {
+        const tag = rawTag === "*" ? "*" : rawTag.toUpperCase();
+        let set = attrs.get(tag);
+        if (!set) {
+          set = new Set();
+          attrs.set(tag, set);
+        }
+        for (const attr of list) {
+          const name = attr.toLowerCase();
+          if (!name.startsWith("on")) set.add(name);
+        }
+      }
+    }
+    if (rule.styles) {
+      for (const prop of rule.styles) styles.add(prop.toLowerCase());
+    }
+    if (rule.classes) {
+      for (const cls of rule.classes) classes.add(cls);
+    }
+  }
+
+  return { tags, attrs, styles, classes };
+}
+
+function sanitizeStyle(rawStyle: string, allowedStyles: ReadonlySet<string>): string {
   if (!rawStyle) return "";
   const kept: string[] = [];
   for (const decl of rawStyle.split(";")) {
@@ -106,14 +181,14 @@ function sanitizeStyle(rawStyle: string): string {
     if (colon === -1) continue;
     const prop = decl.slice(0, colon).trim().toLowerCase();
     const val = decl.slice(colon + 1).trim();
-    if (!ALLOWED_STYLE_PROPS.has(prop)) continue;
+    if (!allowedStyles.has(prop)) continue;
     if (!val || /url\s*\(|expression\s*\(|javascript:/i.test(val)) continue;
     kept.push(`${prop}: ${val}`);
   }
   return kept.join("; ");
 }
 
-function sanitizeNode(node: Node, doc: Document): Node | null {
+function sanitizeNode(node: Node, doc: Document, rules: CompiledSanitizer): Node | null {
   if (node.nodeType === Node.TEXT_NODE) {
     return doc.createTextNode(node.nodeValue || "");
   }
@@ -128,18 +203,18 @@ function sanitizeNode(node: Node, doc: Document): Node | null {
   }
 
   // Unwrap disallowed container elements while keeping safe text/children
-  if (!ALLOWED_TAGS.has(tag)) {
+  if (!rules.tags.has(tag)) {
     const frag = doc.createDocumentFragment();
     for (const child of Array.from(node.childNodes)) {
-      const cleanChild = sanitizeNode(child, doc);
+      const cleanChild = sanitizeNode(child, doc, rules);
       if (cleanChild) frag.appendChild(cleanChild);
     }
     return frag;
   }
 
   const el = doc.createElement(tag.toLowerCase());
-  const globalAllowed = ALLOWED_ATTRS["*"]!;
-  const tagAllowed = ALLOWED_ATTRS[tag];
+  const globalAllowed = rules.attrs.get("*")!;
+  const tagAllowed = rules.attrs.get(tag);
 
   for (const attr of Array.from(node.attributes)) {
     const name = attr.name.toLowerCase();
@@ -165,15 +240,12 @@ function sanitizeNode(node: Node, doc: Document): Node | null {
       continue;
     }
     if (name === "style") {
-      const safe = sanitizeStyle(val);
+      const safe = sanitizeStyle(val, rules.styles);
       if (safe) el.setAttribute("style", safe);
       continue;
     }
     if (name === "class") {
-      // Only allow our own alignment/editor classes, strip Word/Docs junk classes
-      const safeClasses = val
-        .split(/\s+/)
-        .filter((c) => /^align-(left|center|right|justify)$/.test(c));
+      const safeClasses = val.split(/\s+/).filter((c) => rules.classes.has(c));
       if (safeClasses.length) el.setAttribute("class", safeClasses.join(" "));
       continue;
     }
@@ -191,32 +263,44 @@ function sanitizeNode(node: Node, doc: Document): Node | null {
   }
 
   for (const child of Array.from(node.childNodes)) {
-    const cleanChild = sanitizeNode(child, doc);
+    const cleanChild = sanitizeNode(child, doc, rules);
     if (cleanChild) el.appendChild(cleanChild);
   }
 
   return el;
 }
 
+/** Build a Squire-compatible sanitizer from the base allowlist plus extra plugin rules. */
+export function createSanitizer(
+  extraRules: readonly SanitizeRules[] = [],
+): (html: string, editor?: Squire) => DocumentFragment {
+  const compiled = compileRules(extraRules);
+  return (html: string, editor?: Squire): DocumentFragment => {
+    const doc = editor?.getRoot().ownerDocument ?? document;
+    const tpl = doc.createElement("template");
+    tpl.innerHTML = html || "";
+
+    const out = doc.createDocumentFragment();
+    for (const child of Array.from(tpl.content.childNodes)) {
+      const clean = sanitizeNode(child, doc, compiled);
+      if (clean) out.appendChild(clean);
+    }
+    return out;
+  };
+}
+
+const defaultSanitizer = createSanitizer(DEFAULT_PLUGIN_SANITIZE_RULES);
+
 /**
- * Squire-compatible `sanitizeToDOMFragment(html, editor)` callback.
- * Uses an inert <template> (never executes scripts or loads remote images while parsing).
+ * Squire-compatible `sanitizeToDOMFragment(html, editor)` callback with the full default allowlist.
+ * Uses an inert `<template>` (never executes scripts or loads remote images while parsing).
  */
 export function sanitizeToDOMFragment(html: string, editor?: Squire): DocumentFragment {
-  const doc = editor?.getRoot().ownerDocument ?? document;
-  const tpl = doc.createElement("template");
-  tpl.innerHTML = html || "";
-
-  const out = doc.createDocumentFragment();
-  for (const child of Array.from(tpl.content.childNodes)) {
-    const clean = sanitizeNode(child, doc);
-    if (clean) out.appendChild(clean);
-  }
-  return out;
+  return defaultSanitizer(html, editor);
 }
 
 /**
- * Clean exported HTML (normalizes Squire's <b>/<i> -> <strong>/<em> and strips empty artifacts).
+ * Clean exported HTML (normalizes Squire's `<b>`/`<i>` -> `<strong>`/`<em>` and strips empty artifacts).
  */
 export function normalizeExportHTML(rawHtml: string): string {
   const tpl = document.createElement("template");

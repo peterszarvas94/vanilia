@@ -18,12 +18,12 @@
     "h3": "Mod+Alt+3"
   });
 
-  // Remove shortcuts by command name
-  editor.deleteShortcuts("underline", "find");
+  // Disable shortcuts by command name
+  editor.disableShortcuts("underline", "find");
 
-  // Restore one command, or call without names to restore all local overrides
-  // editor.restoreDefaultShortcuts("underline");
-  // editor.restoreDefaultShortcuts();
+  // Reset one command, or call without names to reset all local overrides
+  // editor.unsetShortcuts("underline");
+  // editor.unsetShortcuts();
 
   // getShortcuts() lists what is in effect, formatted for this platform
   document.getElementById("shortcuts-output").textContent = Object.entries(editor.getShortcuts())

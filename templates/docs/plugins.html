@@ -1,0 +1,125 @@
+{{define "doc/plugins"}}
+<p>
+  Built-in features — images, links, find &amp; replace, the selection menu and mobile fullscreen — are
+  plugins on the same runtime interface you can use for your own extensions. Everything runs directly in
+  the browser with no build step.
+</p>
+
+<h2 id="builtin">Built-in plugins</h2>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Name</th><th>Default</th><th>Factory</th><th>Provides</th></tr></thead>
+    <tbody>
+      <tr><td><code>image</code></td><td>On</td><td><code>imagePlugin(opts?)</code></td><td>Image button, insert popover, file picker, paste/drop, resize handles, alignment, alt text, <code>upload-url</code>, <code>IMG</code> sanitizer rules.</td></tr>
+      <tr><td><code>link</code></td><td>On</td><td><code>linkPlugin(opts?)</code></td><td>Link button, <code>Mod+K</code>, link popover, click-to-edit, <code>makeLink</code>/<code>removeLink</code>, <code>A</code> sanitizer rules.</td></tr>
+      <tr><td><code>bubbleMenu</code></td><td>On</td><td><code>bubbleMenuPlugin(opts?)</code></td><td>Floating selection menu and the <code>bubble-menu</code> attribute.</td></tr>
+      <tr><td><code>find</code></td><td>On</td><td><code>findPlugin()</code></td><td>Find button, <code>Mod+F</code>, CSS Custom Highlight API find &amp; replace bar.</td></tr>
+      <tr><td><code>mobileFullscreen</code></td><td>Off</td><td><code>mobileFullscreenPlugin(opts?)</code></td><td>Touch preview + fullscreen <code>&lt;dialog&gt;</code> below 640px (also enabled by <code>mobile-fullscreen</code>).</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="html">Selecting plugins in HTML</h2>
+<p>
+  Use the <code>plugins</code> attribute to remove built-in plugins with <code>-name</code>, add registered
+  plugins by name (no <code>+</code>), or start from scratch with <code>none</code>:
+</p>
+{{template "code" `<!-- Disable images (removes button, paste/drop, resize handles, and strips <img>) -->
+<vanilia-editor plugins="-image"></vanilia-editor>
+
+<!-- Remove two built-ins and add a custom plugin defined with definePlugin() -->
+<vanilia-editor plugins="-image -find callout"></vanilia-editor>
+
+<!-- Start with no plugins, or only specific ones -->
+<vanilia-editor plugins="none"></vanilia-editor>
+<vanilia-editor plugins="none link"></vanilia-editor>`}}
+
+<h2 id="js">From JavaScript</h2>
+<p>Every plugin operation is an explicit method on the editor or global registry:</p>
+{{template "code" `import { definePlugin, undefinePlugin, imagePlugin } from "vanilia-editor";
+
+// Disable or enable by name (JS equivalent of plugins="-image" / plugins="mobileFullscreen")
+editor.disablePlugin("image");
+editor.enablePlugin("mobileFullscreen");
+
+// Replace a built-in plugin on one editor with custom options
+editor.addPlugin(imagePlugin({
+  upload: async (file) => uploadToServer(file),
+  widthPresets: ["33%", "50%", "100%"],
+}));
+
+// Set the token list directly, or reset everything back to defaults
+editor.setPlugins(["-find", "callout"]);
+editor.unsetPlugins();
+editor.getPlugins(); // ["image", "link", "bubbleMenu", "find"]
+
+// Global registration (affects every editor on the page)
+definePlugin(imagePlugin({ upload: uploadToServer }));
+undefinePlugin("image"); // restores the built-in default`}}
+
+<h2 id="plugin-api">Calling a plugin's methods</h2>
+<p>
+  Active plugins can expose their own methods via <code>editor.getPlugin(name)</code> (returns <code>null</code>
+  when that plugin is disabled):
+</p>
+{{template "code" `const images = editor.getPlugin("image");
+images?.setUpload(async (file) => uploadToServer(file));
+images?.insertImage("https://example.com/photo.jpg", "Mountain");
+images?.setWidth("50%");
+images?.setAlignment("center");
+
+const find = editor.getPlugin("find");
+find?.open();
+
+const bubble = editor.getPlugin("bubbleMenu");
+bubble?.setItems(["bold", "italic", "|", "link"]);
+bubble?.unsetItems();`}}
+
+<h2 id="custom">Writing a plugin</h2>
+<p>
+  A plugin is a plain object with a unique <code>name</code>, optional declarative contributions
+  (<code>buttons</code>, <code>commands</code>, <code>shortcuts</code>, <code>icons</code>,
+  <code>labels</code>, <code>sanitize</code>) and an optional <code>setup(ctx)</code> that returns
+  <code>{ api, destroy }</code>:
+</p>
+{{template "code" `import { definePlugin } from "vanilia-editor";
+
+const wordGoalPlugin = (goal = 100) => ({
+  name: "wordGoal",
+  buttons: [
+    {
+      name: "wordGoal",
+      label: "Insert divider",
+      text: "Goal",
+      run: (editor) => editor.insertHTML("<hr><p><br></p>"),
+    },
+  ],
+  setup(ctx) {
+    let target = goal;
+    const sync = () => {
+      const words = ctx.editor.getText().split(/\s+/).filter(Boolean).length;
+      ctx.setMetric("wordGoal", words + "/" + target + " goal");
+    };
+    ctx.onContentChange(sync);
+    sync();
+
+    return {
+      api: {
+        setGoal(n) { target = n; sync(); },
+        getGoal() { return target; },
+      },
+      destroy() {
+        ctx.setMetric("wordGoal", "");
+      },
+    };
+  },
+});
+
+editor.addPlugin(wordGoalPlugin(50));
+editor.getPlugin("wordGoal").setGoal(120);`}}
+<p>
+  Set <code>defaultEnabled: false</code> on a globally registered plugin if you only want it active on editors
+  that opt in with <code>plugins="name"</code> or <code>editor.enablePlugin("name")</code>. See the
+  <a href="{{.BasePath}}/examples/plugins">plugins example</a>.
+</p>
+{{end}}

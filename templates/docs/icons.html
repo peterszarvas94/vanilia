@@ -7,13 +7,15 @@
 </p>
 
 <h2 id="javascript">JavaScript setup</h2>
-{{template "code" `import { setIcons, ICON_NAMES } from "vanilia-editor";
+{{template "code" `import { setIcons, unsetIcons, ICON_NAMES } from "vanilia-editor";
 
 // every editor on the page (mounted editors update too)
 setIcons({ undo: "<svg>...</svg>", redo: "<svg>...</svg>" });
+unsetIcons("undo");
 
 // one editor
 editor.setIcons({ italic: '<i class="ph ph-text-italic"></i>' });
+editor.unsetIcons("italic");
 
 // a new name, for a custom button's icon: "sparkles"
 setIcons({ sparkles: "<svg>...</svg>" });`}}

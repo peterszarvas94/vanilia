@@ -67,11 +67,10 @@ const SVG_PATHS: Record<IconName, string> = {
 };
 
 /**
- * Icon overrides: icon name to trusted markup. `null` or `""` restores the built-in icon.
- * Names other than the built-in ones register new icons for custom toolbar buttons.
+ * Icon overrides: icon name to trusted markup (inline SVG, icon-font `<i>`, `<img>`, ...).
+ * Use `unsetIcons()` to restore built-in icons.
  */
-export type IconMap = Partial<Record<IconName, string | null | undefined>> &
-  Record<string, string | null | undefined>;
+export type IconMap = Partial<Record<IconName, string>> & Record<string, string>;
 
 /** Names of all built-in icons (each can be overridden). */
 export const ICON_NAMES: readonly IconName[] = Object.freeze(Object.keys(SVG_PATHS) as IconName[]);
@@ -79,19 +78,39 @@ export const ICON_NAMES: readonly IconName[] = Object.freeze(Object.keys(SVG_PAT
 const globalIcons = new Map<string, string>();
 const iconListeners = new Set<() => void>();
 
-/**
- * Override built-in icons for every <vanilia-editor> on the page.
- * Values are trusted markup strings (inline SVG, icon-font <i>, <img>, ...).
- * Pass `null` / `undefined` for a name to restore its built-in icon.
- *
- *   setIcons({ bold: '<svg viewBox="0 0 256 256">...</svg>' });
- */
-export function setIcons(map: IconMap = {}): void {
+/** Write icon overrides into `target`. */
+export function mergeIcons(target: Map<string, string>, map: IconMap): void {
   for (const [name, markup] of Object.entries(map)) {
-    if (markup == null || markup === "") globalIcons.delete(name);
-    else globalIcons.set(name, String(markup));
+    if (typeof markup !== "string" || !markup) {
+      throw new TypeError(`Icon "${name}" must be a non-empty string. Use unsetIcons() to reset.`);
+    }
+    target.set(name, markup);
+  }
+}
+
+/**
+ * Override icons for every <vanilia-editor> on the page.
+ * Values are trusted markup strings (inline SVG, icon-font `<i>`, `<img>`, ...).
+ * Use `unsetIcons()` to restore defaults.
+ */
+export function setIcons(map: IconMap): void {
+  mergeIcons(globalIcons, map);
+  for (const listener of iconListeners) listener();
+}
+
+/** Restore named global icon overrides, or all global overrides when called without names. */
+export function unsetIcons(...names: string[]): void {
+  if (names.length) {
+    for (const name of names) globalIcons.delete(name);
+  } else {
+    globalIcons.clear();
   }
   for (const listener of iconListeners) listener();
+}
+
+/** Global icon overrides currently registered with `setIcons()`. */
+export function getIcons(): Record<string, string> {
+  return Object.fromEntries(globalIcons);
 }
 
 /** Subscribe to global icon changes; returns an unsubscribe function. */
@@ -106,12 +125,17 @@ export function onIconsChange(listener: () => void): () => void {
 export type IconRenderer = (name: string, size?: number) => string;
 
 /**
- * Render an icon as markup. Lookup order: per-editor `overrides` (Map),
- * global `setIcons()` registry, built-in Lucide-compatible SVG.
+ * Render an icon as markup. Lookup order: per-editor `overrides`, global `setIcons()`,
+ * plugin `fallbacks`, built-in Lucide-compatible SVG.
  * Every icon carries `data-icon` / `data-size` so editors can re-render it in place.
  */
-export function icon(name: string, size = 16, overrides?: ReadonlyMap<string, string>): string {
-  const custom = overrides?.get(name) ?? globalIcons.get(name);
+export function icon(
+  name: string,
+  size = 16,
+  overrides?: ReadonlyMap<string, string>,
+  fallbacks?: ReadonlyMap<string, string>,
+): string {
+  const custom = overrides?.get(name) ?? globalIcons.get(name) ?? fallbacks?.get(name);
   if (custom != null) {
     return `<span class="ve-icon ve-icon--custom" data-icon="${name}" data-size="${size}" aria-hidden="true">${custom}</span>`;
   }

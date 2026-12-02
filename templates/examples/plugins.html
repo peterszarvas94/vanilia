@@ -1,0 +1,65 @@
+<div class="row" id="plugin-controls">
+  <button type="button" data-action="toggle-image">Disable image plugin</button>
+  <button type="button" data-action="insert-sample">Insert sample image</button>
+  <button type="button" data-action="bump-goal">Set goal to 50</button>
+  <button type="button" data-action="reset">Reset plugins</button>
+</div>
+<vanilia-editor id="plugins-editor">
+  <template>
+    <p>Built-in features like images, links, find and the bubble menu are plugins. Toggle the image plugin or call methods via <code>editor.getPlugin()</code>.</p>
+  </template>
+</vanilia-editor>
+<pre class="output" id="plugins-output"></pre>
+
+<script type="module">
+  await customElements.whenDefined("vanilia-editor");
+  const editor = document.getElementById("plugins-editor");
+  const output = document.getElementById("plugins-output");
+  const toggleBtn = document.querySelector("[data-action=toggle-image]");
+
+  const wordGoalPlugin = (initialGoal = 25) => ({
+    name: "wordGoal",
+    setup(ctx) {
+      let goal = initialGoal;
+      const sync = () => {
+        const words = ctx.editor.getText().split(/\s+/).filter(Boolean).length;
+        ctx.setMetric("wordGoal", `${words}/${goal} goal`);
+      };
+      ctx.onContentChange(sync);
+      sync();
+      return {
+        api: {
+          setGoal(n) { goal = n; sync(); },
+          getGoal() { return goal; },
+        },
+        destroy() { ctx.setMetric("wordGoal", ""); },
+      };
+    },
+  });
+
+  editor.addPlugin(wordGoalPlugin(25));
+
+  const renderStatus = () => {
+    const active = editor.getPlugins();
+    const hasImage = active.includes("image");
+    toggleBtn.textContent = hasImage ? "Disable image plugin" : "Enable image plugin";
+    output.textContent = `Active plugins: ${active.join(", ")}`;
+  };
+  renderStatus();
+
+  document.getElementById("plugin-controls").onclick = (e) => {
+    const btn = e.target.closest("[data-action]");
+    if (!btn) return;
+    if (btn.dataset.action === "toggle-image") {
+      if (editor.getPlugins().includes("image")) editor.disablePlugin("image");
+      else editor.enablePlugin("image");
+    } else if (btn.dataset.action === "insert-sample") {
+      editor.getPlugin("image")?.insertImage("/assets/sample-mountain.svg", "Mountain");
+    } else if (btn.dataset.action === "bump-goal") {
+      editor.getPlugin("wordGoal")?.setGoal(50);
+    } else if (btn.dataset.action === "reset") {
+      editor.unsetPlugins();
+    }
+    renderStatus();
+  };
+</script>

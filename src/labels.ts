@@ -1,7 +1,7 @@
 /**
  * User-facing text: button labels, popovers, find & replace, status messages.
- * Override any of them globally with `setLabels()` or per editor with
- * `editor.setLabels()`.
+ * Override globally with `setLabels()` / `unsetLabels()`, or per editor with
+ * `editor.setLabels()` / `editor.unsetLabels()`.
  */
 
 /** Values interpolated into a label (`{count}`, `{name}`, ...). */
@@ -99,8 +99,8 @@ export const DEFAULT_LABELS = Object.freeze({
 /** Name of a built-in label. */
 export type LabelName = keyof typeof DEFAULT_LABELS;
 
-/** Label overrides. `null` or `""` restores the built-in text. */
-export type LabelMap = Partial<Record<LabelName, Label | null | undefined>>;
+/** Label overrides. Use `unsetLabels()` to restore defaults. */
+export type LabelMap = Partial<Record<LabelName, Label>> & Record<string, Label>;
 
 /** Names of all built-in labels. */
 export const LABEL_NAMES: readonly LabelName[] = Object.freeze(
@@ -108,16 +108,21 @@ export const LABEL_NAMES: readonly LabelName[] = Object.freeze(
 );
 
 /** Looks up a label by name and fills in its `{placeholders}`. */
-export type Translate = (name: LabelName, vars?: LabelVars) => string;
+// oxlint-disable-next-line typescript/ban-types
+export type Translate = (name: LabelName | (string & {}), vars?: LabelVars) => string;
 
 const globalLabels = new Map<string, Label>();
 const labelListeners = new Set<() => void>();
 
-/** Write label overrides into `target`; `null` / `""` deletes an entry. */
+/** Write label overrides into `target`. */
 export function mergeLabels(target: Map<string, Label>, map: LabelMap): void {
   for (const [name, value] of Object.entries(map)) {
-    if (value == null || value === "") target.delete(name);
-    else target.set(name, typeof value === "function" ? value : String(value));
+    if (typeof value !== "string" && typeof value !== "function") {
+      throw new TypeError(
+        `Label "${name}" must be a string or function. Use unsetLabels() to reset.`,
+      );
+    }
+    target.set(name, value);
   }
 }
 
@@ -126,9 +131,29 @@ export function mergeLabels(target: Map<string, Label>, map: LabelMap): void {
  *
  *   setLabels({ bold: "Félkövér", wordCount: "{count} szó" });
  */
-export function setLabels(map: LabelMap = {}): void {
+export function setLabels(map: LabelMap): void {
   mergeLabels(globalLabels, map);
   for (const listener of labelListeners) listener();
+}
+
+/** Restore named global label overrides, or all global overrides when called without names. */
+export function unsetLabels(...names: string[]): void {
+  if (names.length) {
+    for (const name of names) globalLabels.delete(name);
+  } else {
+    globalLabels.clear();
+  }
+  for (const listener of labelListeners) listener();
+}
+
+/** Effective global labels (built-in English labels merged with `setLabels()`). */
+export function getLabels(): Record<string, Label> {
+  return { ...DEFAULT_LABELS, ...Object.fromEntries(globalLabels) };
+}
+
+/** Internal global overrides map for per-editor merging. */
+export function getGlobalLabels(): ReadonlyMap<string, Label> {
+  return globalLabels;
 }
 
 /** Subscribe to global label changes; returns an unsubscribe function. */
@@ -140,13 +165,19 @@ export function onLabelsChange(listener: () => void): () => void {
 }
 
 /**
- * Create a translator. Lookup order: `overrides`, global `setLabels()`, built-in English.
- * Unknown names come back unchanged.
+ * Create a translator. Lookup order: `overrides`, global `setLabels()`,
+ * plugin `fallbacks`, built-in English. Unknown names come back unchanged.
  */
-export function createTranslator(overrides?: ReadonlyMap<string, Label>): Translate {
+export function createTranslator(
+  overrides?: ReadonlyMap<string, Label>,
+  fallbacks?: ReadonlyMap<string, Label>,
+): Translate {
   return (name, vars = {}) => {
     const label: Label | undefined =
-      overrides?.get(name) ?? globalLabels.get(name) ?? DEFAULT_LABELS[name];
+      overrides?.get(name) ??
+      globalLabels.get(name) ??
+      fallbacks?.get(name) ??
+      (DEFAULT_LABELS as Record<string, Label | undefined>)[name];
     if (label === undefined) return name;
     if (typeof label === "function") return label(vars);
     return label.replace(/\{(\w+)\}/g, (match, key: string) =>
@@ -155,7 +186,7 @@ export function createTranslator(overrides?: ReadonlyMap<string, Label>): Transl
   };
 }
 
-/** English translator used when an extension is created without one. */
+/** English translator used as fallback. */
 export const defaultTranslate: Translate = createTranslator();
 
 const LABEL_ATTRS = [
@@ -173,7 +204,7 @@ const LABEL_ATTRS = [
 export function applyLabels(root: ParentNode, t: Translate): void {
   for (const [hook, attr] of LABEL_ATTRS) {
     for (const el of root.querySelectorAll<HTMLElement>(`[${hook}]`)) {
-      const text = t(el.getAttribute(hook) as LabelName);
+      const text = t(el.getAttribute(hook) ?? "");
       if (attr) el.setAttribute(attr, text);
       else el.textContent = text;
     }

@@ -1,6 +1,21 @@
 import Squire from "squire-rte";
-import { icon, onIconsChange, setIcons, ICON_NAMES, type IconMap, type IconName } from "./icons.js";
-import { formatHTML, isSafeUrl, normalizeExportHTML, sanitizeToDOMFragment } from "./sanitizer.js";
+import {
+  getIcons,
+  icon,
+  ICON_NAMES,
+  mergeIcons,
+  onIconsChange,
+  setIcons,
+  unsetIcons,
+  type IconMap,
+  type IconName,
+} from "./icons.js";
+import {
+  createSanitizer,
+  formatHTML,
+  normalizeExportHTML,
+  type SanitizeRules,
+} from "./sanitizer.js";
 import {
   execCommand,
   getActiveState,
@@ -11,37 +26,30 @@ import {
 } from "./extensions/formatting.js";
 import type { HeadingLevel } from "./extensions/headings.js";
 import {
-  createImageResizeExtension,
-  type ImageResizeExtension,
-  type UploadHandler,
-} from "./extensions/image-resize.js";
-import { createBubbleMenuExtension, type BubbleMenuExtension } from "./extensions/bubble-menu.js";
-import { createMobileFullscreenExtension } from "./extensions/mobile-fullscreen.js";
-import {
-  createFindReplaceExtension,
-  type FindReplaceExtension,
-} from "./extensions/find-replace.js";
-import {
   applyLabels,
   createTranslator,
+  DEFAULT_LABELS,
+  getGlobalLabels,
+  getLabels,
   LABEL_NAMES,
   mergeLabels,
   onLabelsChange,
   setLabels,
+  unsetLabels,
   type Label,
   type LabelMap,
   type LabelName,
 } from "./labels.js";
 import {
-  BUILTIN_BUTTONS,
   BUTTON_NAMES,
-  BUTTONLESS_COMMANDS,
-  DEFAULT_BUBBLE_MENU,
+  CORE_BUTTONLESS_COMMANDS,
+  CORE_BUTTONS,
   DEFAULT_TOOLBAR,
   defineButton,
+  getDefinedButtonMap,
   getDefinedButtons,
   onButtonsChange,
-  toItems,
+  parseLayoutAttribute,
   undefineButton,
   validateButton,
   type BuiltinButtonName,
@@ -49,37 +57,78 @@ import {
   type ToolbarItem,
 } from "./toolbar.js";
 import {
+  areGlobalShortcutsDisabled,
   ariaShortcut,
-  DEFAULT_SHORTCUTS,
+  CORE_SHORTCUTS,
+  disableShortcuts,
   formatShortcut,
   getGlobalShortcuts,
+  getShortcuts,
   mergeShortcuts,
   NATIVE_EDITING_KEYS,
   onShortcutsChange,
   setShortcuts,
-  deleteShortcuts,
-  restoreDefaultShortcuts,
   SQUIRE_DEFAULT_KEYS,
   squireKeys,
+  unsetShortcuts,
   type Shortcut,
   type ShortcutMap,
 } from "./shortcuts.js";
 import {
   applyTokens,
+  getTheme,
+  readTokens,
+  removeTokens,
   setTheme,
   THEME_TOKENS,
+  unsetTheme,
   type ColorScheme,
   type ThemeToken,
   type ThemeTokens,
 } from "./theme.js";
+import {
+  definePlugin,
+  getDefinedPlugins,
+  getPluginCatalog,
+  onPluginsChange,
+  parsePluginTokens,
+  registerBuiltinPlugins,
+  undefinePlugin,
+  validatePlugin,
+  type PluginCommand,
+  type PluginContext,
+  type VaniliaPlugin,
+  type VaniliaPluginMap,
+} from "./plugins.js";
+import { imagePlugin } from "./plugins/image.js";
+import { linkPlugin } from "./plugins/link.js";
+import { findPlugin } from "./plugins/find.js";
+import { bubbleMenuPlugin } from "./plugins/bubble-menu.js";
+import { mobileFullscreenPlugin } from "./plugins/mobile-fullscreen.js";
 
-/** Commands accepted by `editor.exec()`: formatting commands plus the link, image and find UIs. */
-export type EditorCommand = Command | "link" | "image" | "find";
+// Register built-in plugins on module load so every editor uses the same plugin pipeline
+registerBuiltinPlugins([
+  imagePlugin(),
+  linkPlugin(),
+  bubbleMenuPlugin(),
+  findPlugin(),
+  mobileFullscreenPlugin(),
+]);
+
+/** Commands accepted by `editor.exec()`: core formatting commands plus built-in plugin commands. */
+export type EditorCommand =
+  | Command
+  | "link"
+  | "makeLink"
+  | "removeLink"
+  | "image"
+  | "insertImage"
+  | "find";
 
 type KeyHandler = (squire: Squire, event: KeyboardEvent, range: Range) => void;
 
-/** Built-in commands that a shortcut can run. */
-const COMMANDS = new Set<string>([...BUTTON_NAMES, ...BUTTONLESS_COMMANDS]);
+/** Core commands that a shortcut can run even without a toolbar button. */
+const CORE_COMMANDS = new Set<string>([...Object.keys(CORE_BUTTONS), ...CORE_BUTTONLESS_COMMANDS]);
 
 /** Internal form/input events stopped at the Light DOM boundary so only normalized host events escape. */
 const INTERNAL_EVENTS = ["input", "change", "beforeinput", "submit", "invalid"] as const;
@@ -90,8 +139,7 @@ const READONLY_BLOCKED_EVENTS = ["beforeinput", "paste", "cut", "drop", "keydown
 /** Keys Squire handles itself to change content. */
 const READONLY_BLOCKED_KEYS = new Set(["Backspace", "Delete", "Enter", "Process", "Dead"]);
 
-/** A toolbar layout: a string like `"bold italic | link"`, or an array of items. */
-export type ToolbarLayout = string | readonly ToolbarItem[];
+const DEFAULT_TOOLBAR_SET = new Set<string>(DEFAULT_TOOLBAR);
 
 /** Active formats at the selection, including alignment. */
 export interface EditorActiveState extends ActiveState {
@@ -111,15 +159,21 @@ export interface VaniliaEditorDetail {
   canRedo: boolean;
 }
 
-/**
- * <vanilia-editor> — Form-Associated Custom Element (ElementInternals)
- * powered by vendored Fastmail Squire + modular modern Web/CSS API extensions.
- */
+interface MountedPlugin {
+  plugin: VaniliaPlugin;
+  api: unknown;
+  destroy(): void;
+}
+
 // Lets the module load where HTMLElement is missing (e.g. server-side imports)
 const BaseHTMLElement = (
   typeof HTMLElement !== "undefined" ? HTMLElement : class {}
 ) as typeof HTMLElement;
 
+/**
+ * `<vanilia-editor>` — Form-Associated Custom Element (`ElementInternals`)
+ * powered by bundled Fastmail Squire + modular runtime plugins.
+ */
 export class VaniliaEditorElement extends BaseHTMLElement {
   static formAssociated = true;
   static observedAttributes = [
@@ -128,111 +182,166 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     "readonly",
     "required",
     "value",
-    "upload-url",
     "toolbar",
-    "bubble-menu",
     "shortcuts",
+    "plugins",
     "mobile-fullscreen",
   ];
 
-  /** Override icons for every editor on the page (same as the `setIcons` export). */
+  // ---- Static global registries (mirror module exports for classic script usage) ----
+
+  static definePlugin<Api = unknown>(plugin: VaniliaPlugin<Api>): void {
+    definePlugin(plugin);
+  }
+
+  static undefinePlugin(name: string): void {
+    undefinePlugin(name);
+  }
+
+  static getDefinedPlugins(): string[] {
+    return getDefinedPlugins();
+  }
+
   static setIcons(map: IconMap): void {
     setIcons(map);
   }
 
-  /** Names of all overridable icons. */
+  static unsetIcons(...names: string[]): void {
+    unsetIcons(...names);
+  }
+
+  static getIcons(): Record<string, string> {
+    return getIcons();
+  }
+
   static get iconNames(): readonly IconName[] {
     return ICON_NAMES;
   }
 
-  /** Override labels for every editor on the page (same as the `setLabels` export). */
   static setLabels(map: LabelMap): void {
     setLabels(map);
   }
 
-  /** Names of all labels. */
+  static unsetLabels(...names: string[]): void {
+    unsetLabels(...names);
+  }
+
+  static getLabels(): Record<string, Label> {
+    return getLabels();
+  }
+
   static get labelNames(): readonly LabelName[] {
     return LABEL_NAMES;
   }
 
-  /** Register a custom button for every editor on the page (same as the `defineButton` export). */
   static defineButton(button: ToolbarButton): void {
     defineButton(button);
   }
 
-  /** Remove a button registered with `defineButton()`. */
   static undefineButton(name: string): void {
     undefineButton(name);
   }
 
-  /** Names of the built-in toolbar buttons. */
+  static getDefinedButtons(): ToolbarButton[] {
+    return getDefinedButtons();
+  }
+
   static get buttonNames(): readonly BuiltinButtonName[] {
     return BUTTON_NAMES;
   }
 
-  /** Override keyboard shortcuts for every editor on the page (same as the `setShortcuts` export). */
   static setShortcuts(map: ShortcutMap): void {
     setShortcuts(map);
   }
 
-  /** Remove named shortcuts for every editor on the page. */
-  static deleteShortcuts(...commands: string[]): void {
-    deleteShortcuts(...commands);
+  static disableShortcuts(...commands: string[]): void {
+    disableShortcuts(...commands);
   }
 
-  /** Restore named global shortcuts, or all global overrides without names. */
-  static restoreDefaultShortcuts(...commands: string[]): void {
-    restoreDefaultShortcuts(...commands);
+  static unsetShortcuts(...commands: string[]): void {
+    unsetShortcuts(...commands);
   }
 
-  /** Set theme tokens for every editor on the page (same as the `setTheme` export). */
+  static getShortcuts(): Record<string, Shortcut[]> {
+    return getShortcuts();
+  }
+
   static setTheme(tokens: ThemeTokens): void {
     setTheme(tokens);
   }
 
-  /** Names of all theme tokens. */
+  static unsetTheme(...tokens: ThemeToken[]): void {
+    unsetTheme(...tokens);
+  }
+
+  static getTheme(): Partial<Record<ThemeToken, string>> {
+    return getTheme();
+  }
+
   static get themeTokens(): readonly ThemeToken[] {
     return THEME_TOKENS;
   }
 
+  // ---- Instance state ----
+
   #iconOverrides = new Map<string, string>();
-  #icon = (name: string, size?: number) => icon(name, size, this.#iconOverrides);
+  #pluginIcons = new Map<string, string>();
+  #icon = (name: string, size?: number) => icon(name, size, this.#iconOverrides, this.#pluginIcons);
+
   #labelOverrides = new Map<string, Label>();
-  #t = createTranslator(this.#labelOverrides);
+  #pluginLabels = new Map<string, Label>();
+  #t = createTranslator(this.#labelOverrides, this.#pluginLabels);
+
   #buttons = new Map<string, ToolbarButton>();
+  #pluginButtons = new Map<string, ToolbarButton>();
+  #pluginCommands = new Map<string, PluginCommand>();
+  #pluginShortcuts = new Map<string, Shortcut[]>();
+
   #shortcutOverrides = new Map<string, Shortcut[]>();
+  #shortcutsDisabledAll = false;
+
+  #localPlugins = new Map<string, VaniliaPlugin>();
+  #localEnabledPlugins = new Set<string>();
+  #localDisabledPlugins = new Set<string>();
+  #activePlugins = new Map<string, MountedPlugin>();
+  #reconciling = false;
+
+  #beforeExecHooks = new Set<(command: string, arg?: unknown) => boolean | void>();
+  #activeStateHooks = new Set<(state: EditorActiveState) => Partial<EditorActiveState> | void>();
+  #editableChangeHooks = new Set<() => void>();
+  #selectionChangeHooks = new Set<() => void>();
+  #contentChangeHooks = new Set<() => void>();
+  #refreshHooks = new Set<() => void>();
+  #focusHooks = new Set<(options?: FocusOptions) => boolean | void>();
+  #attrHooks = new Map<string, Set<(newVal: string | null, oldVal: string | null) => void>>();
+  #validationAnchorHooks = new Set<() => HTMLElement | null>();
+  #metrics = new Map<string, string>();
+  #attrObserver: MutationObserver | null = null;
+
+  #sanitizer: (html: string, editor?: Squire) => DocumentFragment = createSanitizer();
   #unsubscribers: (() => void)[] = [];
+  #boundKeys: string[] = [];
+  #activeCheckDepth = new Set<string>();
 
   #internals: ElementInternals;
   #squire: Squire | null = null;
-  #extensions: { destroy(): void }[] = [];
-  #imageResize: ImageResizeExtension | null = null;
-  #bubbleMenu: BubbleMenuExtension | null = null;
-  #findReplace: FindReplaceExtension | null = null;
-  #mobileFullscreen: ReturnType<typeof createMobileFullscreenExtension> | null = null;
 
   #root: HTMLElement | null = null;
   #toolbar: HTMLElement | null = null;
   #surface: HTMLElement | null = null;
   #overlayHost: HTMLElement | null = null;
+  #barSlot: HTMLElement | null = null;
   #statusEl: HTMLElement | null = null;
-  #linkPopover: HTMLElement | null = null;
-  #imagePopover: HTMLElement | null = null;
-  #fileInput: HTMLInputElement | null = null;
 
   #initialHTML = "";
   /** The rendered default content; differing content means the user edited it. */
   #defaultHTML = "";
   #pendingValue: string | null = null;
-  #savedRange: Range | null = null;
   #stopPositioningPopover: (() => void) | null = null;
-  /** The whole link the link popup edits, when it was opened inside one. */
-  #linkRange: Range | null = null;
   #canUndo = false;
   #canRedo = false;
   #mounted = false;
   #waitingForParse = false;
-  #uploadHandler: UploadHandler | null = null;
   #formDisabled = false;
   #customValidity = "";
   #lastNotifiedHTML: string | null = null;
@@ -248,14 +357,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#internals.role = "group";
   }
 
-  /** Optional JS hook: `(file: File) => Promise<string>` returning an image URL */
-  get onImageUpload(): UploadHandler | null {
-    return this.#uploadHandler;
-  }
-
-  set onImageUpload(fn: UploadHandler | null) {
-    this.#uploadHandler = typeof fn === "function" ? fn : null;
-  }
+  // ---- Standard Form-Associated Custom Element properties & methods ----
 
   get value(): string {
     if (!this.#squire) {
@@ -271,46 +373,8 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       return;
     }
     // Like a native input: writing back the current value is a no-op and keeps the caret.
-    // Two-way bindings (Datastar data-bind, Alpine x-model) do this on every keystroke.
     if (str === this.getHTML()) return;
     this.setHTML(str);
-  }
-
-  /**
-   * Toolbar layout, reflected to the `toolbar` attribute. Reads back the layout in use;
-   * set a string (`"bold italic | link"`), an array, `"none"`, or `null` for the default.
-   */
-  get toolbar(): ToolbarItem[] {
-    return this.#toolbarItems();
-  }
-
-  set toolbar(layout: ToolbarLayout | null | undefined) {
-    this.#reflectLayout("toolbar", layout);
-  }
-
-  /** Selection (bubble) menu layout, reflected to the `bubble-menu` attribute. Same values as `toolbar`. */
-  get bubbleMenu(): ToolbarItem[] {
-    return this.#bubbleItems();
-  }
-
-  set bubbleMenu(layout: ToolbarLayout | null | undefined) {
-    this.#reflectLayout("bubble-menu", layout);
-  }
-
-  /** Color scheme, reflected to the `theme` attribute: `"light"`, `"dark"` or `"auto"` (follow the page). */
-  get theme(): ColorScheme {
-    const value = this.getAttribute("theme");
-    return value === "light" || value === "dark" ? value : "auto";
-  }
-
-  set theme(scheme: ColorScheme | null | undefined) {
-    if (scheme === "light" || scheme === "dark") this.setAttribute("theme", scheme);
-    else this.removeAttribute("theme");
-  }
-
-  /** The underlying Squire instance (advanced; `null` until the editor is connected). */
-  get squire(): Squire | null {
-    return this.#squire;
   }
 
   get form(): HTMLFormElement | null {
@@ -382,6 +446,8 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     return this.#internals.reportValidity();
   }
 
+  // ---- Custom Element lifecycle ----
+
   connectedCallback() {
     this.#upgradeProperties();
 
@@ -390,9 +456,6 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       return;
     }
 
-    // Defined by a classic script earlier in the page, the element is upgraded as soon as the
-    // parser creates it, before its children (the initial content <template>) are parsed.
-    // Start once the document has been parsed instead.
     if (document.readyState === "loading") {
       if (!this.#waitingForParse) {
         this.#waitingForParse = true;
@@ -408,7 +471,6 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       return;
     }
 
-    // Capture any declarative initial content before building the UI
     if (this.#pendingValue !== null) {
       this.#initialHTML = this.#pendingValue;
       this.#pendingValue = null;
@@ -445,6 +507,18 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.addEventListener("focusin", onFocusIn);
     this.addEventListener("focusout", onFocusOut);
 
+    this.#attrObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type !== "attributes" || !record.attributeName) continue;
+        const listeners = this.#attrHooks.get(record.attributeName);
+        if (!listeners?.size) continue;
+        const newVal = this.getAttribute(record.attributeName);
+        if (newVal === record.oldValue) continue;
+        for (const fn of listeners) fn(newVal, record.oldValue);
+      }
+    });
+    this.#attrObserver.observe(this, { attributes: true, attributeOldValue: true });
+
     this.#unsubscribers = [
       () => this.removeEventListener("click", onHostClick),
       () => this.removeEventListener("focusin", onFocusIn),
@@ -453,8 +527,11 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       onLabelsChange(() => this.#refreshLabels()),
       onButtonsChange(() => this.#renderButtons()),
       onShortcutsChange(() => this.#renderButtons()),
+      onPluginsChange(() => this.#reconcilePlugins()),
     ];
-    this.#bindShortcuts();
+
+    // Mount active plugins before loading initial HTML so plugin sanitizer rules apply
+    this.#reconcilePlugins();
 
     if (this.#initialHTML) {
       this.setHTML(this.#initialHTML, { silent: true });
@@ -464,11 +541,11 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#applyEditableState();
     this.#syncFormState();
     this.#syncToolbar();
+    this.#notifyContentChange();
     this.#queueStateEvent();
   }
 
   disconnectedCallback() {
-    // Preserve current content if element is moved/reparented in the DOM
     if (this.#squire) {
       this.#pendingValue = this.getHTML();
     }
@@ -486,18 +563,17 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       this.#syncFormState();
     } else if (name === "value") {
       if (newVal === oldVal) return;
-      // Like a native input: the attribute is the default value, and it only
-      // replaces the content while the user has not edited it.
       const pristine = this.getHTML() === this.#defaultHTML;
       this.#initialHTML = newVal ?? "";
       if (pristine) {
         this.setHTML(this.#initialHTML, { silent: true });
         this.#defaultHTML = this.getHTML();
       }
-    } else if (name === "toolbar" || name === "bubble-menu" || name === "shortcuts") {
+    } else if (name === "toolbar" || name === "shortcuts") {
       this.#renderButtons();
+    } else if (name === "plugins" || name === "mobile-fullscreen") {
+      if (!this.#reconciling) this.#reconcilePlugins();
     }
-    this.#mobileFullscreen?.refresh();
   }
 
   formDisabledCallback(disabled: boolean) {
@@ -516,12 +592,11 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     }
   }
 
-  // ---- Public API ----
+  // ---- Content & Command API ----
 
   getHTML(): string {
     if (!this.#squire) return this.#pendingValue || "";
     const normalized = normalizeExportHTML(this.#squire.getHTML());
-    // Treat empty placeholder paragraph as empty string
     if (
       normalized === "<p><br></p>" ||
       normalized === "<p></p>" ||
@@ -540,143 +615,25 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     return (this.#surface?.textContent || "").trim();
   }
 
+  getSelectedText(): string {
+    return this.#squire?.getSelectedText() ?? "";
+  }
+
   setHTML(html: string, { silent = false }: { silent?: boolean } = {}): void {
     if (!this.#squire) {
       this.#pendingValue = html || "";
       return;
     }
-    this.#imageResize?.deselect();
     this.#squire.setHTML(html || "");
     this.#syncFormState();
     this.#syncToolbar();
+    this.#notifyContentChange();
     if (silent) {
       this.#lastNotifiedHTML = this.getHTML();
       this.#queueStateEvent();
     } else {
       this.#emitUpdate();
     }
-  }
-
-  /**
-   * Run a command, or the custom button of that name. `arg` is the URL for `makeLink`.
-   */
-  // oxlint-disable-next-line typescript/ban-types
-  exec(command: EditorCommand | (string & {}), arg?: string): void {
-    if (!this.#squire || this.#isDisabled() || (this.readOnly && command !== "find")) return;
-    const custom = this.#customButton(command);
-    if (custom) {
-      if (this.#safeCall(custom, "isEnabled") === false) return;
-      custom.run(this);
-      this.#syncToolbar();
-      this.#queueStateEvent();
-      return;
-    }
-    if (command === "link") {
-      this.#openLinkPopover();
-      return;
-    }
-    if (command === "image") {
-      this.#openImagePopover();
-      return;
-    }
-    if (command === "find") {
-      this.#findReplace?.toggle();
-      return;
-    }
-    if (command === "alignLeft" || command === "alignCenter" || command === "alignRight") {
-      const align =
-        command === "alignCenter" ? "center" : command === "alignRight" ? "right" : "left";
-      const targetImg = this.#imageResize?.getSelectedImage() || this.#findImageOnlyBlock();
-      if (targetImg) {
-        if (!this.#imageResize?.getSelectedImage()) {
-          this.#imageResize?.selectImage(targetImg);
-        }
-        this.#imageResize?.applyAlignment(align);
-        this.#syncToolbar();
-        return;
-      }
-    }
-    execCommand(this.#squire, command, arg);
-    this.#syncFormState();
-    this.#syncToolbar();
-    this.#emitUpdate();
-  }
-
-  isActive(name: FormatName, attrs?: { level?: HeadingLevel }): boolean {
-    return isActive(this.#squire, name, attrs);
-  }
-
-  /**
-   * Override icons for this editor only. Pass `null` for a name to fall back
-   * to the global `setIcons()` registry / built-in icon.
-   */
-  setIcons(map: IconMap = {}): void {
-    for (const [name, markup] of Object.entries(map)) {
-      if (markup == null || markup === "") this.#iconOverrides.delete(name);
-      else this.#iconOverrides.set(name, String(markup));
-    }
-    this.#refreshIcons();
-  }
-
-  /**
-   * Override labels for this editor only. Pass `null` for a name to fall back to the
-   * global `setLabels()` registry / built-in English text.
-   */
-  setLabels(map: LabelMap = {}): void {
-    mergeLabels(this.#labelOverrides, map);
-    this.#refreshLabels();
-  }
-
-  /**
-   * Override keyboard shortcuts for this editor, by command or button name: a combination
-   * like `"Mod+Shift+B"`, or several combinations.
-   */
-  setShortcuts(map: ShortcutMap = {}): void {
-    mergeShortcuts(this.#shortcutOverrides, map);
-    this.#renderButtons();
-  }
-
-  /** Remove named shortcuts for this editor only. */
-  deleteShortcuts(...commands: string[]): void {
-    for (const name of commands) this.#shortcutOverrides.set(name, []);
-    this.#renderButtons();
-  }
-
-  /** Restore inherited shortcuts for named commands, or all local overrides without names. */
-  restoreDefaultShortcuts(...commands: string[]): void {
-    if (commands.length) {
-      for (const name of commands) this.#shortcutOverrides.delete(name);
-    } else this.#shortcutOverrides.clear();
-    this.#renderButtons();
-  }
-
-  /** The shortcuts in effect, by command or button name (`{ bold: ["Mod+B"], ... }`). */
-  getShortcuts(): Record<string, Shortcut[]> {
-    return Object.fromEntries(this.#effectiveShortcuts());
-  }
-
-  /** Set theme tokens on this editor (inline `--ve-*` properties). `null` removes one. */
-  setTheme(tokens: ThemeTokens = {}): void {
-    applyTokens(this.style, tokens);
-  }
-
-  /**
-   * Add a custom button to this editor. With the default layout it appears in a group
-   * at the end of the toolbar; with a custom `toolbar` layout, where its name appears.
-   * Adding a button with an existing name replaces it.
-   */
-  addButton(button: ToolbarButton): void {
-    this.#buttons.set(validateButton(button).name, button);
-    this.#renderButtons();
-  }
-
-  /** Remove a button added with `addButton()`. */
-  removeButton(name: string): void {
-    if (this.#buttons.delete(name)) this.#renderButtons();
-  }
-
-  insertImage(url: string, alt = ""): HTMLImageElement | null {
-    return this.#imageResize?.insertImageUrl(url, alt) ?? null;
   }
 
   /** Insert HTML at the cursor (sanitized like pasted content), replacing the selection. */
@@ -693,33 +650,322 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#afterChange();
   }
 
-  /** The selected text (`""` when the selection is collapsed). */
-  getSelectedText(): string {
-    return this.#squire?.getSelectedText() ?? "";
+  /** The underlying Squire instance (`null` until the editor is connected). */
+  getSquire(): Squire | null {
+    return this.#squire;
+  }
+
+  /** Run a core command, plugin command, or custom button by name. */
+  // oxlint-disable-next-line typescript/ban-types
+  exec(command: EditorCommand | (string & {}), arg?: unknown): void {
+    if (!this.#squire || this.#isDisabled()) return;
+
+    const btn = this.#resolveButton(command);
+    const pluginCmd = this.#pluginCommands.get(command);
+    const allowReadOnly = Boolean(btn?.allowReadOnly || pluginCmd?.allowReadOnly);
+    if (this.readOnly && !allowReadOnly) return;
+
+    for (const hook of this.#beforeExecHooks) {
+      if (hook(command, arg) === true) {
+        this.#syncToolbar();
+        this.#queueStateEvent();
+        return;
+      }
+    }
+
+    if (btn) {
+      if (this.#safeCallButton(btn, "isEnabled") === false) return;
+      btn.run(this);
+      this.#syncToolbar();
+      this.#queueStateEvent();
+      return;
+    }
+
+    if (pluginCmd) {
+      if (pluginCmd.isEnabled && pluginCmd.isEnabled(this) === false) return;
+      pluginCmd.run(this, arg);
+      this.#syncToolbar();
+      this.#queueStateEvent();
+      return;
+    }
+
+    execCommand(this.#squire, command);
+    this.#afterChange();
+  }
+
+  /** Whether a format, alignment, plugin command, or custom button is active at the selection. */
+  // oxlint-disable-next-line typescript/ban-types
+  isActive(name: FormatName | (string & {}), attrs?: { level?: HeadingLevel }): boolean {
+    if (!this.#squire) return false;
+    if (name === "alignLeft" || name === "alignCenter" || name === "alignRight") {
+      return this.#getActiveState()[name as "alignLeft" | "alignCenter" | "alignRight"];
+    }
+    if (!this.#activeCheckDepth.has(name)) {
+      this.#activeCheckDepth.add(name);
+      try {
+        const btn = this.#resolveButton(name);
+        if (btn?.isActive) {
+          return Boolean(this.#safeCallButton(btn, "isActive"));
+        }
+        const pluginCmd = this.#pluginCommands.get(name);
+        if (pluginCmd?.isActive) {
+          return Boolean(pluginCmd.isActive(this));
+        }
+      } finally {
+        this.#activeCheckDepth.delete(name);
+      }
+    }
+    return isActive(this.#squire, name, attrs);
   }
 
   override focus(options?: FocusOptions): void {
     if (this.#isDisabled()) return;
-    if (!this.#mobileFullscreen?.focus()) {
-      if (options || this.readOnly) this.#surface?.focus(options);
-      else this.#squire?.focus();
+    for (const hook of this.#focusHooks) {
+      if (hook(options) === true) return;
     }
+    if (options || this.readOnly) this.#surface?.focus(options);
+    else this.#squire?.focus();
+  }
+
+  // ---- Plugin API ----
+
+  /** Attach a plugin instance to this editor, replacing any active plugin of the same name. */
+  addPlugin<Api = unknown>(plugin: VaniliaPlugin<Api>): void {
+    const valid = validatePlugin(plugin as VaniliaPlugin);
+    this.#localPlugins.set(valid.name, valid);
+    this.#localDisabledPlugins.delete(valid.name);
+    this.#localEnabledPlugins.add(valid.name);
+    if (this.#mounted) this.#reconcilePlugins();
+  }
+
+  /** Enable a built-in or globally defined plugin by name on this editor. */
+  enablePlugin(name: string): void {
+    this.#localDisabledPlugins.delete(name);
+    this.#localEnabledPlugins.add(name);
+    if (this.#mounted) this.#reconcilePlugins();
+  }
+
+  /** Disable a built-in, global, or local plugin by name on this editor (JS equivalent of `-name`). */
+  disablePlugin(name: string): void {
+    this.#localEnabledPlugins.delete(name);
+    this.#localDisabledPlugins.add(name);
+    if (this.#mounted) this.#reconcilePlugins();
+  }
+
+  /**
+   * Set the plugin token list (same syntax as the `plugins` attribute, e.g. `["-image", "mentions"]`
+   * or `["none", "link"]`). Clears local enable/disable overrides.
+   */
+  setPlugins(tokens: readonly string[]): void {
+    this.#localEnabledPlugins.clear();
+    this.#localDisabledPlugins.clear();
+    const cleaned = tokens.map((t) => String(t).trim()).filter(Boolean);
+    if (cleaned.length) this.setAttribute("plugins", cleaned.join(" "));
+    else this.setAttribute("plugins", "none");
+    if (this.#mounted) this.#reconcilePlugins();
+  }
+
+  /** Reset this editor's plugins back to the default set (clears `plugins` attribute and local overrides). */
+  unsetPlugins(): void {
+    this.#localPlugins.clear();
+    this.#localEnabledPlugins.clear();
+    this.#localDisabledPlugins.clear();
+    this.removeAttribute("plugins");
+    if (this.#mounted) this.#reconcilePlugins();
+  }
+
+  /** Names of all plugins currently active on this editor. */
+  getPlugins(): string[] {
+    return [...this.#activePlugins.keys()];
+  }
+
+  /** Get the public API object exposed by an active plugin (or `null` if inactive / no API). */
+  getPlugin<K extends keyof VaniliaPluginMap>(name: K): VaniliaPluginMap[K] | null;
+  getPlugin<T = Record<string, unknown>>(name: string): T | null;
+  getPlugin(name: string): unknown {
+    return this.#activePlugins.get(name)?.api ?? null;
+  }
+
+  // ---- Toolbar & Button API ----
+
+  /** Set the toolbar layout for this editor (`[]` hides the toolbar). Reflects `toolbar`. */
+  setToolbar(items: readonly ToolbarItem[]): void {
+    const joined = items.join(" ").trim();
+    this.setAttribute("toolbar", joined === "" ? "none" : joined);
+  }
+
+  /** Restore the default toolbar layout. */
+  unsetToolbar(): void {
+    this.removeAttribute("toolbar");
+  }
+
+  /** Current toolbar items in use. */
+  getToolbar(): ToolbarItem[] {
+    return this.#toolbarItems();
+  }
+
+  /** Add a custom button to this editor (replaces an existing button of the same name). */
+  addButton(button: ToolbarButton): void {
+    this.#buttons.set(validateButton(button).name, button);
+    this.#renderButtons();
+  }
+
+  /** Remove a custom button added with `addButton()`. */
+  removeButton(name: string): void {
+    if (this.#buttons.delete(name)) this.#renderButtons();
+  }
+
+  /** Look up a custom or plugin button by name on this editor. */
+  getButton(name: string): ToolbarButton | null {
+    return this.#resolveButton(name) ?? null;
+  }
+
+  /** All custom buttons active on this editor (global + local). */
+  getButtons(): ToolbarButton[] {
+    const merged = new Map<string, ToolbarButton>([...getDefinedButtonMap(), ...this.#buttons]);
+    return [...merged.values()];
+  }
+
+  // ---- Icons, Labels, Shortcuts, Theme, Color Scheme & Placeholder API ----
+
+  /** Override icons for this editor only. Use `unsetIcons()` to reset. */
+  setIcons(map: IconMap): void {
+    mergeIcons(this.#iconOverrides, map);
+    this.#refreshIcons();
+  }
+
+  /** Reset named icon overrides on this editor, or all local overrides when called without names. */
+  unsetIcons(...names: string[]): void {
+    if (names.length) {
+      for (const name of names) this.#iconOverrides.delete(name);
+    } else {
+      this.#iconOverrides.clear();
+    }
+    this.#refreshIcons();
+  }
+
+  /** Local icon overrides currently set on this editor. */
+  getIcons(): Record<string, string> {
+    return { ...getIcons(), ...Object.fromEntries(this.#iconOverrides) };
+  }
+
+  /** Override labels for this editor only. Use `unsetLabels()` to reset. */
+  setLabels(map: LabelMap): void {
+    mergeLabels(this.#labelOverrides, map);
+    this.#refreshLabels();
+  }
+
+  /** Reset named label overrides on this editor, or all local overrides when called without names. */
+  unsetLabels(...names: string[]): void {
+    if (names.length) {
+      for (const name of names) this.#labelOverrides.delete(name);
+    } else {
+      this.#labelOverrides.clear();
+    }
+    this.#refreshLabels();
+  }
+
+  /** Effective labels for this editor (defaults + plugin + global + local overrides). */
+  getLabels(): Record<string, Label> {
+    return {
+      ...DEFAULT_LABELS,
+      ...Object.fromEntries(this.#pluginLabels),
+      ...Object.fromEntries(getGlobalLabels()),
+      ...Object.fromEntries(this.#labelOverrides),
+    };
+  }
+
+  /** Override keyboard shortcuts for this editor by command or button name. */
+  setShortcuts(map: ShortcutMap): void {
+    mergeShortcuts(this.#shortcutOverrides, map);
+    this.#renderButtons();
+  }
+
+  /**
+   * Disable named shortcuts on this editor, or disable every shortcut when called without names
+   * (reflects `shortcuts="none"`).
+   */
+  disableShortcuts(...commands: string[]): void {
+    if (commands.length) {
+      for (const name of commands) this.#shortcutOverrides.set(name, []);
+    } else {
+      this.#shortcutsDisabledAll = true;
+      this.setAttribute("shortcuts", "none");
+    }
+    this.#renderButtons();
+  }
+
+  /**
+   * Reset named shortcuts back to inherited/default on this editor, or reset all local shortcut
+   * overrides and re-enable shortcuts when called without names.
+   */
+  unsetShortcuts(...commands: string[]): void {
+    if (commands.length) {
+      for (const name of commands) this.#shortcutOverrides.delete(name);
+    } else {
+      this.#shortcutOverrides.clear();
+      this.#shortcutsDisabledAll = false;
+      this.removeAttribute("shortcuts");
+    }
+    this.#renderButtons();
+  }
+
+  /** The shortcuts in effect on this editor (`{ bold: ["Mod+B"], ... }`). */
+  getShortcuts(): Record<string, Shortcut[]> {
+    return Object.fromEntries(this.#effectiveShortcuts());
+  }
+
+  /** Set `--ve-*` theme tokens on this editor. Use `unsetTheme()` to remove tokens. */
+  setTheme(tokens: ThemeTokens): void {
+    applyTokens(this.style, tokens);
+  }
+
+  /** Remove named `--ve-*` tokens from this editor, or all inline tokens when called without names. */
+  unsetTheme(...tokens: ThemeToken[]): void {
+    removeTokens(this.style, tokens);
+  }
+
+  /** Inline `--ve-*` theme tokens currently set on this editor. */
+  getTheme(): Partial<Record<ThemeToken, string>> {
+    return readTokens(this.style);
+  }
+
+  /** Set the color scheme (`"light"`, `"dark"`, or `"auto"`). Reflects the `theme` attribute. */
+  setColorScheme(scheme: ColorScheme): void {
+    if (scheme === "light" || scheme === "dark") this.setAttribute("theme", scheme);
+    else this.removeAttribute("theme");
+  }
+
+  /** Reset the color scheme to `"auto"` (follow the page). */
+  unsetColorScheme(): void {
+    this.removeAttribute("theme");
+  }
+
+  /** Current color scheme (`"light"`, `"dark"`, or `"auto"`). */
+  getColorScheme(): ColorScheme {
+    const value = this.getAttribute("theme");
+    return value === "light" || value === "dark" ? value : "auto";
+  }
+
+  /** Set the placeholder text shown when empty. Reflects the `placeholder` attribute. */
+  setPlaceholder(text: string): void {
+    this.setAttribute("placeholder", text);
+  }
+
+  /** Remove the `placeholder` attribute so the `placeholder` label is used instead. */
+  unsetPlaceholder(): void {
+    this.removeAttribute("placeholder");
+  }
+
+  /** Effective placeholder text currently shown when empty. */
+  getPlaceholder(): string {
+    return this.getAttribute("placeholder") || this.#t("placeholder");
   }
 
   // ---- Internal Setup ----
 
   #upgradeProperties() {
-    for (const prop of [
-      "value",
-      "name",
-      "disabled",
-      "required",
-      "readOnly",
-      "toolbar",
-      "bubbleMenu",
-      "theme",
-      "onImageUpload",
-    ] as const) {
+    for (const prop of ["value", "name", "disabled", "required", "readOnly"] as const) {
       if (Object.prototype.hasOwnProperty.call(this, prop)) {
         const val = this[prop];
         delete (this as unknown as Record<string, unknown>)[prop];
@@ -735,13 +981,6 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     } catch {
       return false;
     }
-  }
-
-  #allowsImageDropAndPaste(): boolean {
-    if (this.#isDisabled() || this.readOnly) return false;
-    const toolbarAttr = this.getAttribute("toolbar")?.trim();
-    if (toolbarAttr === "none") return true;
-    return this.#toolbarItems().includes("image") || this.#bubbleItems().includes("image");
   }
 
   #withInternalFocus<T>(fn: () => T): T {
@@ -770,8 +1009,6 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     for (const type of INTERNAL_EVENTS) {
       root.addEventListener(type, stopInternal);
     }
-    // A readonly surface stays focusable, so keep Squire's own paste, cut,
-    // drop and editing-key handlers (which skip exec()) from reaching it.
     const blockReadOnlyEdit = (e: Event) => {
       if (!this.readOnly || !(e.target as Element).closest?.(".ve-surface")) return;
       if (e instanceof KeyboardEvent) {
@@ -779,7 +1016,6 @@ export class VaniliaEditorElement extends BaseHTMLElement {
           e.stopPropagation();
           return;
         }
-        // Squire deletes a selection itself before a typed character lands
         const typed = e.key.length === 1 && !e.ctrlKey && !e.metaKey;
         if (!typed && !READONLY_BLOCKED_KEYS.has(e.key)) return;
       }
@@ -789,6 +1025,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     for (const type of READONLY_BLOCKED_EVENTS) {
       root.addEventListener(type, blockReadOnlyEdit, true);
     }
+
     root.innerHTML = `
       <div class="ve-toolbar" role="toolbar" data-ve-aria-label="toolbar"></div>
 
@@ -807,156 +1044,48 @@ export class VaniliaEditorElement extends BaseHTMLElement {
         <span class="ve-status" data-status></span>
         <span class="ve-metrics" data-metrics></span>
       </div>
-
-      <input type="file" form="ve-no-form" accept="image/*" hidden data-file-input />
-
-      <div class="ve-popover ve-form-popover" popover="auto" data-link-popover>
-        <div role="group" class="ve-popover-form" data-link-form>
-          <label class="ve-field">
-            <span data-ve-text="linkUrl"></span>
-            <input type="url" form="ve-no-form" class="ve-input" name="href" data-ve-placeholder="linkUrlPlaceholder" required />
-          </label>
-          <div class="ve-popover-actions">
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--danger ve-btn--text" data-remove-link data-ve-text="removeLink" hidden></button>
-            <span class="ve-spacer"></span>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-apply-link data-ve-text="apply"></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="ve-popover ve-form-popover" popover="auto" data-image-popover>
-        <div role="group" class="ve-popover-form" data-image-form>
-          <div class="ve-upload-row">
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--text ve-btn--upload" data-pick-file>
-              ${this.#icon("upload", 15)}
-              <span data-ve-text="chooseImageFile"></span>
-            </button>
-          </div>
-          <div class="ve-divider-label"><span data-ve-text="orPasteUrl"></span></div>
-          <label class="ve-field">
-            <span data-ve-text="imageUrl"></span>
-            <input type="url" form="ve-no-form" class="ve-input" name="src" data-ve-placeholder="imageUrlPlaceholder" required />
-          </label>
-          <label class="ve-field">
-            <span data-ve-text="altText"></span>
-            <input type="text" form="ve-no-form" class="ve-input" name="alt" data-ve-placeholder="altTextPlaceholder" />
-          </label>
-          <div class="ve-popover-actions">
-            <span class="ve-spacer"></span>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-insert-image data-ve-text="insert"></button>
-          </div>
-        </div>
-      </div>
     `;
 
     this.replaceChildren(root);
 
     this.#root = root;
     this.#toolbar = root.querySelector<HTMLElement>(".ve-toolbar");
+    this.#barSlot = root.querySelector<HTMLElement>(".ve-find-slot");
     this.#surface = root.querySelector<HTMLElement>(".ve-surface");
     this.#overlayHost = root.querySelector<HTMLElement>(".ve-stage");
     this.#statusEl = root.querySelector<HTMLElement>("[data-status]");
-    this.#linkPopover = root.querySelector<HTMLElement>("[data-link-popover]");
-    this.#imagePopover = root.querySelector<HTMLElement>("[data-image-popover]");
-    this.#fileInput = root.querySelector<HTMLInputElement>("[data-file-input]");
 
     applyLabels(root, this.#t);
     this.#syncPlaceholder();
-    this.#renderToolbar();
-    this.#bindUIEvents();
+
+    // Prevent toolbar button mousedown from stealing focus/selection from Squire
+    const toolbar = this.#toolbar!;
+    toolbar.addEventListener("mousedown", (e) => {
+      if ((e.target as Element).closest("button")) e.preventDefault();
+    });
+    toolbar.addEventListener("click", (e) => {
+      const btn = (e.target as Element).closest<HTMLButtonElement>("button[data-cmd]");
+      if (!btn || btn.disabled) return;
+      this.exec(btn.dataset.cmd as EditorCommand);
+    });
   }
 
   #initEditor() {
     const surface = this.#surface!;
-    const overlayHost = this.#overlayHost!;
     const squire = new Squire(surface, {
       blockTag: "P",
-      sanitizeToDOMFragment,
+      sanitizeToDOMFragment: (html, ed) => this.#sanitizer(html, ed),
     });
     this.#squire = squire;
 
-    const onEditorMutate = () => {
-      this.#syncFormState();
-      this.#syncToolbar();
-      this.#emitUpdate();
-    };
-
-    // Custom TipTap-style Image Resize & Upload extension
-    this.#imageResize = createImageResizeExtension({
-      squire,
-      surface,
-      overlayHost,
-      editorToolbar: this.#toolbar,
-      onChange: onEditorMutate,
-      onSelectChange: () => {
-        this.#syncToolbar();
-        this.#queueStateEvent();
-      },
-      getUploadHandler: () => this.#resolveUploadHandler(),
-      isEditable: () => !this.#isDisabled() && !this.readOnly,
-      canInsertImages: () => this.#allowsImageDropAndPaste(),
-      withInternalFocus: (fn) => this.#withInternalFocus(fn),
-      renderIcon: this.#icon,
-      t: this.#t,
-      onStatus: (msg) => {
-        if (this.#statusEl) this.#statusEl.textContent = msg || "";
-      },
-    });
-
-    // Floating selection bubble toolbar (Popover + CSS Anchor Positioning)
-    this.#bubbleMenu = createBubbleMenuExtension({
-      squire,
-      surface,
-      overlayHost,
-      editorToolbar: this.#toolbar,
-      onCommand: onEditorMutate,
-      onOpenLink: () => this.#openLinkPopover(),
-      isImageSelected: () => Boolean(this.#imageResize?.getSelectedImage()),
-      renderIcon: this.#icon,
-      label: this.#t("bubbleMenu"),
-      renderButtons: () => this.#renderItems(this.#bubbleItems(), 14),
-      runCommand: (name) => this.exec(name),
-      syncButtons: (menu) => this.#syncButtons(menu),
-    });
-
-    // Non-destructive Find & Replace (CSS Custom Highlight API)
-    this.#findReplace = createFindReplaceExtension({
-      surface,
-      barSlot: this.#root!.querySelector<HTMLElement>(".ve-find-slot")!,
-      squire,
-      onChange: onEditorMutate,
-      isEditable: () => !this.#isDisabled() && !this.readOnly,
-      withInternalFocus: (fn) => this.#withInternalFocus(fn),
-      renderIcon: this.#icon,
-      t: this.#t,
-    });
-
-    this.#extensions = [this.#imageResize, this.#bubbleMenu, this.#findReplace];
-    this.#mobileFullscreen = createMobileFullscreenExtension({
-      host: this,
-      root: this.#root!,
-      surface,
-      squire,
-      t: this.#t,
-      getHTML: () => this.getHTML(),
-      withInternalFocus: (fn) => this.#withInternalFocus(fn),
-      onClose: () => this.#commitChangeIfDirty(),
-      isDisabled: () => this.#isDisabled(),
-      isReadOnly: () => this.readOnly,
-    });
-    this.#extensions.push(this.#mobileFullscreen);
-
-    // Keyboard shortcuts all come from the shortcut map (see #bindShortcuts)
-    this.#bindShortcuts();
+    const onEditorMutate = () => this.#afterChange();
 
     const onSelectionState = () => {
       this.#syncToolbar();
+      for (const fn of this.#selectionChangeHooks) fn();
       this.#queueStateEvent();
     };
 
-    // Squire lifecycle events
     squire.addEventListener("input", onEditorMutate);
     squire.addEventListener("pathChange", onSelectionState);
     squire.addEventListener("select", onSelectionState);
@@ -969,278 +1098,227 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     });
   }
 
-  #bindUIEvents() {
-    const toolbar = this.#toolbar!;
-    const linkPopover = this.#linkPopover!;
-    const imagePopover = this.#imagePopover!;
-    const fileInput = this.#fileInput!;
+  // ---- Plugin Host ----
 
-    // Prevent toolbar button mousedown from stealing focus/selection from Squire
-    toolbar.addEventListener("mousedown", (e) => {
-      if ((e.target as Element).closest("button")) e.preventDefault();
-    });
+  #resolveDesiredPlugins(): Map<string, VaniliaPlugin> {
+    const catalog = getPluginCatalog();
+    const tokens = parsePluginTokens(this.getAttribute("plugins"));
+    const hasNone = tokens.includes("none");
 
-    toolbar.addEventListener("click", (e) => {
-      const btn = (e.target as Element).closest<HTMLButtonElement>("button[data-cmd]");
-      if (!btn || btn.disabled) return;
-      this.exec(btn.dataset.cmd as EditorCommand);
-    });
+    const activeNames = new Set<string>();
+    if (!hasNone) {
+      for (const [name, plugin] of catalog) {
+        if (plugin.defaultEnabled !== false) activeNames.add(name);
+      }
+      if (this.hasAttribute("mobile-fullscreen")) {
+        activeNames.add("mobileFullscreen");
+      }
+    }
 
-    // Link popover handlers
-    const linkGroup = linkPopover.querySelector<HTMLElement>("[data-link-form]")!;
-    const hrefInput = linkGroup.querySelector<HTMLInputElement>('input[name="href"]')!;
-    const applyLinkBtn = linkPopover.querySelector<HTMLButtonElement>("[data-apply-link]")!;
-    const removeLinkBtn = linkPopover.querySelector<HTMLButtonElement>("[data-remove-link]")!;
+    for (const token of tokens) {
+      if (token === "none") continue;
+      if (token.startsWith("-")) activeNames.delete(token.slice(1));
+      else activeNames.add(token);
+    }
 
-    const submitLink = () => {
-      if (!hrefInput.reportValidity()) return;
-      const href = hrefInput.value.trim();
-      if (!isSafeUrl(href, "link")) return;
-      this.#withInternalFocus(() => {
-        this.#hidePopover(linkPopover);
-        this.#restoreLinkRange();
-      });
-      this.exec("makeLink", href);
+    for (const name of this.#localDisabledPlugins) activeNames.delete(name);
+    for (const name of this.#localEnabledPlugins) activeNames.add(name);
+    for (const name of this.#localPlugins.keys()) {
+      if (!this.#localDisabledPlugins.has(name)) activeNames.add(name);
+    }
+
+    const desired = new Map<string, VaniliaPlugin>();
+    for (const name of activeNames) {
+      const plugin = this.#localPlugins.get(name) ?? catalog.get(name);
+      if (plugin) desired.set(name, plugin);
+    }
+    return desired;
+  }
+
+  #reconcilePlugins() {
+    if (!this.#mounted || !this.#squire || this.#reconciling) return;
+    this.#reconciling = true;
+    try {
+      const desired = this.#resolveDesiredPlugins();
+
+      // Unmount removed or replaced plugins
+      for (const [name, mounted] of this.#activePlugins) {
+        const next = desired.get(name);
+        if (!next || next !== mounted.plugin) {
+          this.#activePlugins.delete(name);
+          try {
+            mounted.destroy();
+          } catch (err) {
+            console.error(`[vanilia-editor] plugin "${name}" destroy() failed`, err);
+          }
+        }
+      }
+
+      // Mount newly active or replaced plugins
+      for (const [name, plugin] of desired) {
+        if (this.#activePlugins.has(name)) continue;
+        this.#mountPlugin(plugin);
+      }
+
+      this.#rebuildPluginContributions();
+      this.#renderButtons();
+      this.#syncToolbar();
+      this.#syncFormState();
+    } finally {
+      this.#reconciling = false;
+    }
+  }
+
+  #mountPlugin(plugin: VaniliaPlugin) {
+    const cleanups: (() => void)[] = [];
+    const registerHook = <T>(set: Set<T>, fn: T) => {
+      set.add(fn);
+      const off = () => set.delete(fn);
+      cleanups.push(off);
+      return off;
     };
 
-    applyLinkBtn.addEventListener("click", submitLink);
-    hrefInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        if (e.isComposing || e.keyCode === 229) return;
-        submitLink();
-      }
-    });
+    const ctx: PluginContext = {
+      editor: this,
+      squire: this.#squire!,
+      root: this.#root!,
+      surface: this.#surface!,
+      overlayHost: this.#overlayHost!,
+      toolbar: this.#toolbar!,
+      barSlot: this.#barSlot!,
+      icon: this.#icon,
+      t: this.#t,
+      isEditable: () => !this.#isDisabled() && !this.readOnly,
+      isDisabled: () => this.#isDisabled(),
+      isReadOnly: () => this.readOnly,
+      withInternalFocus: (fn) => this.#withInternalFocus(fn),
+      notifyChange: () => this.#afterChange(),
+      syncUI: () => {
+        this.#syncToolbar();
+        this.#queueStateEvent();
+      },
+      commitChangeIfDirty: () => this.#commitChangeIfDirty(),
+      setStatus: (msg) => {
+        if (this.#statusEl) this.#statusEl.textContent = msg || "";
+      },
+      setMetric: (key, text) => {
+        if (text) this.#metrics.set(key, text);
+        else this.#metrics.delete(key);
+        this.#syncMetrics();
+      },
+      renderToolbarItems: (items, iconSize = 16) => this.#renderItems(items, iconSize),
+      syncButtons: (container) => this.#syncButtons(container),
+      showPopover: (popover, anchor) => this.#showPopoverNearButton(popover, anchor ?? null),
+      hidePopover: (popover) => this.#hidePopover(popover),
+      saveSelection: () => this.#squire?.getSelection()?.cloneRange() || null,
+      restoreSelection: (range) => this.#restoreRange(range),
+      onBeforeExec: (fn) => registerHook(this.#beforeExecHooks, fn),
+      onActiveState: (fn) => registerHook(this.#activeStateHooks, fn),
+      onEditableChange: (fn) => registerHook(this.#editableChangeHooks, fn),
+      onSelectionChange: (fn) => registerHook(this.#selectionChangeHooks, fn),
+      onContentChange: (fn) => registerHook(this.#contentChangeHooks, fn),
+      onRefresh: (fn) => registerHook(this.#refreshHooks, fn),
+      onFocus: (fn) => registerHook(this.#focusHooks, fn),
+      onAttributeChange: (attrName, fn) => {
+        let set = this.#attrHooks.get(attrName);
+        if (!set) {
+          set = new Set();
+          this.#attrHooks.set(attrName, set);
+        }
+        set.add(fn);
+        const off = () => set!.delete(fn);
+        cleanups.push(off);
+        return off;
+      },
+      setValidationAnchor: (getAnchor) => {
+        if (!getAnchor) return;
+        registerHook(this.#validationAnchorHooks, getAnchor);
+      },
+    };
 
-    removeLinkBtn.addEventListener("click", () => {
-      this.#withInternalFocus(() => {
-        this.#hidePopover(linkPopover);
-        this.#restoreLinkRange();
-      });
-      this.exec("removeLink");
-    });
+    let api: unknown = null;
+    let teardown: (() => void) | undefined;
 
-    // A click on a link shows its popup under it, leaving the caret where it
-    // landed; Ctrl/Cmd+click opens the link instead.
-    this.#surface!.addEventListener("click", (e) => {
-      if (e.button !== 0 || !this.#squire || this.#isDisabled()) return;
-      const anchor = (e.target as Element).closest?.<HTMLAnchorElement>("a[href]");
-      if (!anchor || !this.#surface!.contains(anchor)) return;
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        const href = anchor.getAttribute("href") || "";
-        if (isSafeUrl(href, "link")) window.open(href, "_blank", "noopener,noreferrer");
+    if (typeof plugin.setup === "function") {
+      try {
+        const result = plugin.setup(ctx);
+        if (typeof result === "function") {
+          teardown = result;
+        } else if (result && typeof result === "object") {
+          api = result.api ?? null;
+          teardown = result.destroy;
+        }
+      } catch (err) {
+        console.error(`[vanilia-editor] plugin "${plugin.name}" setup() failed`, err);
+        for (const off of cleanups) off();
         return;
       }
-      if (this.readOnly) return;
-      // Check on the next frame: a click inside an existing selection (the
-      // link right after Apply) collapses it only after this event. A drag
-      // or double-click selection keeps the bubble menu.
-      requestAnimationFrame(() => {
-        const selection = document.getSelection();
-        const node = selection?.anchorNode;
-        if (!selection?.isCollapsed || !node || !anchor.isConnected || !anchor.contains(node)) {
-          return;
+    }
+
+    this.#activePlugins.set(plugin.name, {
+      plugin,
+      api,
+      destroy: () => {
+        teardown?.();
+        for (const off of cleanups) off();
+      },
+    });
+  }
+
+  #rebuildPluginContributions() {
+    this.#pluginButtons.clear();
+    this.#pluginCommands.clear();
+    this.#pluginShortcuts.clear();
+    this.#pluginIcons.clear();
+    this.#pluginLabels.clear();
+    const sanitizeRules: SanitizeRules[] = [];
+
+    for (const { plugin } of this.#activePlugins.values()) {
+      if (plugin.icons) {
+        for (const [k, v] of Object.entries(plugin.icons)) {
+          if (typeof v === "string" && v) this.#pluginIcons.set(k, v);
         }
-        this.#openLinkPopover({ anchor, focus: false });
-      });
-    });
-
-    linkPopover.querySelector("[data-close-popover]")!.addEventListener("click", () => {
-      this.#withInternalFocus(() => {
-        this.#hidePopover(linkPopover);
-        this.#linkRange = null;
-        this.#restoreSavedRange();
-      });
-    });
-
-    // Image popover handlers
-    const imageGroup = imagePopover.querySelector<HTMLElement>("[data-image-form]")!;
-    const srcInput = imageGroup.querySelector<HTMLInputElement>('input[name="src"]')!;
-    const altInput = imageGroup.querySelector<HTMLInputElement>('input[name="alt"]')!;
-    const insertImageBtn = imagePopover.querySelector<HTMLButtonElement>("[data-insert-image]")!;
-
-    const submitImage = () => {
-      if (!srcInput.reportValidity()) return;
-      const src = srcInput.value.trim();
-      const alt = altInput.value.trim();
-      if (!isSafeUrl(src, "image")) return;
-      this.#withInternalFocus(() => {
-        this.#hidePopover(imagePopover);
-        this.#restoreSavedRange();
-      });
-      this.#imageResize?.insertImageUrl(src, alt);
-      srcInput.value = "";
-      altInput.value = "";
-    };
-
-    insertImageBtn.addEventListener("click", submitImage);
-    imageGroup.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && (e.target === srcInput || e.target === altInput)) {
-        e.preventDefault();
-        if (e.isComposing || e.keyCode === 229) return;
-        submitImage();
       }
-    });
-
-    imagePopover.querySelector("[data-pick-file]")!.addEventListener("click", () => {
-      this.#withInternalFocus(() => {
-        this.#hidePopover(imagePopover);
-        fileInput.value = "";
-        fileInput.click();
-      });
-    });
-
-    imagePopover.querySelector("[data-close-popover]")!.addEventListener("click", () => {
-      this.#withInternalFocus(() => {
-        this.#hidePopover(imagePopover);
-        this.#restoreSavedRange();
-      });
-    });
-
-    fileInput.addEventListener("change", () => {
-      const file = fileInput.files?.[0];
-      if (!file) return;
-      this.#restoreSavedRange();
-      void this.#imageResize?.insertImageFile(file);
-    });
-  }
-
-  #resolveUploadHandler(): UploadHandler | null {
-    if (this.#uploadHandler) return this.#uploadHandler;
-    const uploadUrl = this.getAttribute("upload-url");
-    if (!uploadUrl) return null;
-
-    return async (file: File) => {
-      const resp = await fetch(uploadUrl, {
-        method: "POST",
-        headers: { "Content-Type": file.type || "application/octet-stream" },
-        body: file,
-      });
-      if (!resp.ok) {
-        const text = await resp.text().catch(() => "");
-        throw new Error(`Upload failed (${resp.status})${text ? `: ${text}` : ""}`);
+      if (plugin.labels) {
+        for (const [k, v] of Object.entries(plugin.labels)) {
+          if (typeof v === "string" || typeof v === "function") this.#pluginLabels.set(k, v);
+        }
       }
-      const data = (await resp.json()) as { url?: unknown } | null;
-      if (typeof data?.url !== "string" || !data.url)
-        throw new Error("Upload endpoint did not return { url }");
-      return data.url;
-    };
-  }
-
-  /**
-   * Open the link popup. From the toolbar it sits under the Link button and
-   * takes focus; from a click on a link (`anchor`, `focus: false`) it sits
-   * under the link, keeps the caret in the text and closes when the caret
-   * leaves the link.
-   */
-  #openLinkPopover({ anchor, focus = true }: { anchor?: HTMLAnchorElement; focus?: boolean } = {}) {
-    const popover = this.#linkPopover;
-    const squire = this.#squire;
-    if (!squire || !popover) return;
-    const selection = squire.getSelection();
-    // Focus moves into the popup only when it takes focus; then the selection
-    // comes back when it closes.
-    this.#savedRange = focus ? selection?.cloneRange() || null : null;
-
-    const link = anchor ?? this.#selectedLink();
-    // Apply and Remove act on the whole link, even from a caret inside it.
-    this.#linkRange = null;
-    if (link && (anchor || !selection || selection.collapsed)) {
-      const range = document.createRange();
-      range.selectNodeContents(link);
-      this.#linkRange = range;
+      if (plugin.buttons) {
+        for (const btn of plugin.buttons) {
+          this.#pluginButtons.set(validateButton(btn, true).name, btn);
+        }
+      }
+      if (plugin.commands) {
+        for (const [cmdName, cmd] of Object.entries(plugin.commands)) {
+          this.#pluginCommands.set(cmdName, cmd);
+        }
+      }
+      if (plugin.shortcuts) {
+        for (const [cmdName, keys] of Object.entries(plugin.shortcuts)) {
+          const list = (typeof keys === "string" ? [keys] : [...keys]).filter(Boolean);
+          if (list.length) this.#pluginShortcuts.set(cmdName, list);
+        }
+      }
+      if (plugin.sanitize) sanitizeRules.push(plugin.sanitize);
     }
 
-    const existingHref = link?.getAttribute("href") || "";
-    const hrefInput = popover.querySelector<HTMLInputElement>('input[name="href"]')!;
-    const removeBtn = popover.querySelector<HTMLButtonElement>("[data-remove-link]")!;
-    hrefInput.value = existingHref;
-    removeBtn.hidden = !existingHref;
-
-    this.#showPopoverNearButton(
-      popover,
-      anchor ?? this.#toolbar?.querySelector('[data-cmd="link"]') ?? null,
-    );
-    if (focus) {
-      requestAnimationFrame(() => {
-        hrefInput.focus({ preventScroll: true });
-        hrefInput.select();
-      });
-    } else if (anchor) {
-      this.#closeLinkPopoverOutside(popover, anchor);
-    }
+    this.#sanitizer = createSanitizer(sanitizeRules);
   }
 
-  /** Close a click-opened link popup once the caret leaves its link. */
-  #closeLinkPopoverOutside(popover: HTMLElement, anchor: HTMLAnchorElement) {
-    const onSelectionChange = () => {
-      if (popover.contains(document.activeElement)) return;
-      const node = this.#squire?.getSelection()?.startContainer;
-      if (!node || !anchor.isConnected || !anchor.contains(node)) this.#hidePopover(popover);
-    };
-    const onToggle = (e: Event) => {
-      if ((e as ToggleEvent).newState !== "closed") return;
-      document.removeEventListener("selectionchange", onSelectionChange);
-      popover.removeEventListener("toggle", onToggle);
-    };
-    document.addEventListener("selectionchange", onSelectionChange);
-    popover.addEventListener("toggle", onToggle);
-  }
+  // ---- Popover & Selection Helpers ----
 
-  /** Select the link the popup edits, else bring back the saved selection. */
-  #restoreLinkRange() {
-    const range = this.#linkRange;
-    this.#linkRange = null;
+  #restoreRange(range: Range | null) {
     if (range && this.#squire) {
-      this.#savedRange = null;
       try {
         this.#squire.setSelection(range).focus();
         return;
       } catch {
-        // The link is gone: fall back to the saved selection.
-      }
-    }
-    this.#restoreSavedRange();
-  }
-
-  #openImagePopover() {
-    const popover = this.#imagePopover;
-    if (!this.#squire || !popover) return;
-    this.#savedRange = this.#squire.getSelection()?.cloneRange() || null;
-    const group = popover.querySelector<HTMLElement>("[data-image-form]")!;
-    const srcInput = group.querySelector<HTMLInputElement>('input[name="src"]');
-    const altInput = group.querySelector<HTMLInputElement>('input[name="alt"]');
-    if (srcInput) srcInput.value = "";
-    if (altInput) altInput.value = "";
-    this.#showPopoverNearButton(
-      popover,
-      this.#toolbar?.querySelector('[data-cmd="image"]') ?? null,
-    );
-    requestAnimationFrame(() => srcInput?.focus({ preventScroll: true }));
-  }
-
-  #selectedLink(): HTMLAnchorElement | null {
-    const anchor = this.#selectionElement()?.closest("a");
-    return anchor && this.#surface?.contains(anchor) ? anchor : null;
-  }
-
-  /** The element containing the selection (the parent element for a text node). */
-  #selectionElement(): Element | null {
-    const node = this.#squire?.getSelection()?.commonAncestorContainer;
-    if (!node) return null;
-    return node instanceof Element ? node : node.parentElement;
-  }
-
-  #restoreSavedRange() {
-    if (this.#savedRange && this.#squire) {
-      try {
-        this.#squire.setSelection(this.#savedRange).focus();
-      } catch {
         this.#squire.focus();
+        return;
       }
     }
-    this.#savedRange = null;
+    this.#squire?.focus();
   }
 
   #showPopoverNearButton(popoverEl: HTMLElement, btnEl: Element | null) {
@@ -1252,14 +1330,12 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     }
     const viewport = window.visualViewport;
     const position = () => {
-      // The keyboard may resize only the visual viewport, not innerHeight.
       const topEdge = (viewport?.offsetTop ?? 0) + 8;
       const leftEdge = (viewport?.offsetLeft ?? 0) + 8;
       const height = viewport?.height ?? window.innerHeight;
       const width = viewport?.width ?? window.innerWidth;
       popoverEl.style.maxHeight = `${Math.max(0, height - 16)}px`;
       popoverEl.style.maxWidth = `${Math.max(0, width - 16)}px`;
-      // With toolbar="none", anchor to the caret / selection instead.
       const bRect = btnEl?.getClientRects().length
         ? btnEl.getBoundingClientRect()
         : this.#selectionRect();
@@ -1290,18 +1366,11 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   }
 
   #selectionRect(): DOMRect | null {
-    const range = this.#savedRange || this.#squire?.getSelection();
+    const range = this.#squire?.getSelection();
     const rects = range?.getClientRects();
     const rect = rects?.length ? rects[rects.length - 1] : range?.getBoundingClientRect();
     if (rect && (rect.width || rect.height)) return rect;
     return this.#surface?.getBoundingClientRect() || null;
-  }
-
-  #refreshIcons() {
-    if (!this.#root) return;
-    for (const el of this.#root.querySelectorAll<HTMLElement>("[data-icon]")) {
-      el.outerHTML = this.#icon(el.dataset.icon ?? "", Number(el.dataset.size) || 16);
-    }
   }
 
   #hidePopover(popoverEl: HTMLElement) {
@@ -1312,20 +1381,13 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     }
   }
 
-  #findImageOnlyBlock(): HTMLImageElement | null {
-    if (!this.#surface) return null;
-    const block = this.#selectionElement()?.closest("p, div, figure");
-    if (!block || block === this.#surface || !this.#surface.contains(block)) return null;
-    const imgs = block.querySelectorAll("img");
-    if (imgs.length === 1 && !(block.textContent || "").trim()) {
-      return imgs[0];
-    }
-    return null;
+  #selectionElement(): Element | null {
+    const node = this.#squire?.getSelection()?.commonAncestorContainer;
+    if (!node) return null;
+    return node instanceof Element ? node : node.parentElement;
   }
 
   #getActiveAlignment(): string | null {
-    const imgAlign = this.#imageResize?.getAlignment();
-    if (imgAlign) return imgAlign;
     if (!this.#surface) return null;
     const block = this.#selectionElement()?.closest<HTMLElement>(
       "p, div, h1, h2, h3, h4, h5, h6, li, blockquote",
@@ -1340,43 +1402,40 @@ export class VaniliaEditorElement extends BaseHTMLElement {
 
   #getActiveState(): EditorActiveState {
     const activeAlign = this.#getActiveAlignment();
-    return {
+    let state: EditorActiveState = {
       ...getActiveState(this.#squire),
       alignLeft: activeAlign === "left",
       alignCenter: activeAlign === "center",
       alignRight: activeAlign === "right",
     };
-  }
-
-  // ---- Toolbar layout & buttons ----
-
-  #reflectLayout(attr: "toolbar" | "bubble-menu", layout: ToolbarLayout | null | undefined) {
-    if (layout == null) {
-      this.removeAttribute(attr);
-      return;
+    for (const hook of this.#activeStateHooks) {
+      const patch = hook(state);
+      if (patch) state = { ...state, ...patch };
     }
-    const value = typeof layout === "string" ? layout : layout.join(" ");
-    this.setAttribute(attr, value.trim() === "" ? "none" : value);
+    return state;
   }
 
-  /** The toolbar layout in use: the `toolbar` attribute, or the default plus custom buttons. */
+  // ---- Toolbar Layout & Buttons ----
+
   #toolbarItems(): ToolbarItem[] {
-    const explicit = toItems(this.getAttribute("toolbar"));
+    const explicit = parseLayoutAttribute(this.getAttribute("toolbar"));
     if (explicit) return explicit;
-    const custom = [...new Set([...getDefinedButtons().keys(), ...this.#buttons.keys()])];
+    const extraPluginButtons = [...this.#pluginButtons.keys()].filter(
+      (name) => !DEFAULT_TOOLBAR_SET.has(name),
+    );
+    const custom = [
+      ...new Set([...extraPluginButtons, ...getDefinedButtonMap().keys(), ...this.#buttons.keys()]),
+    ];
     return custom.length ? [...DEFAULT_TOOLBAR, "|", ...custom] : [...DEFAULT_TOOLBAR];
   }
 
-  #bubbleItems(): ToolbarItem[] {
-    return toItems(this.getAttribute("bubble-menu")) ?? [...DEFAULT_BUBBLE_MENU];
+  #resolveButton(name: string): ToolbarButton | undefined {
+    return (
+      this.#buttons.get(name) ?? getDefinedButtonMap().get(name) ?? this.#pluginButtons.get(name)
+    );
   }
 
-  #customButton(name: string): ToolbarButton | undefined {
-    return this.#buttons.get(name) ?? getDefinedButtons().get(name);
-  }
-
-  /** Call a custom button's optional hook; errors are logged instead of breaking the editor. */
-  #safeCall(button: ToolbarButton, hook: "isActive" | "isEnabled"): boolean | undefined {
+  #safeCallButton(button: ToolbarButton, hook: "isActive" | "isEnabled"): boolean | undefined {
     try {
       return button[hook]?.(this);
     } catch (err) {
@@ -1385,13 +1444,11 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     }
   }
 
-  /** Markup for a layout: groups of buttons split by `|`, unknown names skipped. */
   #renderItems(items: readonly ToolbarItem[], size: number): string {
     const groups: string[][] = [[]];
     for (const item of items) {
       if (item === "|") groups.push([]);
       else {
-        // Unknown names render nothing until a button with that name is added
         const html = this.#renderButton(item, size);
         if (html) groups[groups.length - 1].push(html);
       }
@@ -1404,30 +1461,32 @@ export class VaniliaEditorElement extends BaseHTMLElement {
 
   #renderButton(name: string, size: number): string {
     const small = size < 16 ? " ve-btn--sm" : "";
-    const builtin = BUILTIN_BUTTONS[name as BuiltinButtonName];
-    if (builtin) {
+    const core = CORE_BUTTONS[name];
+    if (core) {
       return this.#buttonMarkup({
         name,
-        label: this.#t(builtin.label),
+        label: this.#t(core.label),
         shortcut: this.#shortcutFor(name),
-        iconHTML: this.#icon(builtin.icon, size),
+        iconHTML: this.#icon(core.icon, size),
         className: `ve-btn${small}`,
       });
     }
-    const custom = this.#customButton(name);
-    if (!custom) return "";
-    const iconHTML = !custom.icon
+    const btn = this.#resolveButton(name);
+    if (!btn) return "";
+    const isPluginBuiltin = !this.#buttons.has(name) && !getDefinedButtonMap().has(name);
+    const label = btn.labelKey ? this.#t(btn.labelKey) : (btn.label ?? name);
+    const iconHTML = !btn.icon
       ? ""
-      : custom.icon.includes("<")
-        ? `<span class="ve-icon ve-icon--custom" aria-hidden="true">${custom.icon}</span>`
-        : this.#icon(custom.icon, size);
-    const text = custom.text ? `<span class="ve-btn-text">${escapeAttr(custom.text)}</span>` : "";
+      : btn.icon.includes("<")
+        ? `<span class="ve-icon ve-icon--custom" aria-hidden="true">${btn.icon}</span>`
+        : this.#icon(btn.icon, size);
+    const text = btn.text ? `<span class="ve-btn-text">${escapeAttr(btn.text)}</span>` : "";
     return this.#buttonMarkup({
       name,
-      label: custom.label,
+      label,
       shortcut: this.#shortcutFor(name),
       iconHTML: iconHTML + text,
-      className: `ve-btn${small}${custom.text ? " ve-btn--text" : ""} ve-btn--custom`,
+      className: `ve-btn${small}${btn.text ? " ve-btn--text" : ""}${isPluginBuiltin ? "" : " ve-btn--custom"}`,
     });
   }
 
@@ -1451,27 +1510,32 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#syncButtons(toolbar);
   }
 
-  /** Re-render the toolbar and the selection menu (layout, label or button changes). */
   #renderButtons() {
     if (!this.#mounted) return;
     this.#renderToolbar();
-    this.#bubbleMenu?.refresh();
+    for (const fn of this.#refreshHooks) fn();
     this.#bindShortcuts();
   }
 
-  #boundKeys: string[] = [];
+  // ---- Shortcuts ----
 
-  /**
-   * The shortcuts in effect, by command or button name. Lookup order: this editor's
-   * overrides, `setShortcuts()`, a custom button's own `shortcut`, the built-in defaults.
-   * Empty when the `shortcuts` attribute is `"none"`.
-   */
   #effectiveShortcuts(): Map<string, Shortcut[]> {
     const result = new Map<string, Shortcut[]>();
-    if (this.getAttribute("shortcuts") === "none") return result;
-    for (const [name, keys] of Object.entries(DEFAULT_SHORTCUTS)) result.set(name, [...keys]);
-    const custom = new Map([...getDefinedButtons(), ...this.#buttons]);
-    for (const [name, button] of custom) {
+    if (
+      this.#shortcutsDisabledAll ||
+      this.getAttribute("shortcuts") === "none" ||
+      areGlobalShortcutsDisabled()
+    ) {
+      return result;
+    }
+    for (const [name, keys] of Object.entries(CORE_SHORTCUTS)) result.set(name, [...keys]);
+    for (const [name, keys] of this.#pluginShortcuts) result.set(name, [...keys]);
+    const allButtons = new Map<string, ToolbarButton>([
+      ...this.#pluginButtons,
+      ...getDefinedButtonMap(),
+      ...this.#buttons,
+    ]);
+    for (const [name, button] of allButtons) {
       if (button.shortcut) {
         result.set(
           name,
@@ -1485,15 +1549,10 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     return result;
   }
 
-  /** First shortcut of a command or button, for its tooltip. */
   #shortcutFor(name: string): Shortcut | undefined {
     return this.#effectiveShortcuts().get(name)?.[0];
   }
 
-  /**
-   * Bind the shortcut map. Squire's own defaults are replaced first: keys the browser
-   * would edit with (bold, undo, ...) are blocked, the rest fall through to the browser.
-   */
   #bindShortcuts() {
     const squire = this.#squire;
     if (!squire) return;
@@ -1505,21 +1564,25 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#boundKeys = [];
 
     for (const [name, shortcuts] of this.#effectiveShortcuts()) {
-      const custom = this.#customButton(name);
-      if (!custom && !(name in DEFAULT_SHORTCUTS) && !COMMANDS.has(name)) continue;
+      const btn = this.#resolveButton(name);
+      const pluginCmd = this.#pluginCommands.get(name);
+      if (!btn && !pluginCmd && !CORE_COMMANDS.has(name)) continue;
       for (const key of shortcuts.flatMap(squireKeys)) {
         squire.setKeyHandler(key, (_ed, event) => {
           event.preventDefault();
-          // The find shortcut opens (rather than toggles) the find bar
-          if (name === "find") this.#findReplace?.open();
-          else this.exec(name);
+          if (btn?.onShortcut) {
+            if (!this.#isDisabled() && (!this.readOnly || btn.allowReadOnly)) {
+              btn.onShortcut(this);
+            }
+          } else {
+            this.exec(name);
+          }
         });
         this.#boundKeys.push(key);
       }
     }
   }
 
-  /** Pressed and disabled state of the buttons in `container`. */
   #syncButtons(container: HTMLElement) {
     const editorDisabled = this.#isDisabled();
     const editorReadOnly = this.readOnly;
@@ -1528,16 +1591,18 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       const cmd = btn.dataset.cmd ?? "";
       let isOn: boolean | undefined;
       let enabled = true;
-      const custom = cmd in BUILTIN_BUTTONS ? undefined : this.#customButton(cmd);
+      let allowReadOnly = false;
+      const custom = cmd in CORE_BUTTONS ? undefined : this.#resolveButton(cmd);
       if (custom) {
-        isOn = custom.isActive ? Boolean(this.#safeCall(custom, "isActive")) : undefined;
-        enabled = this.#safeCall(custom, "isEnabled") !== false;
+        isOn = custom.isActive ? Boolean(this.#safeCallButton(custom, "isActive")) : undefined;
+        enabled = this.#safeCallButton(custom, "isEnabled") !== false;
+        allowReadOnly = Boolean(custom.allowReadOnly);
       } else if (active && cmd in active) {
         isOn = active[cmd as keyof EditorActiveState];
       }
       if (cmd === "undo") enabled = this.#canUndo;
       if (cmd === "redo") enabled = this.#canRedo;
-      btn.disabled = editorDisabled || (editorReadOnly && cmd !== "find") || !enabled;
+      btn.disabled = editorDisabled || (editorReadOnly && !allowReadOnly) || !enabled;
       if (isOn !== undefined) {
         btn.classList.toggle("is-active", isOn);
         btn.setAttribute("aria-pressed", String(isOn));
@@ -1545,13 +1610,20 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     }
   }
 
-  // ---- Labels ----
+  // ---- Refresh, Metrics, Form & Events ----
 
   #syncPlaceholder() {
     if (this.#surface) {
-      this.#surface.dataset.placeholder =
-        this.getAttribute("placeholder") || this.#t("placeholder");
+      this.#surface.dataset.placeholder = this.getPlaceholder();
     }
+  }
+
+  #refreshIcons() {
+    if (!this.#root) return;
+    for (const el of this.#root.querySelectorAll<HTMLElement>("[data-icon]")) {
+      el.outerHTML = this.#icon(el.dataset.icon ?? "", Number(el.dataset.size) || 16);
+    }
+    for (const fn of this.#refreshHooks) fn();
   }
 
   #refreshLabels() {
@@ -1559,44 +1631,58 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     applyLabels(this.#root, this.#t);
     this.#syncPlaceholder();
     this.#renderButtons();
-    this.#root.querySelector(".ve-bubble-menu")?.setAttribute("aria-label", this.#t("bubbleMenu"));
     this.#syncToolbar();
     this.#syncFormState();
-    this.#mobileFullscreen?.refresh();
+  }
+
+  #notifyContentChange() {
+    for (const fn of this.#contentChangeHooks) fn();
   }
 
   #afterChange() {
     this.#syncFormState();
     this.#syncToolbar();
+    this.#notifyContentChange();
     this.#emitUpdate();
+  }
+
+  #syncMetrics() {
+    const metricsEl = this.#root?.querySelector("[data-metrics]");
+    if (!metricsEl) return;
+    const text = this.getText();
+    const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+    const parts = [this.#t("wordCount", { count: words })];
+    for (const metric of this.#metrics.values()) {
+      if (metric) parts.push(metric);
+    }
+    metricsEl.textContent = parts.join(" · ");
   }
 
   #syncToolbar() {
     if (!this.#toolbar || !this.#squire) return;
     this.#syncButtons(this.#toolbar);
 
-    // Update empty-state & word count
     const text = this.getText();
     const hasImg = Boolean(this.#surface?.querySelector("img"));
     const isEmpty = !text && !hasImg;
     this.#surface?.toggleAttribute("data-empty", isEmpty);
 
-    const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
-    const metricsEl = this.#root?.querySelector("[data-metrics]");
-    if (metricsEl) {
-      const imgCount = this.#surface?.querySelectorAll("img").length || 0;
-      const parts = [this.#t("wordCount", { count: words })];
-      if (imgCount) parts.push(this.#t("imageCount", { count: imgCount }));
-      metricsEl.textContent = parts.join(" · ");
-    }
+    this.#syncMetrics();
   }
 
   #syncFormState() {
     const html = this.getHTML();
     this.#internals.setFormValue(html, html);
-    this.#mobileFullscreen?.refresh();
 
-    const anchor = this.#mobileFullscreen?.validationAnchor ?? this.#surface ?? undefined;
+    let anchor: HTMLElement | undefined = this.#surface ?? undefined;
+    for (const getAnchor of this.#validationAnchorHooks) {
+      const candidate = getAnchor();
+      if (candidate) {
+        anchor = candidate;
+        break;
+      }
+    }
+
     if (this.readOnly) {
       this.#internals.setValidity({});
       return;
@@ -1629,9 +1715,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#root?.classList.toggle("is-disabled", disabled);
     this.#root?.classList.toggle("is-readonly", !disabled && readOnly);
     this.#syncButtons(this.#toolbar);
-    this.#findReplace?.syncEditable();
-    if (disabled || readOnly) this.#imageResize?.deselect();
-    this.#mobileFullscreen?.refresh();
+    for (const fn of this.#editableChangeHooks) fn();
   }
 
   #buildDetail(): VaniliaEditorDetail {
@@ -1679,14 +1763,17 @@ export class VaniliaEditorElement extends BaseHTMLElement {
 
   #teardown() {
     this.#stopPositioningPopover?.();
-    for (const ext of this.#extensions) {
-      ext.destroy();
+    this.#attrObserver?.disconnect();
+    this.#attrObserver = null;
+    for (const [name, mounted] of this.#activePlugins) {
+      this.#activePlugins.delete(name);
+      try {
+        mounted.destroy();
+      } catch (err) {
+        console.error(`[vanilia-editor] plugin "${name}" destroy() failed`, err);
+      }
     }
-    this.#extensions = [];
-    this.#imageResize = null;
-    this.#bubbleMenu = null;
-    this.#findReplace = null;
-    this.#mobileFullscreen = null;
+    this.#metrics.clear();
     this.#squire?.destroy();
     this.#squire = null;
     for (const unsubscribe of this.#unsubscribers) unsubscribe();

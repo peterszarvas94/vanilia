@@ -28,6 +28,7 @@ var docIndex = []doc{
 	{Group: "Reference", Slug: "exports", Title: "Module exports"},
 	{Group: "Reference", Slug: "commands", Title: "Commands", IncludesSquire: true},
 	{Group: "Reference", Slug: "events", Title: "Events"},
+	{Group: "Guides", Slug: "plugins", Title: "Plugins"},
 	{Group: "Guides", Slug: "toolbar", Title: "Toolbar"},
 	{Group: "Guides", Slug: "styling", Title: "Styling & themes"},
 	{Group: "Guides", Slug: "icons", Title: "Icons"},

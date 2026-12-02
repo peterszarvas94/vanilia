@@ -33,14 +33,16 @@
     const german = { bold: "Fett", italic: "Kursiv", placeholder: "Antwort schreiben...", wordCount: "{count} Wörter" };
     document.getElementById("reply-language").onclick = (event) => {
       const on = event.target.textContent === "Deutsch";
-      // Every editor on the page; null restores a label
-      Vanilia.setLabels(on ? german : Object.fromEntries(Object.keys(german).map((k) => [k, null])));
+      if (on) Vanilia.setLabels(german);
+      else Vanilia.unsetLabels(...Object.keys(german));
       event.target.textContent = on ? "English" : "Deutsch";
     };
 
     document.getElementById("reply-theme").onclick = (event) => {
-      editor.theme = editor.theme === "dark" ? "auto" : "dark";
-      event.target.textContent = editor.theme === "dark" ? "Auto" : "Dark";
+      const dark = editor.getColorScheme() === "dark";
+      if (dark) editor.unsetColorScheme();
+      else editor.setColorScheme("dark");
+      event.target.textContent = dark ? "Dark" : "Auto";
     };
 
     form.addEventListener("submit", (event) => {

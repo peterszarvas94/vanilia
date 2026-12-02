@@ -8,14 +8,15 @@ A drop-in, framework-agnostic `<vanilia-editor>` Web Component powered by a pinn
 
 - **No Build Step for Users**: One readable ES module with types and modern CSS (`@layer`, native CSS Nesting, `@container`, `light-dark()`, `oklch()`, `@starting-style`, `::highlight()`).
 - **Drop-In Form-Associated Custom Element (`ElementInternals`)**: `<vanilia-editor name="content" upload-url="/api/upload">` works natively with `<form>` / `FormData` as well as hypermedia frameworks like **Datastar** (`data-on:editorupdate`, `data-effect`, `data-ignore` on internal surface mutations).
-- **Custom TipTap-style Image Resize & Upload Plugin** ([`src/extensions/image-resize.ts`](./src/extensions/image-resize.ts)):
+- **Runtime Plugin System** ([`src/plugins.ts`](./src/plugins.ts)): built-in features (`image`, `link`, `bubbleMenu`, `find`, `mobileFullscreen`) and custom plugins use the same browser-native interface (`plugins="-image myPlugin"`, `editor.disablePlugin()`, `editor.addPlugin()`, `editor.getPlugin("image")`).
+- **Built-in Image Plugin** ([`src/plugins/image.ts`](./src/plugins/image.ts)):
   - 6 aspect-ratio drag handles (desktop & touch-scroll-locked mobile) + live pixel/percent dimension badge.
   - Floating native `popover="manual"` toolbar with `25%` / `50%` / `75%` / `100%` presets, Left / Center / Right alignment, inline Alt-text editor, and Delete.
   - Full Undo/Redo integration, drag-and-drop image upload, clipboard image paste, and file picker (`POST /api/upload`).
-- **Configurable Toolbar & Custom Buttons**: `toolbar` / `bubble-menu` layouts, `addButton()` / `defineButton()` with icons, shortcuts and active state.
-- **Labels, Icons & Themes**: translate every label (`setLabels`), replace any icon, and theme with `--ve-*` tokens, `theme="dark"` or typed `setTheme()`.
-- **Floating Selection Bubble Toolbar** ([`src/extensions/bubble-menu.ts`](./src/extensions/bubble-menu.ts)): Native Popover API + CSS Anchor Positioning.
-- **Non-Destructive Find & Replace** ([`src/extensions/find-replace.ts`](./src/extensions/find-replace.ts)): Native CSS Custom Highlight API (`CSS.highlights`).
+- **Configurable Toolbar & Custom Buttons**: `toolbar` / `bubble-menu` layouts, `setToolbar()` / `unsetToolbar()`, `addButton()` / `defineButton()` with icons, shortcuts and active state.
+- **Labels, Icons & Themes**: translate every label (`setLabels` / `unsetLabels`), replace any icon (`setIcons` / `unsetIcons`), and theme with `--ve-*` tokens, `theme="dark"`, `setColorScheme()` or `setTheme()` / `unsetTheme()`.
+- **Built-in Selection Bubble Menu Plugin** ([`src/plugins/bubble-menu.ts`](./src/plugins/bubble-menu.ts)): Native Popover API + CSS Anchor Positioning.
+- **Built-in Find & Replace Plugin** ([`src/plugins/find.ts`](./src/plugins/find.ts)): Native CSS Custom Highlight API (`CSS.highlights`).
 - **Defense-in-Depth Sanitization**: Client-side allowlist `<template>` sanitizer ([`src/sanitizer.ts`](./src/sanitizer.ts)) + server-side `bluemonday` allowlist sanitizer ([`cmd/server/utils.go`](./cmd/server/utils.go)).
 - **Go Demo Server** ([`cmd/server/`](./cmd/server/)): Hosts the docs, generic examples and interactive stack demos (script tag, Datastar SSE, htmx, Alpine.js), plus server-side HTML sanitization and bounded in-memory image uploads (`POST /api/upload`, `GET /uploads/:id`).
 
@@ -37,10 +38,10 @@ No import map, no module, no build step: one stylesheet and one classic script, 
 ```html
 <link
   rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.css"
+  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.4/dist/vanilia-editor.css"
 />
 <script
-  src="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.iife.js"
+  src="https://cdn.jsdelivr.net/npm/vanilia-editor@0.4/dist/vanilia-editor.iife.js"
   defer
 ></script>
 
@@ -64,13 +65,13 @@ The same editor as one ES module: [`dist/vanilia-editor.js`](./dist/vanilia-edit
 <script type="importmap">
   {
     "imports": {
-      "vanilia-editor": "https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.js"
+      "vanilia-editor": "https://cdn.jsdelivr.net/npm/vanilia-editor@0.4/dist/vanilia-editor.js"
     }
   }
 </script>
 <link
   rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.css"
+  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.4/dist/vanilia-editor.css"
 />
 <script type="module">
   import "vanilia-editor";
@@ -84,14 +85,14 @@ With a bundler (Vite, esbuild, ...) no import map is needed: import the copied `
 - **Forms:** `<vanilia-editor>` is form-associated (`ElementInternals`), so `name`, `required`, `disabled`, `FormData`, and `form.reset()` work natively.
 - **Mobile fullscreen:** add `mobile-fullscreen` to open a touch-friendly dialog below 640px. The same editor keeps its selection, undo history, and form value. **Done** returns to the form; desktop editing stays inline.
 - **Events & API:** emits `input`, `change`, `editorupdate` and `ve:update`; `.value`, `.getHTML()`, `.setHTML(html)`, `.getText()`, `.insertHTML(html)`, `.insertText(text)`, `.exec(cmd)`, `.addButton(button)`, `.setLabels(map)`, `.setTheme(tokens)` and more ([full API](https://vanilia.peterszarvas.hu/docs/api)).
-- **Images:** works out of the box with no backend (falls back to inline `data:` URLs). For server uploads, set `upload-url="/api/upload"` (raw binary `POST` returning `{ "url": "..." }`) or assign `editor.onImageUpload = async (file) => url`.
+- **Images:** provided by the built-in `image` plugin (disable with `plugins="-image"` or `editor.disablePlugin("image")`). Works out of the box with no backend (falls back to inline `data:` URLs). For server uploads, set `upload-url="/api/upload"` (raw binary `POST` returning `{ "url": "..." }`) or call `editor.getPlugin("image")?.setUpload(async (file) => url)` / `definePlugin(imagePlugin({ upload }))`.
 - **Rendered output:** add `class="ve-prose"` to any container rendering saved HTML to match the editor's typography and image alignment.
 
 ## Configuration
 
 ### Toolbar
 
-Pick and order the buttons with `toolbar` (`|` separates groups), configure the selection menu with `bubble-menu`, or turn either off with `"none"`. Both are also properties that take a string or an array.
+Pick and order the buttons with `toolbar` (`|` separates groups), configure the selection menu with `bubble-menu`, or turn either off with `"none"`. From JavaScript, use `editor.setToolbar(["bold", "italic"])`, `editor.unsetToolbar()`, and `editor.getPlugin("bubbleMenu")?.setItems(...)`.
 
 ```html
 <vanilia-editor
@@ -146,8 +147,9 @@ Configure icons, labels and shortcuts through their JavaScript methods. Child `<
 The built-in icons are inlined Lucide-compatible SVGs. Resize them with `--ve-icon-size` / `--ve-icon-size-sm` / `--ve-icon-stroke`, or replace any of them with your own markup:
 
 ```js
-import { setIcons } from "vanilia-editor";
-setIcons({ undo: "<svg>…</svg>", redo: null }); // every editor; null restores a default
+import { setIcons, unsetIcons } from "vanilia-editor";
+setIcons({ undo: "<svg>…</svg>" });
+unsetIcons("undo");
 editor.setIcons({ italic: '<i class="ph ph-text-italic"></i>' }); // one editor
 ```
 
@@ -166,14 +168,14 @@ editor.setLabels({ wordCount: ({ count }) => `${count} ${count === 1 ? "Wort" : 
 Every shortcut maps keys to a command or custom button, and all of them can be changed, added or removed: per editor with `editor.setShortcuts()`, for the whole page with `setShortcuts()`, or all at once with `shortcuts="none"`. Tooltips follow along.
 
 ```js
-import { setShortcuts, deleteShortcuts, restoreDefaultShortcuts } from "vanilia-editor";
+import { setShortcuts, disableShortcuts, unsetShortcuts } from "vanilia-editor";
 setShortcuts({ strike: "Mod+Shift+S", h2: "Mod+Alt+2" });
-deleteShortcuts("find");
-restoreDefaultShortcuts("find");
+disableShortcuts("find");
+unsetShortcuts("find");
 
-editor.deleteShortcuts("underline");
-editor.restoreDefaultShortcuts("underline");
-editor.restoreDefaultShortcuts(); // restore all local overrides
+editor.disableShortcuts("underline");
+editor.unsetShortcuts("underline");
+editor.unsetShortcuts(); // reset all local overrides
 editor.getShortcuts(); // { bold: ["Mod+B"], ... }
 ```
 

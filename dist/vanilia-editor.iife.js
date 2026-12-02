@@ -1,7 +1,7 @@
 /*! Vanilia | includes Squire, MIT License, Copyright (c) 2011-2023 Neil Jenkins */
 var Vanilia = (function(exports) {
 	Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
-	// node_modules/squire-rte/dist/squire-raw.mjs
+	// ../vanilia/node_modules/squire-rte/dist/squire-raw.mjs
 	var SHOW_ELEMENT = 1;
 	var SHOW_TEXT = 4;
 	var SHOW_ELEMENT_OR_TEXT = 5;
@@ -3561,17 +3561,31 @@ var Vanilia = (function(exports) {
 	const ICON_NAMES = Object.freeze(Object.keys(SVG_PATHS));
 	const globalIcons = /* @__PURE__ */ new Map();
 	const iconListeners = /* @__PURE__ */ new Set();
+	/** Write icon overrides into `target`. */
+	function mergeIcons(target, map) {
+		for (const [name, markup] of Object.entries(map)) {
+			if (typeof markup !== "string" || !markup) throw new TypeError(`Icon "${name}" must be a non-empty string. Use unsetIcons() to reset.`);
+			target.set(name, markup);
+		}
+	}
 	/**
-	* Override built-in icons for every <vanilia-editor> on the page.
-	* Values are trusted markup strings (inline SVG, icon-font <i>, <img>, ...).
-	* Pass `null` / `undefined` for a name to restore its built-in icon.
-	*
-	*   setIcons({ bold: '<svg viewBox="0 0 256 256">...</svg>' });
+	* Override icons for every <vanilia-editor> on the page.
+	* Values are trusted markup strings (inline SVG, icon-font `<i>`, `<img>`, ...).
+	* Use `unsetIcons()` to restore defaults.
 	*/
-	function setIcons(map = {}) {
-		for (const [name, markup] of Object.entries(map)) if (markup == null || markup === "") globalIcons.delete(name);
-		else globalIcons.set(name, String(markup));
+	function setIcons(map) {
+		mergeIcons(globalIcons, map);
 		for (const listener of iconListeners) listener();
+	}
+	/** Restore named global icon overrides, or all global overrides when called without names. */
+	function unsetIcons(...names) {
+		if (names.length) for (const name of names) globalIcons.delete(name);
+		else globalIcons.clear();
+		for (const listener of iconListeners) listener();
+	}
+	/** Global icon overrides currently registered with `setIcons()`. */
+	function getIcons() {
+		return Object.fromEntries(globalIcons);
 	}
 	/** Subscribe to global icon changes; returns an unsubscribe function. */
 	function onIconsChange(listener) {
@@ -3581,17 +3595,17 @@ var Vanilia = (function(exports) {
 		};
 	}
 	/**
-	* Render an icon as markup. Lookup order: per-editor `overrides` (Map),
-	* global `setIcons()` registry, built-in Lucide-compatible SVG.
+	* Render an icon as markup. Lookup order: per-editor `overrides`, global `setIcons()`,
+	* plugin `fallbacks`, built-in Lucide-compatible SVG.
 	* Every icon carries `data-icon` / `data-size` so editors can re-render it in place.
 	*/
-	function icon(name, size = 16, overrides) {
-		const custom = overrides?.get(name) ?? globalIcons.get(name);
+	function icon(name, size = 16, overrides, fallbacks) {
+		const custom = overrides?.get(name) ?? globalIcons.get(name) ?? fallbacks?.get(name);
 		if (custom != null) return `<span class="ve-icon ve-icon--custom" data-icon="${name}" data-size="${size}" aria-hidden="true">${custom}</span>`;
 		return `<svg class="ve-icon" data-icon="${name}" data-size="${size}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${name in SVG_PATHS ? SVG_PATHS[name] : ""}</svg>`;
 	}
 	// src/sanitizer.ts
-	const ALLOWED_TAGS = /* @__PURE__ */ new Set([
+	const BASE_TAGS = [
 		"P",
 		"DIV",
 		"BR",
@@ -3619,10 +3633,6 @@ var Vanilia = (function(exports) {
 		"SUP",
 		"MARK",
 		"SPAN",
-		"A",
-		"IMG",
-		"FIGURE",
-		"FIGCAPTION",
 		"TABLE",
 		"THEAD",
 		"TBODY",
@@ -3630,7 +3640,7 @@ var Vanilia = (function(exports) {
 		"TR",
 		"TH",
 		"TD"
-	]);
+	];
 	const DROP_CONTENT_TAGS = /* @__PURE__ */ new Set([
 		"SCRIPT",
 		"STYLE",
@@ -3646,36 +3656,21 @@ var Vanilia = (function(exports) {
 		"TITLE",
 		"HEAD"
 	]);
-	const ALLOWED_ATTRS = {
-		"*": /* @__PURE__ */ new Set([
+	const BASE_ATTRS = {
+		"*": [
 			"dir",
 			"class",
 			"style"
-		]),
-		A: /* @__PURE__ */ new Set([
-			"href",
-			"title",
-			"target",
-			"rel"
-		]),
-		IMG: /* @__PURE__ */ new Set([
-			"src",
-			"alt",
-			"title",
-			"width",
-			"height",
-			"data-align",
-			"data-width"
-		]),
-		TD: /* @__PURE__ */ new Set(["colspan", "rowspan"]),
-		TH: /* @__PURE__ */ new Set([
+		],
+		TD: ["colspan", "rowspan"],
+		TH: [
 			"colspan",
 			"rowspan",
 			"scope"
-		]),
-		OL: /* @__PURE__ */ new Set(["start"])
+		],
+		OL: ["start"]
 	};
-	const ALLOWED_STYLE_PROPS = /* @__PURE__ */ new Set([
+	const BASE_STYLE_PROPS = [
 		"width",
 		"max-width",
 		"height",
@@ -3688,7 +3683,38 @@ var Vanilia = (function(exports) {
 		"margin-inline",
 		"margin-left",
 		"margin-right"
-	]);
+	];
+	const BASE_CLASSES = [
+		"align-left",
+		"align-center",
+		"align-right",
+		"align-justify"
+	];
+	/** Default extra rules included by standalone `sanitizeToDOMFragment()`. */
+	const DEFAULT_PLUGIN_SANITIZE_RULES = [{
+		tags: ["A"],
+		attrs: { A: [
+			"href",
+			"title",
+			"target",
+			"rel"
+		] }
+	}, {
+		tags: [
+			"IMG",
+			"FIGURE",
+			"FIGCAPTION"
+		],
+		attrs: { IMG: [
+			"src",
+			"alt",
+			"title",
+			"width",
+			"height",
+			"data-align",
+			"data-width"
+		] }
+	}];
 	const SAFE_LINK_PROTOCOLS = /^(https?:|mailto:|tel:|#|\/(?!\/))/i;
 	const SAFE_IMG_PROTOCOLS = /^(https?:|\/(?!\/)|blob:|data:image\/(png|jpe?g|webp|gif|svg\+xml);base64,)/i;
 	/** Whether a URL is safe to keep in an `href` (`"link"`) or `src` (`"image"`). */
@@ -3697,7 +3723,40 @@ var Vanilia = (function(exports) {
 		const trimmed = url.trim().replace(/[\u0000-\u001F\u007F]+/g, "");
 		return kind === "image" ? SAFE_IMG_PROTOCOLS.test(trimmed) : SAFE_LINK_PROTOCOLS.test(trimmed);
 	}
-	function sanitizeStyle(rawStyle) {
+	function compileRules(extraRules) {
+		const tags = new Set(BASE_TAGS);
+		const attrs = /* @__PURE__ */ new Map();
+		for (const [tag, list] of Object.entries(BASE_ATTRS)) attrs.set(tag, new Set(list));
+		const styles = new Set(BASE_STYLE_PROPS);
+		const classes = new Set(BASE_CLASSES);
+		for (const rule of extraRules) {
+			if (rule.tags) for (const raw of rule.tags) {
+				const tag = raw.toUpperCase();
+				if (!DROP_CONTENT_TAGS.has(tag)) tags.add(tag);
+			}
+			if (rule.attrs) for (const [rawTag, list] of Object.entries(rule.attrs)) {
+				const tag = rawTag === "*" ? "*" : rawTag.toUpperCase();
+				let set = attrs.get(tag);
+				if (!set) {
+					set = /* @__PURE__ */ new Set();
+					attrs.set(tag, set);
+				}
+				for (const attr of list) {
+					const name = attr.toLowerCase();
+					if (!name.startsWith("on")) set.add(name);
+				}
+			}
+			if (rule.styles) for (const prop of rule.styles) styles.add(prop.toLowerCase());
+			if (rule.classes) for (const cls of rule.classes) classes.add(cls);
+		}
+		return {
+			tags,
+			attrs,
+			styles,
+			classes
+		};
+	}
+	function sanitizeStyle(rawStyle, allowedStyles) {
 		if (!rawStyle) return "";
 		const kept = [];
 		for (const decl of rawStyle.split(";")) {
@@ -3705,28 +3764,28 @@ var Vanilia = (function(exports) {
 			if (colon === -1) continue;
 			const prop = decl.slice(0, colon).trim().toLowerCase();
 			const val = decl.slice(colon + 1).trim();
-			if (!ALLOWED_STYLE_PROPS.has(prop)) continue;
+			if (!allowedStyles.has(prop)) continue;
 			if (!val || /url\s*\(|expression\s*\(|javascript:/i.test(val)) continue;
 			kept.push(`${prop}: ${val}`);
 		}
 		return kept.join("; ");
 	}
-	function sanitizeNode(node, doc) {
+	function sanitizeNode(node, doc, rules) {
 		if (node.nodeType === Node.TEXT_NODE) return doc.createTextNode(node.nodeValue || "");
 		if (!(node instanceof Element)) return null;
 		const tag = node.nodeName.toUpperCase();
 		if (DROP_CONTENT_TAGS.has(tag)) return null;
-		if (!ALLOWED_TAGS.has(tag)) {
+		if (!rules.tags.has(tag)) {
 			const frag = doc.createDocumentFragment();
 			for (const child of Array.from(node.childNodes)) {
-				const cleanChild = sanitizeNode(child, doc);
+				const cleanChild = sanitizeNode(child, doc, rules);
 				if (cleanChild) frag.appendChild(cleanChild);
 			}
 			return frag;
 		}
 		const el = doc.createElement(tag.toLowerCase());
-		const globalAllowed = ALLOWED_ATTRS["*"];
-		const tagAllowed = ALLOWED_ATTRS[tag];
+		const globalAllowed = rules.attrs.get("*");
+		const tagAllowed = rules.attrs.get(tag);
 		for (const attr of Array.from(node.attributes)) {
 			const name = attr.name.toLowerCase();
 			if (name.startsWith("on")) continue;
@@ -3750,12 +3809,12 @@ var Vanilia = (function(exports) {
 				continue;
 			}
 			if (name === "style") {
-				const safe = sanitizeStyle(val);
+				const safe = sanitizeStyle(val, rules.styles);
 				if (safe) el.setAttribute("style", safe);
 				continue;
 			}
 			if (name === "class") {
-				const safeClasses = val.split(/\s+/).filter((c) => /^align-(left|center|right|justify)$/.test(c));
+				const safeClasses = val.split(/\s+/).filter((c) => rules.classes.has(c));
 				if (safeClasses.length) el.setAttribute("class", safeClasses.join(" "));
 				continue;
 			}
@@ -3770,28 +3829,36 @@ var Vanilia = (function(exports) {
 			el.setAttribute(name, val);
 		}
 		for (const child of Array.from(node.childNodes)) {
-			const cleanChild = sanitizeNode(child, doc);
+			const cleanChild = sanitizeNode(child, doc, rules);
 			if (cleanChild) el.appendChild(cleanChild);
 		}
 		return el;
 	}
+	/** Build a Squire-compatible sanitizer from the base allowlist plus extra plugin rules. */
+	function createSanitizer(extraRules = []) {
+		const compiled = compileRules(extraRules);
+		return (html, editor) => {
+			const doc = editor?.getRoot().ownerDocument ?? document;
+			const tpl = doc.createElement("template");
+			tpl.innerHTML = html || "";
+			const out = doc.createDocumentFragment();
+			for (const child of Array.from(tpl.content.childNodes)) {
+				const clean = sanitizeNode(child, doc, compiled);
+				if (clean) out.appendChild(clean);
+			}
+			return out;
+		};
+	}
+	const defaultSanitizer = createSanitizer(DEFAULT_PLUGIN_SANITIZE_RULES);
 	/**
-	* Squire-compatible `sanitizeToDOMFragment(html, editor)` callback.
-	* Uses an inert <template> (never executes scripts or loads remote images while parsing).
+	* Squire-compatible `sanitizeToDOMFragment(html, editor)` callback with the full default allowlist.
+	* Uses an inert `<template>` (never executes scripts or loads remote images while parsing).
 	*/
 	function sanitizeToDOMFragment(html, editor) {
-		const doc = editor?.getRoot().ownerDocument ?? document;
-		const tpl = doc.createElement("template");
-		tpl.innerHTML = html || "";
-		const out = doc.createDocumentFragment();
-		for (const child of Array.from(tpl.content.childNodes)) {
-			const clean = sanitizeNode(child, doc);
-			if (clean) out.appendChild(clean);
-		}
-		return out;
+		return defaultSanitizer(html, editor);
 	}
 	/**
-	* Clean exported HTML (normalizes Squire's <b>/<i> -> <strong>/<em> and strips empty artifacts).
+	* Clean exported HTML (normalizes Squire's `<b>`/`<i>` -> `<strong>`/`<em>` and strips empty artifacts).
 	*/
 	function normalizeExportHTML(rawHtml) {
 		const tpl = document.createElement("template");
@@ -3932,7 +3999,7 @@ var Vanilia = (function(exports) {
 			h3: isActive(squire, "heading", { level: 3 })
 		};
 	}
-	function execCommand(squire, command, arg) {
+	function execCommand(squire, command) {
 		if (!squire) return;
 		switch (command) {
 			case "bold":
@@ -4015,16 +4082,7 @@ var Vanilia = (function(exports) {
 			case "undo":
 				squire.undo();
 				break;
-			case "redo":
-				squire.redo();
-				break;
-			case "makeLink":
-				if (arg) squire.makeLink(arg, {
-					target: "_blank",
-					rel: "noopener noreferrer"
-				});
-				break;
-			case "removeLink": squire.removeLink();
+			case "redo": squire.redo();
 		}
 	}
 	// src/labels.ts
@@ -4102,19 +4160,38 @@ var Vanilia = (function(exports) {
 	const LABEL_NAMES = Object.freeze(Object.keys(DEFAULT_LABELS));
 	const globalLabels = /* @__PURE__ */ new Map();
 	const labelListeners = /* @__PURE__ */ new Set();
-	/** Write label overrides into `target`; `null` / `""` deletes an entry. */
+	/** Write label overrides into `target`. */
 	function mergeLabels(target, map) {
-		for (const [name, value] of Object.entries(map)) if (value == null || value === "") target.delete(name);
-		else target.set(name, typeof value === "function" ? value : String(value));
+		for (const [name, value] of Object.entries(map)) {
+			if (typeof value !== "string" && typeof value !== "function") throw new TypeError(`Label "${name}" must be a string or function. Use unsetLabels() to reset.`);
+			target.set(name, value);
+		}
 	}
 	/**
 	* Override labels for every <vanilia-editor> on the page (mounted editors update).
 	*
 	*   setLabels({ bold: "Félkövér", wordCount: "{count} szó" });
 	*/
-	function setLabels(map = {}) {
+	function setLabels(map) {
 		mergeLabels(globalLabels, map);
 		for (const listener of labelListeners) listener();
+	}
+	/** Restore named global label overrides, or all global overrides when called without names. */
+	function unsetLabels(...names) {
+		if (names.length) for (const name of names) globalLabels.delete(name);
+		else globalLabels.clear();
+		for (const listener of labelListeners) listener();
+	}
+	/** Effective global labels (built-in English labels merged with `setLabels()`). */
+	function getLabels() {
+		return {
+			...DEFAULT_LABELS,
+			...Object.fromEntries(globalLabels)
+		};
+	}
+	/** Internal global overrides map for per-editor merging. */
+	function getGlobalLabels() {
+		return globalLabels;
 	}
 	/** Subscribe to global label changes; returns an unsubscribe function. */
 	function onLabelsChange(listener) {
@@ -4124,19 +4201,17 @@ var Vanilia = (function(exports) {
 		};
 	}
 	/**
-	* Create a translator. Lookup order: `overrides`, global `setLabels()`, built-in English.
-	* Unknown names come back unchanged.
+	* Create a translator. Lookup order: `overrides`, global `setLabels()`,
+	* plugin `fallbacks`, built-in English. Unknown names come back unchanged.
 	*/
-	function createTranslator(overrides) {
+	function createTranslator(overrides, fallbacks) {
 		return (name, vars = {}) => {
-			const label = overrides?.get(name) ?? globalLabels.get(name) ?? DEFAULT_LABELS[name];
+			const label = overrides?.get(name) ?? globalLabels.get(name) ?? fallbacks?.get(name) ?? DEFAULT_LABELS[name];
 			if (label === void 0) return name;
 			if (typeof label === "function") return label(vars);
 			return label.replace(/\{(\w+)\}/g, (match, key) => key in vars ? String(vars[key]) : match);
 		};
 	}
-	/** English translator used when an extension is created without one. */
-	const defaultTranslate = createTranslator();
 	const LABEL_ATTRS = [
 		["data-ve-text", null],
 		["data-ve-title", "title"],
@@ -4150,1164 +4225,14 @@ var Vanilia = (function(exports) {
 	*/
 	function applyLabels(root, t) {
 		for (const [hook, attr] of LABEL_ATTRS) for (const el of root.querySelectorAll(`[${hook}]`)) {
-			const text = t(el.getAttribute(hook));
+			const text = t(el.getAttribute(hook) ?? "");
 			if (attr) el.setAttribute(attr, text);
 			else el.textContent = text;
 		}
 	}
-	// src/extensions/image-resize.ts
-	/**
-	* Custom TipTap-style Image Resize, Alignment, Alt-Text & Upload extension for Squire.
-	*
-	* Keeps all selection handles, live dimension badge, and floating toolbar OUTSIDE
-	* the `contenteditable` root so `getHTML()` stays 100% clean.
-	*/
-	const MIN_WIDTH = 48;
-	const HANDLES = [
-		{
-			pos: "nw",
-			cursor: "nwse-resize"
-		},
-		{
-			pos: "ne",
-			cursor: "nesw-resize"
-		},
-		{
-			pos: "se",
-			cursor: "nwse-resize"
-		},
-		{
-			pos: "sw",
-			cursor: "nesw-resize"
-		},
-		{
-			pos: "w",
-			cursor: "ew-resize"
-		},
-		{
-			pos: "e",
-			cursor: "ew-resize"
-		}
-	];
-	const WIDTH_PRESETS = [
-		"25%",
-		"50%",
-		"75%",
-		"100%"
-	];
-	function fileToDataUrl(file) {
-		return new Promise((resolve, reject) => {
-			const reader = new FileReader();
-			reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
-			reader.onerror = () => reject(reader.error || /* @__PURE__ */ new Error("Failed to read file"));
-			reader.readAsDataURL(file);
-		});
-	}
-	function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon = icon, t = defaultTranslate, isEditable = () => true, canInsertImages = () => true, withInternalFocus = (fn) => fn() }) {
-		if (squire._imageResizer && typeof squire._imageResizer.destroy === "function") squire._imageResizer.destroy();
-		let selectedImg = null;
-		let dragState = null;
-		let altEditing = false;
-		const box = document.createElement("div");
-		box.className = "ve-img-selection";
-		box.hidden = true;
-		const dimBadge = document.createElement("div");
-		dimBadge.className = "ve-img-badge";
-		dimBadge.hidden = true;
-		box.appendChild(dimBadge);
-		for (const { pos, cursor } of HANDLES) {
-			const h = document.createElement("button");
-			h.type = "button";
-			h.setAttribute("form", "ve-no-form");
-			h.tabIndex = -1;
-			h.className = `ve-img-handle ve-img-handle--${pos}`;
-			h.dataset.handle = pos;
-			h.style.cursor = cursor;
-			h.setAttribute("aria-label", t("resizeImage", { handle: pos }));
-			h.addEventListener("pointerdown", onHandlePointerDown);
-			h.addEventListener("touchstart", preventTouchScroll, { passive: false });
-			box.appendChild(h);
-		}
-		overlayHost.appendChild(box);
-		const toolbar = document.createElement("div");
-		toolbar.className = "ve-popover ve-img-toolbar";
-		toolbar.setAttribute("popover", "manual");
-		toolbar.setAttribute("role", "toolbar");
-		toolbar.setAttribute("aria-label", t("imageOptions"));
-		overlayHost.appendChild(toolbar);
-		function renderToolbar() {
-			if (!selectedImg) return;
-			if (altEditing) {
-				toolbar.innerHTML = `
-        <div role="group" class="ve-img-alt-form">
-          <input type="text" form="ve-no-form" class="ve-input ve-input--sm" name="alt" placeholder="${escapeAttr$1(t("altInputPlaceholder"))}" value="${escapeAttr$1(selectedImg.getAttribute("alt") || "")}" />
-          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary" data-action="save-alt" title="${escapeAttr$1(t("saveAlt"))}">${renderIcon("check", 14)}</button>
-          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-action="cancel-alt" title="${escapeAttr$1(t("cancel"))}">${renderIcon("x", 14)}</button>
-        </div>
-      `;
-				const input = toolbar.querySelector("input");
-				const saveAlt = () => {
-					if (!selectedImg || !isEditable()) return;
-					squire.saveUndoState();
-					const val = input.value.trim();
-					if (val) selectedImg.setAttribute("alt", val);
-					else selectedImg.removeAttribute("alt");
-					withInternalFocus(() => {
-						altEditing = false;
-						renderToolbar();
-						positionOverlay();
-						squire.focus();
-					});
-					onChange?.();
-				};
-				const cancelAlt = () => {
-					withInternalFocus(() => {
-						altEditing = false;
-						renderToolbar();
-						positionOverlay();
-						squire.focus();
-					});
-				};
-				toolbar.querySelector("[data-action=\"save-alt\"]").addEventListener("click", saveAlt);
-				toolbar.querySelector("[data-action=\"cancel-alt\"]").addEventListener("click", cancelAlt);
-				input.addEventListener("keydown", (e) => {
-					if (e.key === "Enter") {
-						e.preventDefault();
-						if (e.isComposing || e.keyCode === 229) return;
-						saveAlt();
-					} else if (e.key === "Escape") {
-						e.preventDefault();
-						cancelAlt();
-					}
-				});
-				requestAnimationFrame(() => input.focus());
-				return;
-			}
-			const currentAlign = selectedImg.getAttribute("data-align") || inferAlign(selectedImg);
-			const currentStyleWidth = selectedImg.style.width || "";
-			toolbar.innerHTML = `
-      <div class="ve-btn-group" role="group" aria-label="${escapeAttr$1(t("imageWidth"))}">
-        ${WIDTH_PRESETS.map((w) => `
-          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text ${currentStyleWidth === w ? "is-active" : ""}" data-width="${w}" title="${escapeAttr$1(t("widthPreset", { width: w }))}">${w}</button>
-        `).join("")}
-      </div>
-      <span class="ve-sep"></span>
-      <div class="ve-btn-group" role="group" aria-label="${escapeAttr$1(t("imageAlignment"))}">
-        <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ${currentAlign === "left" ? "is-active" : ""}" data-align="left" title="${escapeAttr$1(t("alignLeft"))}">${renderIcon("alignLeft", 14)}</button>
-        <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ${currentAlign === "center" ? "is-active" : ""}" data-align="center" title="${escapeAttr$1(t("alignCenter"))}">${renderIcon("alignCenter", 14)}</button>
-        <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ${currentAlign === "right" ? "is-active" : ""}" data-align="right" title="${escapeAttr$1(t("alignRight"))}">${renderIcon("alignRight", 14)}</button>
-      </div>
-      <span class="ve-sep"></span>
-      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text ${selectedImg.getAttribute("alt") ? "is-active" : ""}" data-action="edit-alt" title="${escapeAttr$1(t("editAlt"))}">${escapeAttr$1(t("altButton"))}</button>
-      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--danger" data-action="delete" title="${escapeAttr$1(t("deleteImage"))}">${renderIcon("trash", 14)}</button>
-    `;
-		}
-		toolbar.addEventListener("mousedown", (e) => {
-			if (e.target.closest("input")) return;
-			e.preventDefault();
-		});
-		toolbar.addEventListener("click", (e) => {
-			const btn = e.target.closest("button");
-			if (!btn || !selectedImg) return;
-			if (btn.dataset.width) applyWidth(btn.dataset.width);
-			else if (btn.dataset.align) applyAlignment(btn.dataset.align);
-			else if (btn.dataset.action === "edit-alt") {
-				altEditing = true;
-				renderToolbar();
-				positionOverlay();
-			} else if (btn.dataset.action === "delete") deleteSelectedImage();
-		});
-		function inferAlign(img) {
-			if (img.style.marginLeft === "auto" && img.style.marginRight === "auto") return "center";
-			if (img.style.marginLeft === "auto") return "right";
-			return "left";
-		}
-		function applyWidth(widthValue) {
-			if (!selectedImg || !isEditable()) return;
-			squire.saveUndoState();
-			selectedImg.style.width = widthValue;
-			selectedImg.style.height = "auto";
-			selectedImg.removeAttribute("width");
-			selectedImg.removeAttribute("height");
-			renderToolbar();
-			positionOverlay();
-			onChange?.();
-		}
-		function applyAlignment(align) {
-			if (!selectedImg || !isEditable()) return;
-			squire.saveUndoState();
-			selectedImg.setAttribute("data-align", align);
-			selectedImg.style.display = "block";
-			if (align === "center") {
-				selectedImg.style.marginLeft = "auto";
-				selectedImg.style.marginRight = "auto";
-			} else if (align === "right") {
-				selectedImg.style.marginLeft = "auto";
-				selectedImg.style.marginRight = "0";
-			} else {
-				selectedImg.style.marginLeft = "0";
-				selectedImg.style.marginRight = "auto";
-			}
-			renderToolbar();
-			positionOverlay();
-			onChange?.();
-		}
-		function deleteSelectedImage() {
-			if (!selectedImg || !isEditable()) return;
-			const img = selectedImg;
-			squire.saveUndoState();
-			const parent = img.parentNode;
-			deselect();
-			img.remove();
-			if (parent instanceof Element && parent !== surface && !parent.textContent && !parent.querySelector("img, br")) parent.appendChild(document.createElement("br"));
-			squire.focus();
-			onChange?.();
-		}
-		function selectImage(img) {
-			if (!isEditable() || !img || !surface.contains(img)) return;
-			selectedImg = img;
-			altEditing = false;
-			box.hidden = false;
-			renderToolbar();
-			try {
-				if (!toolbar.matches(":popover-open")) toolbar.showPopover();
-			} catch {
-				toolbar.hidden = false;
-			}
-			positionOverlay();
-			requestAnimationFrame(() => {
-				if (selectedImg) positionOverlay();
-			});
-			onSelectChange?.(selectedImg);
-		}
-		function deselect() {
-			if (!selectedImg) return;
-			endDrag({ commit: false });
-			selectedImg = null;
-			altEditing = false;
-			box.hidden = true;
-			dimBadge.hidden = true;
-			try {
-				if (toolbar.matches(":popover-open")) toolbar.hidePopover();
-			} catch {
-				toolbar.hidden = true;
-			}
-			onSelectChange?.(null);
-		}
-		function positionOverlay() {
-			if (!selectedImg || !surface.contains(selectedImg)) {
-				deselect();
-				return;
-			}
-			const hostRect = overlayHost.getBoundingClientRect();
-			const imgRect = selectedImg.getBoundingClientRect();
-			box.style.top = `${imgRect.top - hostRect.top - overlayHost.clientTop + overlayHost.scrollTop}px`;
-			box.style.left = `${imgRect.left - hostRect.left - overlayHost.clientLeft + overlayHost.scrollLeft}px`;
-			box.style.width = `${imgRect.width}px`;
-			box.style.height = `${imgRect.height}px`;
-			const viewport = window.visualViewport;
-			const vpTop = viewport?.offsetTop ?? 0;
-			const vpLeft = viewport?.offsetLeft ?? 0;
-			const vpWidth = viewport?.width ?? window.innerWidth;
-			const vpHeight = viewport?.height ?? window.innerHeight;
-			toolbar.style.maxWidth = `${Math.max(0, Math.round(vpWidth - 16))}px`;
-			const tbRect = toolbar.getBoundingClientRect();
-			const gap = 8;
-			const minTop = vpTop + 8;
-			const maxTop = Math.max(minTop, vpTop + vpHeight - tbRect.height - 8);
-			let top = imgRect.top - tbRect.height - gap;
-			if (top < minTop) {
-				const below = imgRect.bottom + gap;
-				top = below <= maxTop ? below : Math.max(minTop, Math.min(maxTop, imgRect.top + 8));
-			} else if (top > maxTop) top = maxTop;
-			const minLeft = vpLeft + 8;
-			const maxLeft = Math.max(minLeft, vpLeft + vpWidth - tbRect.width - 8);
-			let left = imgRect.left + imgRect.width / 2 - tbRect.width / 2;
-			left = Math.max(minLeft, Math.min(left, maxLeft));
-			toolbar.style.top = `${Math.round(top)}px`;
-			toolbar.style.left = `${Math.round(left)}px`;
-		}
-		function onHandlePointerDown(e) {
-			if (!selectedImg || !isEditable()) return;
-			e.preventDefault();
-			e.stopPropagation();
-			const handle = e.currentTarget;
-			const pos = handle.dataset.handle ?? "";
-			const imgRect = selectedImg.getBoundingClientRect();
-			const surfaceStyle = getComputedStyle(surface);
-			const maxWidth = Math.max(MIN_WIDTH, surface.clientWidth - parseFloat(surfaceStyle.paddingLeft) - parseFloat(surfaceStyle.paddingRight));
-			const ratio = selectedImg.naturalWidth && selectedImg.naturalHeight ? selectedImg.naturalWidth / selectedImg.naturalHeight : imgRect.width / (imgRect.height || 1);
-			squire.saveUndoState();
-			dragState = {
-				handle,
-				pos,
-				pointerId: e.pointerId,
-				startX: e.clientX,
-				startY: e.clientY,
-				startWidth: imgRect.width,
-				startHeight: imgRect.height,
-				maxWidth,
-				ratio
-			};
-			overlayHost.classList.add("is-resizing");
-			toolbar.style.visibility = "hidden";
-			window.addEventListener("touchmove", preventTouchScroll, { passive: false });
-			handle.setPointerCapture(e.pointerId);
-			handle.addEventListener("pointermove", onHandlePointerMove);
-			handle.addEventListener("pointerup", onHandlePointerUp);
-			handle.addEventListener("pointercancel", onHandlePointerUp);
-			dimBadge.hidden = false;
-			updateBadge(imgRect.width, imgRect.height, maxWidth);
-		}
-		function onHandlePointerMove(e) {
-			if (!dragState || !selectedImg) return;
-			e.preventDefault();
-			const dx = e.clientX - dragState.startX;
-			const dy = e.clientY - dragState.startY;
-			const { pos, startWidth, startHeight, maxWidth, ratio } = dragState;
-			let nextWidth = startWidth;
-			if (pos.includes("e")) nextWidth = startWidth + dx;
-			else if (pos.includes("w")) nextWidth = startWidth - dx;
-			else if (pos === "s") nextWidth = (startHeight + dy) * ratio;
-			else if (pos === "n") nextWidth = (startHeight - dy) * ratio;
-			if (pos === "se" || pos === "ne" || pos === "sw" || pos === "nw") {
-				const xDelta = pos.includes("e") ? dx : -dx;
-				const yDelta = pos.includes("s") ? dy : -dy;
-				const wFromX = startWidth + xDelta;
-				const wFromY = (startHeight + yDelta) * ratio;
-				nextWidth = Math.abs(xDelta) >= Math.abs(yDelta * ratio) ? wFromX : wFromY;
-			}
-			nextWidth = Math.round(Math.max(MIN_WIDTH, Math.min(nextWidth, maxWidth)));
-			const nextHeight = Math.round(nextWidth / ratio);
-			selectedImg.style.width = `${nextWidth}px`;
-			selectedImg.style.height = "auto";
-			selectedImg.removeAttribute("width");
-			selectedImg.removeAttribute("height");
-			updateBadge(nextWidth, nextHeight, maxWidth);
-			positionOverlay();
-		}
-		function preventTouchScroll(e) {
-			e.preventDefault();
-		}
-		function endDrag({ commit = true } = {}) {
-			if (!dragState) return;
-			const { handle, pointerId } = dragState;
-			try {
-				handle.releasePointerCapture(pointerId);
-			} catch {}
-			handle.removeEventListener("pointermove", onHandlePointerMove);
-			handle.removeEventListener("pointerup", onHandlePointerUp);
-			handle.removeEventListener("pointercancel", onHandlePointerUp);
-			window.removeEventListener("touchmove", preventTouchScroll);
-			overlayHost.classList.remove("is-resizing");
-			toolbar.style.visibility = "";
-			dragState = null;
-			dimBadge.hidden = true;
-			if (commit) {
-				renderToolbar();
-				positionOverlay();
-				onChange?.();
-			}
-		}
-		function onHandlePointerUp() {
-			endDrag({ commit: true });
-		}
-		function updateBadge(w, h, maxWidth) {
-			const pct = Math.min(100, Math.round(w / maxWidth * 100));
-			dimBadge.textContent = t("imageSize", {
-				width: Math.round(w),
-				height: Math.round(h),
-				percent: pct
-			});
-		}
-		function onSurfaceClick(e) {
-			if (!isEditable()) {
-				if (selectedImg) deselect();
-				return;
-			}
-			const img = e.target.closest("img");
-			if (img && surface.contains(img)) {
-				e.preventDefault();
-				selectImage(img);
-			} else if (selectedImg) deselect();
-		}
-		function onDocPointerDown(e) {
-			if (!selectedImg) return;
-			const path = e.composedPath();
-			if (path.includes(selectedImg) || path.includes(box) || path.includes(toolbar)) return;
-			if (editorToolbar && path.includes(editorToolbar)) {
-				if (e.target?.closest("button[data-cmd^=align]")) return;
-			}
-			deselect();
-		}
-		function onDocKeyDown(e) {
-			if (!selectedImg || altEditing) return;
-			if (e.key === "Escape") {
-				e.preventDefault();
-				deselect();
-				squire.focus();
-			} else if (e.key === "Backspace" || e.key === "Delete") {
-				e.preventDefault();
-				deleteSelectedImage();
-			} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-				e.preventDefault();
-				const img = selectedImg;
-				const range = document.createRange();
-				if (e.key === "ArrowLeft") range.setStartBefore(img);
-				else range.setStartAfter(img);
-				range.collapse(true);
-				deselect();
-				squire.setSelection(range).focus();
-			}
-		}
-		async function insertImageFile(file) {
-			if (!isEditable() || !file || !file.type.startsWith("image/")) return null;
-			onStatus?.(t("uploading", { name: file.name || "image" }));
-			try {
-				const uploader = getUploadHandler?.();
-				const src = uploader ? await uploader(file) : await fileToDataUrl(file);
-				if (!src || !isSafeUrl(src, "image")) throw new Error("Image URL rejected by sanitizer");
-				const alt = (file.name || "").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
-				const img = squire.insertImage(src, {
-					alt,
-					style: "width: 75%; height: auto;"
-				});
-				onStatus?.("");
-				onChange?.();
-				if (img) {
-					const selectNow = () => selectImage(img);
-					if (img.complete) requestAnimationFrame(selectNow);
-					else img.addEventListener("load", selectNow, { once: true });
-				}
-				return img;
-			} catch (err) {
-				onStatus?.(err instanceof Error && err.message || t("uploadFailed"));
-				setTimeout(() => onStatus?.(""), 3e3);
-				return null;
-			}
-		}
-		function insertImageUrl(url, alt = "") {
-			if (!isEditable() || !isSafeUrl(url, "image")) return null;
-			const img = squire.insertImage(url.trim(), {
-				alt: alt.trim(),
-				style: "width: 75%; height: auto;"
-			});
-			onChange?.();
-			if (img) {
-				const selectNow = () => selectImage(img);
-				if (img.complete) requestAnimationFrame(selectNow);
-				else img.addEventListener("load", selectNow, { once: true });
-			}
-			return img;
-		}
-		function onPasteImage(e) {
-			if (!isEditable() || !canInsertImages()) return;
-			const items = e.detail?.clipboardData?.items;
-			if (!items) return;
-			for (const item of items) if (item.type && item.type.startsWith("image/")) {
-				const file = item.getAsFile();
-				if (file) {
-					insertImageFile(file);
-					return;
-				}
-			}
-		}
-		function onWillPaste(e) {
-			if (canInsertImages()) return;
-			const fragment = e.detail?.fragment;
-			if (!fragment) return;
-			for (const img of fragment.querySelectorAll("img")) img.remove();
-		}
-		function onDragOver(e) {
-			if (!isEditable() || !canInsertImages() || !e.dataTransfer?.types?.includes("Files")) return;
-			e.preventDefault();
-			surface.classList.add("ve-drag-over");
-		}
-		function onDragLeave(e) {
-			if (!surface.contains(e.relatedTarget)) surface.classList.remove("ve-drag-over");
-		}
-		function onDrop(e) {
-			surface.classList.remove("ve-drag-over");
-			const files = Array.from(e.dataTransfer?.files || []).filter((f) => f.type.startsWith("image/"));
-			if (!files.length) return;
-			e.preventDefault();
-			e.stopPropagation();
-			if (!isEditable() || !canInsertImages()) return;
-			deselect();
-			for (const file of files) insertImageFile(file);
-		}
-		const onViewportChange = () => {
-			if (selectedImg) positionOverlay();
-		};
-		const ro = new ResizeObserver(() => {
-			if (selectedImg) positionOverlay();
-		});
-		ro.observe(surface);
-		surface.addEventListener("click", onSurfaceClick);
-		surface.addEventListener("dragover", onDragOver);
-		surface.addEventListener("dragleave", onDragLeave);
-		surface.addEventListener("drop", onDrop);
-		squire.addEventListener("pasteImage", onPasteImage);
-		squire.addEventListener("willPaste", onWillPaste);
-		document.addEventListener("pointerdown", onDocPointerDown, true);
-		document.addEventListener("keydown", onDocKeyDown, true);
-		window.addEventListener("scroll", onViewportChange, true);
-		window.addEventListener("resize", onViewportChange);
-		window.visualViewport?.addEventListener("resize", onViewportChange);
-		window.visualViewport?.addEventListener("scroll", onViewportChange);
-		return {
-			name: "imageResize",
-			selectImage,
-			deselect,
-			applyAlignment,
-			applyWidth,
-			getAlignment: () => selectedImg ? selectedImg.getAttribute("data-align") || inferAlign(selectedImg) : null,
-			insertImageFile,
-			insertImageUrl,
-			getSelectedImage: () => selectedImg,
-			destroy() {
-				deselect();
-				ro.disconnect();
-				surface.removeEventListener("click", onSurfaceClick);
-				surface.removeEventListener("dragover", onDragOver);
-				surface.removeEventListener("dragleave", onDragLeave);
-				surface.removeEventListener("drop", onDrop);
-				squire.removeEventListener("pasteImage", onPasteImage);
-				squire.removeEventListener("willPaste", onWillPaste);
-				document.removeEventListener("pointerdown", onDocPointerDown, true);
-				document.removeEventListener("keydown", onDocKeyDown, true);
-				window.removeEventListener("scroll", onViewportChange, true);
-				window.removeEventListener("resize", onViewportChange);
-				window.visualViewport?.removeEventListener("resize", onViewportChange);
-				window.visualViewport?.removeEventListener("scroll", onViewportChange);
-				box.remove();
-				toolbar.remove();
-			}
-		};
-	}
-	function escapeAttr$1(str) {
-		return str.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-	}
-	// src/extensions/bubble-menu.ts
-	/**
-	* Floating selection toolbar powered by native Popover API (`popover="manual"`)
-	* and CSS Anchor Positioning (with automatic rect fallback).
-	*/
-	const SUPPORTS_ANCHOR = typeof CSS !== "undefined" && CSS.supports("anchor-name: --a");
-	let anchorCounter = 0;
-	/** Commands that open a popover or panel: the menu closes instead of following the selection. */
-	const OPENS_UI = /* @__PURE__ */ new Set([
-		"link",
-		"image",
-		"find"
-	]);
-	function createBubbleMenuExtension({ squire, surface, overlayHost, editorToolbar, onCommand, onOpenLink, isImageSelected, renderIcon = icon, label = "Text formatting", renderButtons, runCommand, syncButtons }) {
-		const anchorName = `--ve-sel-anchor-${++anchorCounter}`;
-		const anchor = document.createElement("div");
-		anchor.className = "ve-virtual-anchor";
-		if (SUPPORTS_ANCHOR) anchor.style.setProperty("anchor-name", anchorName);
-		overlayHost.appendChild(anchor);
-		const menu = document.createElement("div");
-		menu.className = "ve-popover ve-bubble-menu";
-		menu.setAttribute("popover", "manual");
-		menu.setAttribute("role", "toolbar");
-		menu.setAttribute("aria-label", label);
-		if (SUPPORTS_ANCHOR) menu.style.setProperty("position-anchor", anchorName);
-		const defaultButtons = () => `
-    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="bold" title="Bold (Ctrl+B)">${renderIcon("bold", 14)}</button>
-    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="italic" title="Italic (Ctrl+I)">${renderIcon("italic", 14)}</button>
-    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="underline" title="Underline (Ctrl+U)">${renderIcon("underline", 14)}</button>
-    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="strike" title="Strikethrough">${renderIcon("strike", 14)}</button>
-    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="code" title="Code">${renderIcon("code", 14)}</button>
-    <span class="ve-sep"></span>
-    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="link" title="Link (Ctrl+K)">${renderIcon("link", 14)}</button>
-  `;
-		let empty = false;
-		let visible = false;
-		let rafId = 0;
-		function refresh() {
-			const html = (renderButtons ?? defaultButtons)().trim();
-			empty = !html;
-			menu.innerHTML = html;
-			if (empty) hide();
-		}
-		refresh();
-		overlayHost.appendChild(menu);
-		menu.addEventListener("mousedown", (e) => {
-			e.preventDefault();
-		});
-		menu.addEventListener("click", (e) => {
-			const btn = e.target.closest("button[data-cmd]");
-			const cmd = btn?.dataset.cmd;
-			if (!cmd || btn?.disabled) return;
-			if (OPENS_UI.has(cmd)) hide();
-			if (runCommand) runCommand(cmd);
-			else if (cmd === "link") onOpenLink?.();
-			else {
-				execCommand(squire, cmd);
-				onCommand?.();
-			}
-			if (OPENS_UI.has(cmd)) return;
-			syncActive();
-			scheduleUpdate();
-		});
-		function syncActive() {
-			if (syncButtons) {
-				syncButtons(menu);
-				return;
-			}
-			const active = getActiveState(squire);
-			for (const btn of menu.querySelectorAll("button[data-cmd]")) {
-				const isOn = Boolean(active[btn.dataset.cmd]);
-				btn.classList.toggle("is-active", isOn);
-				btn.setAttribute("aria-pressed", String(isOn));
-			}
-		}
-		function show() {
-			if (surface.closest("dialog.ve-fullscreen[open]")) return hide();
-			if (!visible) {
-				visible = true;
-				try {
-					if (!menu.matches(":popover-open")) menu.showPopover();
-				} catch {
-					menu.hidden = false;
-				}
-			}
-		}
-		function hide() {
-			if (visible) {
-				visible = false;
-				try {
-					if (menu.matches(":popover-open")) menu.hidePopover();
-				} catch {
-					menu.hidden = true;
-				}
-			}
-		}
-		function update() {
-			if (empty || isImageSelected?.() || surface.closest("dialog.ve-fullscreen[open]")) {
-				hide();
-				return;
-			}
-			const sel = window.getSelection();
-			if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
-				hide();
-				return;
-			}
-			const range = sel.getRangeAt(0);
-			if (!surface.contains(range.commonAncestorContainer)) {
-				hide();
-				return;
-			}
-			const text = sel.toString();
-			if (!text || !text.trim()) {
-				hide();
-				return;
-			}
-			const rect = range.getBoundingClientRect();
-			if (!rect || rect.width === 0 && rect.height === 0) {
-				hide();
-				return;
-			}
-			syncActive();
-			const touch = window.matchMedia("(pointer: coarse)").matches;
-			const viewport = window.visualViewport;
-			const vpLeft = viewport?.offsetLeft ?? 0;
-			const vpWidth = viewport?.width ?? window.innerWidth;
-			const topEdge = (viewport?.offsetTop ?? 0) + 8;
-			const bottomEdge = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - 8;
-			if (rect.bottom < topEdge || rect.top > bottomEdge) {
-				hide();
-				return;
-			}
-			let minTop = topEdge;
-			if (editorToolbar && !editorToolbar.hidden) {
-				const tbRect = editorToolbar.getBoundingClientRect();
-				if (tbRect.height > 0 && tbRect.bottom > minTop && tbRect.top < rect.top) minTop = tbRect.bottom + 4;
-			}
-			if (SUPPORTS_ANCHOR && !touch) {
-				menu.style.setProperty("position-anchor", anchorName);
-				menu.style.top = "";
-				menu.style.left = "";
-				anchor.style.top = `${rect.top}px`;
-				anchor.style.left = `${rect.left}px`;
-				anchor.style.width = `${Math.max(1, rect.width)}px`;
-				anchor.style.height = `${Math.max(1, rect.height)}px`;
-				show();
-				const menuHeight = menu.getBoundingClientRect().height || 38;
-				const wouldOverlapAbove = rect.top - menuHeight - 8 < minTop;
-				const fitsBelow = rect.bottom + 8 + menuHeight <= bottomEdge;
-				menu.classList.toggle("is-flipped", wouldOverlapAbove && fitsBelow);
-			} else {
-				menu.style.removeProperty("position-anchor");
-				menu.classList.remove("is-flipped");
-				show();
-				const menuRect = menu.getBoundingClientRect();
-				let top = touch ? rect.bottom + 32 : rect.top - menuRect.height - 8;
-				if (!touch && top < minTop) top = rect.bottom + 8;
-				if (top < topEdge) top = rect.bottom + 8;
-				top = Math.max(topEdge, Math.min(top, bottomEdge - menuRect.height));
-				const minLeft = vpLeft + 8;
-				const maxLeft = Math.max(minLeft, vpLeft + vpWidth - menuRect.width - 8);
-				let left = rect.left + rect.width / 2 - menuRect.width / 2;
-				left = Math.max(minLeft, Math.min(left, maxLeft));
-				menu.style.top = `${Math.round(top)}px`;
-				menu.style.left = `${Math.round(left)}px`;
-			}
-		}
-		function scheduleUpdate() {
-			cancelAnimationFrame(rafId);
-			rafId = requestAnimationFrame(update);
-		}
-		const onBlur = () => hide();
-		document.addEventListener("selectionchange", scheduleUpdate);
-		window.addEventListener("scroll", scheduleUpdate, true);
-		window.addEventListener("resize", scheduleUpdate);
-		window.visualViewport?.addEventListener("resize", scheduleUpdate);
-		window.visualViewport?.addEventListener("scroll", scheduleUpdate);
-		squire.addEventListener("blur", onBlur);
-		return {
-			name: "bubbleMenu",
-			hide,
-			update: scheduleUpdate,
-			refresh() {
-				refresh();
-				if (visible) syncActive();
-			},
-			destroy() {
-				cancelAnimationFrame(rafId);
-				hide();
-				document.removeEventListener("selectionchange", scheduleUpdate);
-				window.removeEventListener("scroll", scheduleUpdate, true);
-				window.removeEventListener("resize", scheduleUpdate);
-				window.visualViewport?.removeEventListener("resize", scheduleUpdate);
-				window.visualViewport?.removeEventListener("scroll", scheduleUpdate);
-				squire.removeEventListener("blur", onBlur);
-				anchor.remove();
-				menu.remove();
-			}
-		};
-	}
-	// src/extensions/mobile-fullscreen.ts
-	const INTERNAL_EVENTS$1 = [
-		"input",
-		"change",
-		"beforeinput",
-		"submit",
-		"invalid"
-	];
-	/** Reparent the existing editor chrome, never the form-associated custom element. */
-	function createMobileFullscreenExtension({ host, root, surface, squire, t, getHTML, withInternalFocus = (fn) => fn(), onClose, isDisabled, isReadOnly }) {
-		const mobile = window.matchMedia("(width < 640px) and (pointer: coarse)");
-		const dialog = document.createElement("dialog");
-		dialog.className = "ve-fullscreen";
-		dialog.setAttribute("data-ignore", "");
-		const stopInternal = (event) => event.stopPropagation();
-		for (const type of INTERNAL_EVENTS$1) dialog.addEventListener(type, stopInternal);
-		const bar = document.createElement("div");
-		bar.className = "ve-fullscreen-bar";
-		const title = document.createElement("h1");
-		const toggle = document.createElement("button");
-		toggle.type = "button";
-		toggle.setAttribute("form", "ve-no-form");
-		toggle.className = "ve-btn ve-btn--text";
-		bar.append(title, toggle);
-		root.prepend(bar);
-		const preview = document.createElement("div");
-		preview.className = "ve-mobile-preview";
-		preview.setAttribute("data-ignore", "");
-		const content = document.createElement("div");
-		content.className = "ve-prose ve-preview-content";
-		const edit = document.createElement("button");
-		edit.type = "button";
-		edit.setAttribute("form", "ve-no-form");
-		edit.className = "ve-btn ve-btn--text ve-preview-edit";
-		edit.setAttribute("aria-haspopup", "dialog");
-		preview.append(content, edit);
-		root.before(preview);
-		host.append(dialog);
-		const toolbar = root.querySelector(".ve-toolbar");
-		let slot = null;
-		let destroyed = false;
-		let openFrame = 0;
-		let previewHTML = null;
-		let previewPlaceholder = "";
-		const viewport = window.visualViewport;
-		const checkDisabled = () => isDisabled ? isDisabled() : host.hasAttribute("disabled") || host.matches(":disabled");
-		const checkReadOnly = () => isReadOnly ? isReadOnly() : host.hasAttribute("readonly");
-		const canStayOpen = () => host.hasAttribute("mobile-fullscreen") && !checkDisabled() && !checkReadOnly();
-		const enabled = () => canStayOpen() && mobile.matches;
-		function syncToolbarScroll() {
-			if (!toolbar) return;
-			if (!dialog.open) {
-				toolbar.removeAttribute("data-scroll-left");
-				toolbar.removeAttribute("data-scroll-right");
-				return;
-			}
-			const overflow = toolbar.scrollWidth - toolbar.clientWidth > 1;
-			toolbar.toggleAttribute("data-scroll-left", overflow && toolbar.scrollLeft > 1);
-			toolbar.toggleAttribute("data-scroll-right", overflow && toolbar.scrollLeft + toolbar.clientWidth < toolbar.scrollWidth - 1);
-		}
-		function bookmark() {
-			const { startContainer, startOffset, endContainer, endOffset } = squire.getSelection();
-			return () => {
-				if (!surface.contains(startContainer) || !surface.contains(endContainer)) return;
-				const restored = document.createRange();
-				restored.setStart(startContainer, startOffset);
-				restored.setEnd(endContainer, endOffset);
-				squire.setSelection(restored);
-			};
-		}
-		function refresh() {
-			title.textContent = t("editor");
-			dialog.setAttribute("aria-label", t("editor"));
-			toggle.textContent = t("done");
-			edit.textContent = t("edit");
-			edit.setAttribute("aria-label", `${t("edit")}: ${t("editor")}`);
-			edit.disabled = checkDisabled() || checkReadOnly();
-			if (dialog.open && !canStayOpen()) dialog.close();
-			if (dialog.open) {
-				position();
-				syncToolbarScroll();
-			} else {
-				syncToolbarScroll();
-				const html = getHTML();
-				const placeholder = host.getAttribute("placeholder") || t("placeholder");
-				if (html !== previewHTML || placeholder !== previewPlaceholder) {
-					previewHTML = html;
-					previewPlaceholder = placeholder;
-					const fragment = sanitizeToDOMFragment(html);
-					for (const link of fragment.querySelectorAll("a")) link.removeAttribute("href");
-					const empty = !fragment.textContent?.trim() && !fragment.querySelector("img, hr");
-					content.replaceChildren(empty ? document.createTextNode(placeholder) : fragment);
-					content.classList.toggle("is-empty", empty);
-				}
-			}
-		}
-		function position() {
-			if (!dialog.open) return;
-			dialog.style.top = `${viewport?.offsetTop ?? 0}px`;
-			dialog.style.left = `${viewport?.offsetLeft ?? 0}px`;
-			dialog.style.width = `${viewport?.width ?? window.innerWidth}px`;
-			dialog.style.height = `${viewport?.height ?? window.innerHeight}px`;
-			syncToolbarScroll();
-		}
-		function open() {
-			if (destroyed || dialog.open || !enabled() || root.parentElement === dialog) return;
-			withInternalFocus(() => {
-				const restoreSelection = bookmark();
-				slot = document.createComment("editor");
-				root.before(slot);
-				dialog.append(root);
-				dialog.showModal();
-				position();
-				refresh();
-				restoreSelection();
-				squire.focus();
-			});
-			requestAnimationFrame(syncToolbarScroll);
-			viewport?.addEventListener("resize", position);
-			viewport?.addEventListener("scroll", position);
-			window.addEventListener("resize", position);
-		}
-		function restore() {
-			if (!slot) return;
-			withInternalFocus(() => {
-				const restoreSelection = bookmark();
-				for (const popover of root.querySelectorAll(":popover-open")) popover.hidePopover();
-				slot.replaceWith(root);
-				slot = null;
-				restoreSelection();
-				viewport?.removeEventListener("resize", position);
-				viewport?.removeEventListener("scroll", position);
-				window.removeEventListener("resize", position);
-				refresh();
-				if (!destroyed) {
-					if (enabled()) edit.focus({ preventScroll: true });
-					else if (!checkDisabled()) surface.focus({ preventScroll: true });
-				}
-			});
-			if (!destroyed) onClose?.();
-		}
-		function onToggle() {
-			if (dialog.open) dialog.close();
-			else open();
-		}
-		const onFocus = () => {
-			cancelAnimationFrame(openFrame);
-			openFrame = requestAnimationFrame(open);
-		};
-		let touch = null;
-		const onTouchStart = (event) => {
-			const point = event.touches[0];
-			touch = event.touches.length === 1 ? {
-				x: point.clientX,
-				y: point.clientY
-			} : null;
-		};
-		const onTouchMove = (event) => {
-			if (!touch || event.touches.length !== 1) return;
-			const point = event.touches[0];
-			const dx = point.clientX - touch.x;
-			const dy = point.clientY - touch.y;
-			touch = {
-				x: point.clientX,
-				y: point.clientY
-			};
-			if (Math.abs(dx) >= Math.abs(dy)) return;
-			let node = event.target instanceof Element ? event.target : null;
-			while (node && node !== dialog) {
-				if (/auto|scroll/.test(getComputedStyle(node).overflowY) && (dy > 0 ? node.scrollTop > 0 : node.scrollTop + node.clientHeight < node.scrollHeight - 1)) return;
-				node = node.parentElement;
-			}
-			event.preventDefault();
-		};
-		toggle.addEventListener("click", onToggle);
-		edit.addEventListener("click", open);
-		surface.addEventListener("focus", onFocus);
-		dialog.addEventListener("close", restore);
-		mobile.addEventListener("change", refresh);
-		dialog.addEventListener("touchstart", onTouchStart, { passive: true });
-		dialog.addEventListener("touchmove", onTouchMove, { passive: false });
-		toolbar?.addEventListener("scroll", syncToolbarScroll, { passive: true });
-		refresh();
-		return {
-			refresh,
-			get validationAnchor() {
-				return enabled() && !dialog.open ? edit : surface;
-			},
-			focus() {
-				if (!enabled()) return false;
-				open();
-				squire.focus();
-				return true;
-			},
-			destroy() {
-				destroyed = true;
-				cancelAnimationFrame(openFrame);
-				dialog.close();
-				restore();
-				toggle.removeEventListener("click", onToggle);
-				edit.removeEventListener("click", open);
-				surface.removeEventListener("focus", onFocus);
-				mobile.removeEventListener("change", refresh);
-				dialog.removeEventListener("close", restore);
-				dialog.removeEventListener("touchstart", onTouchStart);
-				dialog.removeEventListener("touchmove", onTouchMove);
-				toolbar?.removeEventListener("scroll", syncToolbarScroll);
-				for (const type of INTERNAL_EVENTS$1) dialog.removeEventListener(type, stopInternal);
-				dialog.remove();
-				bar.remove();
-				preview.remove();
-			}
-		};
-	}
-	// src/extensions/find-replace.ts
-	/**
-	* Non-destructive Find & Replace extension powered by the native
-	* CSS Custom Highlight API (`CSS.highlights` + `::highlight(...)`).
-	* Highlights matches directly in the browser paint layer without mutating `contenteditable`.
-	*/
-	const SUPPORTS_HIGHLIGHTS = typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
-	function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon = icon, t = defaultTranslate, isEditable = () => true, withInternalFocus = (fn) => fn() }) {
-		const bar = document.createElement("div");
-		bar.className = "ve-find-bar";
-		bar.hidden = true;
-		bar.innerHTML = `
-    <div class="ve-find-row">
-      <input type="search" form="ve-no-form" class="ve-input ve-input--sm" data-find-input data-ve-placeholder="findPlaceholder" data-ve-aria-label="findLabel" />
-      <span class="ve-find-count" data-find-count></span>
-      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="prev" data-ve-title="previousMatch" data-ve-aria-label="previousMatch">↑</button>
-      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="next" data-ve-title="nextMatch" data-ve-aria-label="nextMatch">↓</button>
-      <input type="text" form="ve-no-form" class="ve-input ve-input--sm" data-replace-input data-ve-placeholder="replacePlaceholder" data-ve-aria-label="replaceLabel" />
-      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace" data-ve-text="replace"></button>
-      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace-all" data-ve-text="replaceAll"></button>
-      <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-action="close" data-ve-title="close" data-ve-aria-label="close">${renderIcon("x", 14)}</button>
-    </div>
-  `;
-		applyLabels(bar, t);
-		barSlot.appendChild(bar);
-		const findInput = bar.querySelector("[data-find-input]");
-		const replaceInput = bar.querySelector("[data-replace-input]");
-		const replaceBtn = bar.querySelector("[data-action=\"replace\"]");
-		const replaceAllBtn = bar.querySelector("[data-action=\"replace-all\"]");
-		const countEl = bar.querySelector("[data-find-count]");
-		const zeroCount = () => t("matchCount", {
-			current: 0,
-			total: 0
-		});
-		countEl.textContent = zeroCount();
-		function syncEditable() {
-			const editable = isEditable();
-			replaceInput.disabled = !editable;
-			replaceBtn.disabled = !editable;
-			replaceAllBtn.disabled = !editable;
-		}
-		syncEditable();
-		let matches = [];
-		let activeIndex = -1;
-		function clearHighlights() {
-			if (!SUPPORTS_HIGHLIGHTS) return;
-			CSS.highlights.delete("ve-find");
-			CSS.highlights.delete("ve-find-active");
-		}
-		function computeMatches() {
-			clearHighlights();
-			matches = [];
-			const query = findInput.value;
-			if (!query) {
-				activeIndex = -1;
-				countEl.textContent = zeroCount();
-				return;
-			}
-			const needle = query.toLowerCase();
-			const walker = document.createTreeWalker(surface, NodeFilter.SHOW_TEXT);
-			let node;
-			while (node = walker.nextNode()) {
-				const haystack = (node.nodeValue || "").toLowerCase();
-				let idx = 0;
-				while ((idx = haystack.indexOf(needle, idx)) !== -1) {
-					const range = new Range();
-					range.setStart(node, idx);
-					range.setEnd(node, idx + needle.length);
-					matches.push(range);
-					idx += needle.length;
-				}
-			}
-			if (matches.length === 0) activeIndex = -1;
-			else if (activeIndex < 0 || activeIndex >= matches.length) activeIndex = 0;
-			paintHighlights();
-		}
-		function paintHighlights() {
-			countEl.textContent = matches.length ? t("matchCount", {
-				current: activeIndex + 1,
-				total: matches.length
-			}) : zeroCount();
-			if (!SUPPORTS_HIGHLIGHTS || matches.length === 0) return;
-			const all = new Highlight(...matches);
-			CSS.highlights.set("ve-find", all);
-			if (activeIndex >= 0 && matches[activeIndex]) {
-				CSS.highlights.set("ve-find-active", new Highlight(matches[activeIndex]));
-				const rect = matches[activeIndex].getBoundingClientRect();
-				if (rect.top < 0 || rect.bottom > window.innerHeight) matches[activeIndex].startContainer.parentElement?.scrollIntoView({
-					block: "nearest",
-					behavior: "smooth"
-				});
-			}
-		}
-		function step(delta) {
-			if (!matches.length) return;
-			activeIndex = (activeIndex + delta + matches.length) % matches.length;
-			paintHighlights();
-		}
-		function replaceCurrent() {
-			if (!isEditable() || activeIndex < 0 || !matches[activeIndex]) return;
-			const replacement = replaceInput.value;
-			squire.saveUndoState();
-			computeMatches();
-			const range = matches[activeIndex];
-			range.deleteContents();
-			if (replacement) range.insertNode(document.createTextNode(replacement));
-			surface.normalize();
-			onChange?.();
-			computeMatches();
-		}
-		function replaceAll() {
-			if (!isEditable() || !matches.length) return;
-			const replacement = replaceInput.value;
-			squire.saveUndoState();
-			computeMatches();
-			for (let i = matches.length - 1; i >= 0; i -= 1) {
-				const range = matches[i];
-				range.deleteContents();
-				if (replacement) range.insertNode(document.createTextNode(replacement));
-			}
-			surface.normalize();
-			onChange?.();
-			computeMatches();
-		}
-		function open() {
-			syncEditable();
-			bar.hidden = false;
-			const selected = window.getSelection()?.toString().trim();
-			if (selected && !selected.includes("\n")) findInput.value = selected;
-			computeMatches();
-			findInput.focus();
-			findInput.select();
-		}
-		function close() {
-			withInternalFocus(() => {
-				bar.hidden = true;
-				clearHighlights();
-				matches = [];
-				activeIndex = -1;
-				if (isEditable()) squire.focus();
-				else surface.focus();
-			});
-		}
-		function toggle() {
-			if (bar.hidden) open();
-			else close();
-		}
-		findInput.addEventListener("input", () => computeMatches());
-		findInput.addEventListener("keydown", (e) => {
-			if (e.key === "Enter") {
-				e.preventDefault();
-				if (e.isComposing || e.keyCode === 229) return;
-				step(e.shiftKey ? -1 : 1);
-			} else if (e.key === "Escape") {
-				e.preventDefault();
-				close();
-			}
-		});
-		replaceInput.addEventListener("keydown", (e) => {
-			if (e.key === "Enter") {
-				e.preventDefault();
-				if (e.isComposing || e.keyCode === 229) return;
-				replaceCurrent();
-			} else if (e.key === "Escape") {
-				e.preventDefault();
-				close();
-			}
-		});
-		bar.addEventListener("click", (e) => {
-			const btn = e.target.closest("button[data-action]");
-			if (!btn) return;
-			switch (btn.dataset.action) {
-				case "prev":
-					step(-1);
-					break;
-				case "next":
-					step(1);
-					break;
-				case "replace":
-					replaceCurrent();
-					break;
-				case "replace-all":
-					replaceAll();
-					break;
-				case "close": close();
-			}
-		});
-		const onEditorInput = () => {
-			if (!bar.hidden && findInput.value) computeMatches();
-		};
-		squire.addEventListener("input", onEditorInput);
-		return {
-			name: "findReplace",
-			open,
-			close,
-			toggle,
-			syncEditable,
-			destroy() {
-				clearHighlights();
-				squire.removeEventListener("input", onEditorInput);
-				bar.remove();
-			}
-		};
-	}
 	// src/toolbar.ts
-	const BUILTIN_BUTTONS = Object.freeze({
+	/** Core formatting buttons built into the editor (always available). */
+	const CORE_BUTTONS = Object.freeze({
 		bold: {
 			icon: "bold",
 			label: "bold"
@@ -5372,14 +4297,6 @@ var Vanilia = (function(exports) {
 			icon: "alignRight",
 			label: "alignRight"
 		},
-		link: {
-			icon: "link",
-			label: "link"
-		},
-		image: {
-			icon: "image",
-			label: "image"
-		},
 		clearFormatting: {
 			icon: "clear",
 			label: "clearFormatting"
@@ -5391,24 +4308,41 @@ var Vanilia = (function(exports) {
 		redo: {
 			icon: "redo",
 			label: "redo"
-		},
-		find: {
-			icon: "search",
-			label: "find"
 		}
 	});
-	/** Names of all built-in toolbar buttons. */
-	const BUTTON_NAMES = Object.freeze(Object.keys(BUILTIN_BUTTONS));
-	/** Built-in commands without a button (they run with `exec()` and shortcuts). */
-	const BUTTONLESS_COMMANDS = Object.freeze([
-		"makeLink",
-		"removeLink",
+	/** Names of all built-in toolbar buttons (core + default built-in plugins). */
+	const BUTTON_NAMES = Object.freeze([
+		"bold",
+		"italic",
+		"underline",
+		"strike",
+		"code",
+		"paragraph",
+		"h1",
+		"h2",
+		"h3",
+		"bulletList",
+		"orderedList",
+		"blockquote",
+		"hr",
+		"alignLeft",
+		"alignCenter",
+		"alignRight",
+		"link",
+		"image",
+		"clearFormatting",
+		"undo",
+		"redo",
+		"find"
+	]);
+	/** Core commands without a toolbar button (they run with `exec()` and shortcuts). */
+	const CORE_BUTTONLESS_COMMANDS = Object.freeze([
 		"subscript",
 		"superscript",
 		"indent",
 		"outdent"
 	]);
-	/** The default toolbar layout. */
+	/** The default toolbar layout. Plugin buttons (`link`, `image`, `find`) appear when their plugin is active. */
 	const DEFAULT_TOOLBAR = Object.freeze(parseItems("bold italic underline strike code | paragraph h1 h2 h3 | bulletList orderedList blockquote hr | alignLeft alignCenter alignRight | link image clearFormatting | undo redo find"));
 	/** The default selection (bubble) menu layout. */
 	const DEFAULT_BUBBLE_MENU = Object.freeze(parseItems("bold italic underline strike code | link"));
@@ -5416,16 +4350,13 @@ var Vanilia = (function(exports) {
 	function parseItems(layout) {
 		return layout.replace(/\|/g, " | ").split(/[\s,]+/).filter(Boolean);
 	}
-	/** Normalize a layout given as a string or an array. `null` means the default layout. */
-	function toItems(layout) {
-		if (layout == null) return null;
-		if (typeof layout === "string") {
-			const trimmed = layout.trim();
-			if (trimmed === "" || trimmed === "default") return null;
-			if (trimmed === "none") return [];
-			return parseItems(trimmed);
-		}
-		return layout.flatMap((item) => parseItems(String(item)));
+	/** Normalize a toolbar attribute string into items. `null` means the default layout. */
+	function parseLayoutAttribute(attr) {
+		if (attr == null) return null;
+		const trimmed = attr.trim();
+		if (trimmed === "" || trimmed === "default") return null;
+		if (trimmed === "none") return [];
+		return parseItems(trimmed);
 	}
 	const globalButtons = /* @__PURE__ */ new Map();
 	const buttonListeners = /* @__PURE__ */ new Set();
@@ -5442,8 +4373,12 @@ var Vanilia = (function(exports) {
 	function undefineButton(name) {
 		if (globalButtons.delete(name)) for (const listener of buttonListeners) listener();
 	}
-	/** Buttons registered with `defineButton()`. */
+	/** Buttons registered globally with `defineButton()`. */
 	function getDefinedButtons() {
+		return [...globalButtons.values()];
+	}
+	/** Internal read-only map of global custom buttons. */
+	function getDefinedButtonMap() {
 		return globalButtons;
 	}
 	/** Subscribe to `defineButton()` / `undefineButton()`; returns an unsubscribe function. */
@@ -5453,15 +4388,15 @@ var Vanilia = (function(exports) {
 			buttonListeners.delete(listener);
 		};
 	}
-	function validateButton(button) {
+	function validateButton(button, allowBuiltins = false) {
 		if (!button || typeof button.name !== "string" || !/^[\w-]+$/.test(button.name)) throw new TypeError("Toolbar button needs a name made of letters, digits, _ or -");
-		if (button.name in BUILTIN_BUTTONS || BUTTONLESS_COMMANDS.includes(button.name)) throw new TypeError(`"${button.name}" is a built-in command`);
+		if (!allowBuiltins && (button.name in CORE_BUTTONS || CORE_BUTTONLESS_COMMANDS.includes(button.name))) throw new TypeError(`"${button.name}" is a built-in core command`);
 		if (typeof button.run !== "function") throw new TypeError(`Toolbar button "${button.name}" needs a run() function`);
 		return button;
 	}
 	// src/shortcuts.ts
-	/** The built-in shortcuts. */
-	const DEFAULT_SHORTCUTS = Object.freeze({
+	/** Core formatting shortcuts (always available regardless of active plugins). */
+	const CORE_SHORTCUTS = Object.freeze({
 		bold: ["Mod+B"],
 		italic: ["Mod+I"],
 		underline: ["Mod+U"],
@@ -5473,47 +4408,77 @@ var Vanilia = (function(exports) {
 		orderedList: ["Mod+Shift+9"],
 		outdent: ["Mod+["],
 		indent: ["Mod+]"],
-		link: ["Mod+K"],
-		find: ["Mod+F"],
 		undo: ["Mod+Z"],
 		redo: ["Mod+Shift+Z", "Mod+Y"]
 	});
+	/** All built-in default shortcuts (core + default built-in plugins). */
+	const DEFAULT_SHORTCUTS = Object.freeze({
+		...CORE_SHORTCUTS,
+		link: ["Mod+K"],
+		find: ["Mod+F"]
+	});
 	const globalShortcuts = /* @__PURE__ */ new Map();
+	let globalDisabledAll = false;
 	const shortcutListeners = /* @__PURE__ */ new Set();
 	/** Write shortcut combinations into `target`. */
 	function mergeShortcuts(target, map) {
 		const entries = [];
 		for (const [name, value] of Object.entries(map)) {
-			if (typeof value !== "string" && (!Array.isArray(value) || !value.every((key) => typeof key === "string"))) throw new TypeError("Use deleteShortcuts() or restoreDefaultShortcuts() to remove or reset shortcuts.");
-			entries.push([name, (typeof value === "string" ? [value] : [...value]).filter(Boolean)]);
+			if (typeof value !== "string" && (!Array.isArray(value) || !value.every((key) => typeof key === "string"))) throw new TypeError("Shortcuts must be strings or arrays of strings. Use disableShortcuts() or unsetShortcuts() to remove or reset.");
+			const keys = (typeof value === "string" ? [value] : [...value]).filter(Boolean);
+			if (!keys.length) throw new TypeError(`Shortcut for "${name}" cannot be empty. Use disableShortcuts("${name}") to disable it.`);
+			entries.push([name, keys]);
 		}
 		for (const [name, keys] of entries) target.set(name, keys);
+	}
+	function notifyShortcutListeners() {
+		for (const listener of shortcutListeners) listener();
 	}
 	/**
 	* Override shortcuts for every <vanilia-editor> on the page (mounted editors update).
 	*
 	*   setShortcuts({ bold: "Mod+Shift+B", h2: "Mod+Alt+2" });
 	*/
-	function setShortcuts(map = {}) {
+	function setShortcuts(map) {
 		mergeShortcuts(globalShortcuts, map);
-		for (const listener of shortcutListeners) listener();
+		notifyShortcutListeners();
 	}
-	/** Remove named shortcuts for every editor on the page. */
-	function deleteShortcuts(...commands) {
-		for (const name of commands) globalShortcuts.set(name, []);
-		for (const listener of shortcutListeners) listener();
+	/**
+	* Disable named shortcuts for every editor on the page, or disable all shortcuts
+	* when called without names.
+	*/
+	function disableShortcuts(...commands) {
+		if (commands.length) for (const name of commands) globalShortcuts.set(name, []);
+		else globalDisabledAll = true;
+		notifyShortcutListeners();
 	}
-	/** Restore named global overrides, or all overrides when called without names. */
-	function restoreDefaultShortcuts(...commands) {
+	/** Restore named global shortcut overrides, or all global overrides when called without names. */
+	function unsetShortcuts(...commands) {
 		if (commands.length) for (const name of commands) globalShortcuts.delete(name);
-		else globalShortcuts.clear();
-		for (const listener of shortcutListeners) listener();
+		else {
+			globalShortcuts.clear();
+			globalDisabledAll = false;
+		}
+		notifyShortcutListeners();
 	}
-	/** Global overrides set with `setShortcuts()`. */
+	/** Global shortcuts in effect (defaults merged with global overrides). */
+	function getShortcuts() {
+		if (globalDisabledAll) return {};
+		const result = /* @__PURE__ */ new Map();
+		for (const [name, keys] of Object.entries(DEFAULT_SHORTCUTS)) result.set(name, [...keys]);
+		for (const [name, keys] of globalShortcuts) if (keys.length) result.set(name, [...keys]);
+		else result.delete(name);
+		return Object.fromEntries(result);
+	}
+	/** Global overrides set with `setShortcuts()` / `disableShortcuts()`. */
 	function getGlobalShortcuts() {
 		return globalShortcuts;
 	}
-	/** Subscribe to `setShortcuts()`; returns an unsubscribe function. */
+	/** Whether global `disableShortcuts()` disabled all shortcuts. */
+	function areGlobalShortcutsDisabled() {
+		return globalDisabledAll;
+	}
+	/** Subscribe to global shortcut changes; returns an unsubscribe function. */
 	function onShortcutsChange(listener) {
 		shortcutListeners.add(listener);
 		return () => {
@@ -5608,7 +4573,7 @@ var Vanilia = (function(exports) {
 	// src/theme.ts
 	/**
 	* Typed access to the `--ve-*` CSS custom properties. CSS stays the source of
-	* truth: `setTheme()` and `editor.setTheme()` only write those properties.
+	* truth: `setTheme()` / `unsetTheme()` only write or remove those properties.
 	*/
 	/** Theme tokens, camelCased: `accentContrast` is `--ve-accent-contrast`. */
 	const THEME_TOKENS = Object.freeze([
@@ -5663,27 +4628,40 @@ var Vanilia = (function(exports) {
 	function tokenVar(token) {
 		return `--ve-${token.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 	}
-	/** Set or remove token properties on an element's inline style. */
+	/** Set token properties on an element's inline style. */
 	function applyTokens(style, tokens) {
 		for (const [token, value] of Object.entries(tokens)) {
 			if (!TOKEN_SET.has(token)) {
 				console.warn(`[vanilia-editor] unknown theme token "${token}"`);
 				continue;
 			}
-			const prop = tokenVar(token);
-			if (value == null || value === "") style.removeProperty(prop);
-			else style.setProperty(prop, String(value));
+			if (value == null || value === "") throw new TypeError(`Theme token "${token}" must be a value. Use unsetTheme() to reset.`);
+			style.setProperty(tokenVar(token), String(value));
 		}
 	}
+	/** Remove named token properties from an element's inline style, or all tokens when empty. */
+	function removeTokens(style, tokens) {
+		const list = tokens.length ? tokens : THEME_TOKENS;
+		for (const token of list) {
+			if (!TOKEN_SET.has(token)) {
+				console.warn(`[vanilia-editor] unknown theme token "${token}"`);
+				continue;
+			}
+			style.removeProperty(tokenVar(token));
+		}
+	}
+	/** Read currently set token properties from an inline style. */
+	function readTokens(style) {
+		const out = {};
+		for (const token of THEME_TOKENS) {
+			const val = style.getPropertyValue(tokenVar(token)).trim();
+			if (val) out[token] = val;
+		}
+		return out;
+	}
 	let globalRule = null;
-	/**
-	* Set tokens for every editor on the page. Writes one unlayered `:root` rule, so it
-	* beats the built-in defaults but loses to per-editor CSS and `editor.setTheme()`.
-	*
-	*   setTheme({ accent: "#e11d48", radius: "8px" });
-	*/
-	function setTheme(tokens = {}) {
-		if (typeof document === "undefined") return;
+	function ensureGlobalRule() {
+		if (typeof document === "undefined") return null;
 		if (!globalRule) {
 			const style = document.createElement("style");
 			style.dataset.vaniliaTheme = "";
@@ -5691,11 +4669,1727 @@ var Vanilia = (function(exports) {
 			document.head.append(style);
 			globalRule = style.sheet.cssRules[0];
 		}
-		applyTokens(globalRule.style, tokens);
+		return globalRule;
+	}
+	/**
+	* Set tokens for every editor on the page. Writes one unlayered `:root` rule, so it
+	* beats the built-in defaults but loses to per-editor CSS and `editor.setTheme()`.
+	*
+	*   setTheme({ accent: "#e11d48", radius: "8px" });
+	*/
+	function setTheme(tokens) {
+		const rule = ensureGlobalRule();
+		if (rule) applyTokens(rule.style, tokens);
+	}
+	/** Remove named global theme tokens, or all global tokens when called without names. */
+	function unsetTheme(...tokens) {
+		if (globalRule) removeTokens(globalRule.style, tokens);
+	}
+	/** Global theme tokens currently set with `setTheme()`. */
+	function getTheme() {
+		return globalRule ? readTokens(globalRule.style) : {};
+	}
+	// src/plugins.ts
+	const builtinPlugins = /* @__PURE__ */ new Map();
+	const globalPlugins = /* @__PURE__ */ new Map();
+	const pluginListeners = /* @__PURE__ */ new Set();
+	function validatePlugin(plugin) {
+		if (!plugin || typeof plugin.name !== "string" || !/^[\w-]+$/.test(plugin.name)) throw new TypeError("Plugin needs a name made of letters, digits, _ or -");
+		if (plugin.name === "none") throw new TypeError("\"none\" is reserved and cannot be used as a plugin name");
+		return plugin;
+	}
+	/** Register built-in default plugins (called internally once on module load). */
+	function registerBuiltinPlugins(plugins) {
+		for (const plugin of plugins) builtinPlugins.set(validatePlugin(plugin).name, plugin);
+	}
+	/**
+	* Register a plugin globally for every `<vanilia-editor>` on the page.
+	* Registering a plugin with the same `name` as a built-in replaces it globally.
+	*/
+	function definePlugin(plugin) {
+		globalPlugins.set(validatePlugin(plugin).name, plugin);
+		for (const listener of pluginListeners) listener();
+	}
+	/**
+	* Unregister a globally defined plugin. If it replaced a built-in plugin, the built-in
+	* default is restored.
+	*/
+	function undefinePlugin(name) {
+		if (globalPlugins.delete(name)) for (const listener of pluginListeners) listener();
+	}
+	/** Names of all registered plugins (built-in and globally defined). */
+	function getDefinedPlugins() {
+		return [.../* @__PURE__ */ new Set([...builtinPlugins.keys(), ...globalPlugins.keys()])];
+	}
+	/** Internal catalog of built-in plugins merged with global overrides. */
+	function getPluginCatalog() {
+		const map = new Map(builtinPlugins);
+		for (const [name, plugin] of globalPlugins) map.set(name, plugin);
+		return map;
+	}
+	/** Subscribe to `definePlugin()` / `undefinePlugin()`; returns an unsubscribe function. */
+	function onPluginsChange(listener) {
+		pluginListeners.add(listener);
+		return () => {
+			pluginListeners.delete(listener);
+		};
+	}
+	/** Split a `plugins` attribute string (`"-image -find mentions"`) into tokens. */
+	function parsePluginTokens(attr) {
+		if (!attr) return [];
+		return attr.trim().split(/[\s,]+/).filter(Boolean);
+	}
+	// src/plugins/image.ts
+	/**
+	* Built-in Image plugin: insert popover, file picker, upload (via `upload-url` or JS handler),
+	* paste & drag-drop, TipTap-style resize handles, width presets, alignment, alt-text editing,
+	* footer image count, and `IMG`/`FIGURE` sanitizer rules.
+	*/
+	const DEFAULT_MIN_WIDTH = 48;
+	const DEFAULT_WIDTH_PRESETS = [
+		"25%",
+		"50%",
+		"75%",
+		"100%"
+	];
+	const HANDLES = [
+		{
+			pos: "nw",
+			cursor: "nwse-resize"
+		},
+		{
+			pos: "ne",
+			cursor: "nesw-resize"
+		},
+		{
+			pos: "se",
+			cursor: "nwse-resize"
+		},
+		{
+			pos: "sw",
+			cursor: "nesw-resize"
+		},
+		{
+			pos: "w",
+			cursor: "ew-resize"
+		},
+		{
+			pos: "e",
+			cursor: "ew-resize"
+		}
+	];
+	function fileToDataUrl(file) {
+		return new Promise((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+			reader.onerror = () => reject(reader.error || /* @__PURE__ */ new Error("Failed to read file"));
+			reader.readAsDataURL(file);
+		});
+	}
+	function escapeAttr$1(str) {
+		return str.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+	}
+	function inferAlign(img) {
+		if (img.style.marginLeft === "auto" && img.style.marginRight === "auto") return "center";
+		if (img.style.marginLeft === "auto") return "right";
+		return "left";
+	}
+	function createUrlUploadHandler(uploadUrl) {
+		return async (file) => {
+			const resp = await fetch(uploadUrl, {
+				method: "POST",
+				headers: { "Content-Type": file.type || "application/octet-stream" },
+				body: file
+			});
+			if (!resp.ok) {
+				const text = await resp.text().catch(() => "");
+				throw new Error(`Upload failed (${resp.status})${text ? `: ${text}` : ""}`);
+			}
+			const data = await resp.json();
+			if (typeof data?.url !== "string" || !data.url) throw new Error("Upload endpoint did not return { url }");
+			return data.url;
+		};
+	}
+	/** Create the built-in image plugin, optionally configured with upload and resize options. */
+	function imagePlugin(options = {}) {
+		const minWidth = options.minWidth ?? DEFAULT_MIN_WIDTH;
+		const widthPresets = options.widthPresets?.length ? [...options.widthPresets] : [...DEFAULT_WIDTH_PRESETS];
+		const allowPaste = options.allowPaste ?? true;
+		const allowDrop = options.allowDrop ?? true;
+		return {
+			name: "image",
+			sanitize: {
+				tags: [
+					"IMG",
+					"FIGURE",
+					"FIGCAPTION"
+				],
+				attrs: { IMG: [
+					"src",
+					"alt",
+					"title",
+					"width",
+					"height",
+					"data-align",
+					"data-width"
+				] }
+			},
+			buttons: [{
+				name: "image",
+				labelKey: "image",
+				icon: "image",
+				run(editor) {
+					editor.getPlugin("image")?.openPopover();
+				}
+			}],
+			commands: { insertImage: { run(editor, arg) {
+				const api = editor.getPlugin("image");
+				if (!api) return;
+				if (typeof arg === "string") api.insertImage(arg);
+				else if (arg && typeof arg === "object" && "url" in arg) {
+					const { url, alt } = arg;
+					if (typeof url === "string") api.insertImage(url, typeof alt === "string" ? alt : "");
+				}
+			} } },
+			setup(ctx) {
+				const { editor, squire, root, surface, overlayHost, toolbar: editorToolbar } = ctx;
+				if (squire._imageResizer && typeof squire._imageResizer.destroy === "function") squire._imageResizer.destroy();
+				let uploadHandler = options.upload ?? null;
+				let defaultUploadUrl = options.uploadUrl ?? null;
+				let selectedImg = null;
+				let dragState = null;
+				let altEditing = false;
+				let savedRange = null;
+				const fileInput = document.createElement("input");
+				fileInput.type = "file";
+				fileInput.setAttribute("form", "ve-no-form");
+				fileInput.accept = "image/*";
+				fileInput.hidden = true;
+				fileInput.setAttribute("data-file-input", "");
+				const imagePopover = document.createElement("div");
+				imagePopover.className = "ve-popover ve-form-popover";
+				imagePopover.setAttribute("popover", "auto");
+				imagePopover.setAttribute("data-image-popover", "");
+				imagePopover.innerHTML = `
+        <div role="group" class="ve-popover-form" data-image-form>
+          <div class="ve-upload-row">
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--text ve-btn--upload" data-pick-file>
+              ${ctx.icon("upload", 15)}
+              <span data-ve-text="chooseImageFile"></span>
+            </button>
+          </div>
+          <div class="ve-divider-label"><span data-ve-text="orPasteUrl"></span></div>
+          <label class="ve-field">
+            <span data-ve-text="imageUrl"></span>
+            <input type="url" form="ve-no-form" class="ve-input" name="src" data-ve-placeholder="imageUrlPlaceholder" required />
+          </label>
+          <label class="ve-field">
+            <span data-ve-text="altText"></span>
+            <input type="text" form="ve-no-form" class="ve-input" name="alt" data-ve-placeholder="altTextPlaceholder" />
+          </label>
+          <div class="ve-popover-actions">
+            <span class="ve-spacer"></span>
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-insert-image data-ve-text="insert"></button>
+          </div>
+        </div>
+      `;
+				applyLabels(imagePopover, ctx.t);
+				root.append(fileInput, imagePopover);
+				const box = document.createElement("div");
+				box.className = "ve-img-selection";
+				box.hidden = true;
+				const dimBadge = document.createElement("div");
+				dimBadge.className = "ve-img-badge";
+				dimBadge.hidden = true;
+				box.appendChild(dimBadge);
+				const handleButtons = [];
+				for (const { pos, cursor } of HANDLES) {
+					const h = document.createElement("button");
+					h.type = "button";
+					h.setAttribute("form", "ve-no-form");
+					h.tabIndex = -1;
+					h.className = `ve-img-handle ve-img-handle--${pos}`;
+					h.dataset.handle = pos;
+					h.style.cursor = cursor;
+					h.setAttribute("aria-label", ctx.t("resizeImage", { handle: pos }));
+					h.addEventListener("pointerdown", onHandlePointerDown);
+					h.addEventListener("touchstart", preventTouchScroll, { passive: false });
+					box.appendChild(h);
+					handleButtons.push(h);
+				}
+				overlayHost.appendChild(box);
+				const imgToolbar = document.createElement("div");
+				imgToolbar.className = "ve-popover ve-img-toolbar";
+				imgToolbar.setAttribute("popover", "manual");
+				imgToolbar.setAttribute("role", "toolbar");
+				imgToolbar.setAttribute("aria-label", ctx.t("imageOptions"));
+				overlayHost.appendChild(imgToolbar);
+				function getEffectiveUploadUrl() {
+					return editor.getAttribute("upload-url")?.trim() || defaultUploadUrl;
+				}
+				function resolveUploadHandler() {
+					if (uploadHandler) return uploadHandler;
+					const url = getEffectiveUploadUrl();
+					return url ? createUrlUploadHandler(url) : null;
+				}
+				function syncImageMetric() {
+					const count = surface.querySelectorAll("img").length;
+					ctx.setMetric("images", count ? ctx.t("imageCount", { count }) : "");
+				}
+				function renderToolbar() {
+					if (!selectedImg) return;
+					if (altEditing) {
+						imgToolbar.innerHTML = `
+            <div role="group" class="ve-img-alt-form">
+              <input type="text" form="ve-no-form" class="ve-input ve-input--sm" name="alt" placeholder="${escapeAttr$1(ctx.t("altInputPlaceholder"))}" value="${escapeAttr$1(selectedImg.getAttribute("alt") || "")}" />
+              <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary" data-action="save-alt" title="${escapeAttr$1(ctx.t("saveAlt"))}">${ctx.icon("check", 14)}</button>
+              <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-action="cancel-alt" title="${escapeAttr$1(ctx.t("cancel"))}">${ctx.icon("x", 14)}</button>
+            </div>
+          `;
+						const input = imgToolbar.querySelector("input");
+						const saveAlt = () => {
+							if (!selectedImg || !ctx.isEditable()) return;
+							squire.saveUndoState();
+							const val = input.value.trim();
+							if (val) selectedImg.setAttribute("alt", val);
+							else selectedImg.removeAttribute("alt");
+							ctx.withInternalFocus(() => {
+								altEditing = false;
+								renderToolbar();
+								positionOverlay();
+								squire.focus();
+							});
+							ctx.notifyChange();
+						};
+						const cancelAlt = () => {
+							ctx.withInternalFocus(() => {
+								altEditing = false;
+								renderToolbar();
+								positionOverlay();
+								squire.focus();
+							});
+						};
+						imgToolbar.querySelector("[data-action=\"save-alt\"]").addEventListener("click", saveAlt);
+						imgToolbar.querySelector("[data-action=\"cancel-alt\"]").addEventListener("click", cancelAlt);
+						input.addEventListener("keydown", (e) => {
+							if (e.key === "Enter") {
+								e.preventDefault();
+								if (e.isComposing || e.keyCode === 229) return;
+								saveAlt();
+							} else if (e.key === "Escape") {
+								e.preventDefault();
+								cancelAlt();
+							}
+						});
+						requestAnimationFrame(() => input.focus());
+						return;
+					}
+					const currentAlign = selectedImg.getAttribute("data-align") || inferAlign(selectedImg);
+					const currentStyleWidth = selectedImg.style.width || "";
+					imgToolbar.innerHTML = `
+          <div class="ve-btn-group" role="group" aria-label="${escapeAttr$1(ctx.t("imageWidth"))}">
+            ${widthPresets.map((w) => `
+              <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text ${currentStyleWidth === w ? "is-active" : ""}" data-width="${w}" title="${escapeAttr$1(ctx.t("widthPreset", { width: w }))}">${w}</button>
+            `).join("")}
+          </div>
+          <span class="ve-sep"></span>
+          <div class="ve-btn-group" role="group" aria-label="${escapeAttr$1(ctx.t("imageAlignment"))}">
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ${currentAlign === "left" ? "is-active" : ""}" data-align="left" title="${escapeAttr$1(ctx.t("alignLeft"))}">${ctx.icon("alignLeft", 14)}</button>
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ${currentAlign === "center" ? "is-active" : ""}" data-align="center" title="${escapeAttr$1(ctx.t("alignCenter"))}">${ctx.icon("alignCenter", 14)}</button>
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ${currentAlign === "right" ? "is-active" : ""}" data-align="right" title="${escapeAttr$1(ctx.t("alignRight"))}">${ctx.icon("alignRight", 14)}</button>
+          </div>
+          <span class="ve-sep"></span>
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text ${selectedImg.getAttribute("alt") ? "is-active" : ""}" data-action="edit-alt" title="${escapeAttr$1(ctx.t("editAlt"))}">${escapeAttr$1(ctx.t("altButton"))}</button>
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--danger" data-action="delete" title="${escapeAttr$1(ctx.t("deleteImage"))}">${ctx.icon("trash", 14)}</button>
+        `;
+				}
+				imgToolbar.addEventListener("mousedown", (e) => {
+					if (e.target.closest("input")) return;
+					e.preventDefault();
+				});
+				imgToolbar.addEventListener("click", (e) => {
+					const btn = e.target.closest("button");
+					if (!btn || !selectedImg) return;
+					if (btn.dataset.width) setWidth(btn.dataset.width);
+					else if (btn.dataset.align) setAlignment(btn.dataset.align);
+					else if (btn.dataset.action === "edit-alt") {
+						altEditing = true;
+						renderToolbar();
+						positionOverlay();
+					} else if (btn.dataset.action === "delete") deleteSelectedImage();
+				});
+				function setWidth(widthValue) {
+					if (!selectedImg || !ctx.isEditable()) return;
+					squire.saveUndoState();
+					selectedImg.style.width = widthValue;
+					selectedImg.style.height = "auto";
+					selectedImg.removeAttribute("width");
+					selectedImg.removeAttribute("height");
+					renderToolbar();
+					positionOverlay();
+					ctx.notifyChange();
+				}
+				function setAlignment(align) {
+					if (!selectedImg || !ctx.isEditable()) return;
+					squire.saveUndoState();
+					selectedImg.setAttribute("data-align", align);
+					selectedImg.style.display = "block";
+					if (align === "center") {
+						selectedImg.style.marginLeft = "auto";
+						selectedImg.style.marginRight = "auto";
+					} else if (align === "right") {
+						selectedImg.style.marginLeft = "auto";
+						selectedImg.style.marginRight = "0";
+					} else {
+						selectedImg.style.marginLeft = "0";
+						selectedImg.style.marginRight = "auto";
+					}
+					renderToolbar();
+					positionOverlay();
+					ctx.notifyChange();
+				}
+				function getAlignment() {
+					if (!selectedImg) return null;
+					return selectedImg.getAttribute("data-align") || inferAlign(selectedImg);
+				}
+				function deleteSelectedImage() {
+					if (!selectedImg || !ctx.isEditable()) return;
+					const img = selectedImg;
+					squire.saveUndoState();
+					const parent = img.parentNode;
+					deselect();
+					img.remove();
+					if (parent instanceof Element && parent !== surface && !parent.textContent && !parent.querySelector("img, br")) parent.appendChild(document.createElement("br"));
+					squire.focus();
+					ctx.notifyChange();
+				}
+				function selectImage(img) {
+					if (!ctx.isEditable() || !img || !surface.contains(img)) return;
+					selectedImg = img;
+					altEditing = false;
+					box.hidden = false;
+					renderToolbar();
+					try {
+						if (!imgToolbar.matches(":popover-open")) imgToolbar.showPopover();
+					} catch {
+						imgToolbar.hidden = false;
+					}
+					positionOverlay();
+					requestAnimationFrame(() => {
+						if (selectedImg) positionOverlay();
+					});
+					ctx.syncUI();
+				}
+				function deselect() {
+					if (!selectedImg) return;
+					endDrag({ commit: false });
+					selectedImg = null;
+					altEditing = false;
+					box.hidden = true;
+					dimBadge.hidden = true;
+					try {
+						if (imgToolbar.matches(":popover-open")) imgToolbar.hidePopover();
+					} catch {
+						imgToolbar.hidden = true;
+					}
+					ctx.syncUI();
+				}
+				function positionOverlay() {
+					if (!selectedImg || !surface.contains(selectedImg)) {
+						deselect();
+						return;
+					}
+					const hostRect = overlayHost.getBoundingClientRect();
+					const imgRect = selectedImg.getBoundingClientRect();
+					box.style.top = `${imgRect.top - hostRect.top - overlayHost.clientTop + overlayHost.scrollTop}px`;
+					box.style.left = `${imgRect.left - hostRect.left - overlayHost.clientLeft + overlayHost.scrollLeft}px`;
+					box.style.width = `${imgRect.width}px`;
+					box.style.height = `${imgRect.height}px`;
+					const viewport = window.visualViewport;
+					const vpTop = viewport?.offsetTop ?? 0;
+					const vpLeft = viewport?.offsetLeft ?? 0;
+					const vpWidth = viewport?.width ?? window.innerWidth;
+					const vpHeight = viewport?.height ?? window.innerHeight;
+					imgToolbar.style.maxWidth = `${Math.max(0, Math.round(vpWidth - 16))}px`;
+					const tbRect = imgToolbar.getBoundingClientRect();
+					const gap = 8;
+					const minTop = vpTop + 8;
+					const maxTop = Math.max(minTop, vpTop + vpHeight - tbRect.height - 8);
+					let top = imgRect.top - tbRect.height - gap;
+					if (top < minTop) {
+						const below = imgRect.bottom + gap;
+						top = below <= maxTop ? below : Math.max(minTop, Math.min(maxTop, imgRect.top + 8));
+					} else if (top > maxTop) top = maxTop;
+					const minLeft = vpLeft + 8;
+					const maxLeft = Math.max(minLeft, vpLeft + vpWidth - tbRect.width - 8);
+					let left = imgRect.left + imgRect.width / 2 - tbRect.width / 2;
+					left = Math.max(minLeft, Math.min(left, maxLeft));
+					imgToolbar.style.top = `${Math.round(top)}px`;
+					imgToolbar.style.left = `${Math.round(left)}px`;
+				}
+				function onHandlePointerDown(e) {
+					if (!selectedImg || !ctx.isEditable()) return;
+					e.preventDefault();
+					e.stopPropagation();
+					const handle = e.currentTarget;
+					const pos = handle.dataset.handle ?? "";
+					const imgRect = selectedImg.getBoundingClientRect();
+					const surfaceStyle = getComputedStyle(surface);
+					const maxWidth = Math.max(minWidth, surface.clientWidth - parseFloat(surfaceStyle.paddingLeft) - parseFloat(surfaceStyle.paddingRight));
+					const ratio = selectedImg.naturalWidth && selectedImg.naturalHeight ? selectedImg.naturalWidth / selectedImg.naturalHeight : imgRect.width / (imgRect.height || 1);
+					squire.saveUndoState();
+					dragState = {
+						handle,
+						pos,
+						pointerId: e.pointerId,
+						startX: e.clientX,
+						startY: e.clientY,
+						startWidth: imgRect.width,
+						startHeight: imgRect.height,
+						maxWidth,
+						ratio
+					};
+					overlayHost.classList.add("is-resizing");
+					imgToolbar.style.visibility = "hidden";
+					window.addEventListener("touchmove", preventTouchScroll, { passive: false });
+					handle.setPointerCapture(e.pointerId);
+					handle.addEventListener("pointermove", onHandlePointerMove);
+					handle.addEventListener("pointerup", onHandlePointerUp);
+					handle.addEventListener("pointercancel", onHandlePointerUp);
+					dimBadge.hidden = false;
+					updateBadge(imgRect.width, imgRect.height, maxWidth);
+				}
+				function onHandlePointerMove(e) {
+					if (!dragState || !selectedImg) return;
+					e.preventDefault();
+					const dx = e.clientX - dragState.startX;
+					const dy = e.clientY - dragState.startY;
+					const { pos, startWidth, startHeight, maxWidth, ratio } = dragState;
+					let nextWidth = startWidth;
+					if (pos.includes("e")) nextWidth = startWidth + dx;
+					else if (pos.includes("w")) nextWidth = startWidth - dx;
+					else if (pos === "s") nextWidth = (startHeight + dy) * ratio;
+					else if (pos === "n") nextWidth = (startHeight - dy) * ratio;
+					if (pos === "se" || pos === "ne" || pos === "sw" || pos === "nw") {
+						const xDelta = pos.includes("e") ? dx : -dx;
+						const yDelta = pos.includes("s") ? dy : -dy;
+						const wFromX = startWidth + xDelta;
+						const wFromY = (startHeight + yDelta) * ratio;
+						nextWidth = Math.abs(xDelta) >= Math.abs(yDelta * ratio) ? wFromX : wFromY;
+					}
+					nextWidth = Math.round(Math.max(minWidth, Math.min(nextWidth, maxWidth)));
+					const nextHeight = Math.round(nextWidth / ratio);
+					selectedImg.style.width = `${nextWidth}px`;
+					selectedImg.style.height = "auto";
+					selectedImg.removeAttribute("width");
+					selectedImg.removeAttribute("height");
+					updateBadge(nextWidth, nextHeight, maxWidth);
+					positionOverlay();
+				}
+				function preventTouchScroll(e) {
+					e.preventDefault();
+				}
+				function endDrag({ commit = true } = {}) {
+					if (!dragState) return;
+					const { handle, pointerId } = dragState;
+					try {
+						handle.releasePointerCapture(pointerId);
+					} catch {}
+					handle.removeEventListener("pointermove", onHandlePointerMove);
+					handle.removeEventListener("pointerup", onHandlePointerUp);
+					handle.removeEventListener("pointercancel", onHandlePointerUp);
+					window.removeEventListener("touchmove", preventTouchScroll);
+					overlayHost.classList.remove("is-resizing");
+					imgToolbar.style.visibility = "";
+					dragState = null;
+					dimBadge.hidden = true;
+					if (commit) {
+						renderToolbar();
+						positionOverlay();
+						ctx.notifyChange();
+					}
+				}
+				function onHandlePointerUp() {
+					endDrag({ commit: true });
+				}
+				function updateBadge(w, h, maxWidth) {
+					const pct = Math.min(100, Math.round(w / maxWidth * 100));
+					dimBadge.textContent = ctx.t("imageSize", {
+						width: Math.round(w),
+						height: Math.round(h),
+						percent: pct
+					});
+				}
+				async function insertImageFile(file) {
+					if (!ctx.isEditable() || !file || !file.type.startsWith("image/")) return null;
+					ctx.setStatus(ctx.t("uploading", { name: file.name || "image" }));
+					try {
+						const uploader = resolveUploadHandler();
+						const src = uploader ? await uploader(file) : await fileToDataUrl(file);
+						if (!src || !isSafeUrl(src, "image")) throw new Error("Image URL rejected by sanitizer");
+						const alt = (file.name || "").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+						const img = squire.insertImage(src, {
+							alt,
+							style: "width: 75%; height: auto;"
+						});
+						ctx.setStatus("");
+						ctx.notifyChange();
+						if (img) {
+							const selectNow = () => selectImage(img);
+							if (img.complete) requestAnimationFrame(selectNow);
+							else img.addEventListener("load", selectNow, { once: true });
+						}
+						return img;
+					} catch (err) {
+						ctx.setStatus(err instanceof Error && err.message || ctx.t("uploadFailed"));
+						setTimeout(() => ctx.setStatus(""), 3e3);
+						return null;
+					}
+				}
+				function insertImage(url, alt = "") {
+					if (!ctx.isEditable() || !isSafeUrl(url, "image")) return null;
+					const img = squire.insertImage(url.trim(), {
+						alt: alt.trim(),
+						style: "width: 75%; height: auto;"
+					});
+					ctx.notifyChange();
+					if (img) {
+						const selectNow = () => selectImage(img);
+						if (img.complete) requestAnimationFrame(selectNow);
+						else img.addEventListener("load", selectNow, { once: true });
+					}
+					return img;
+				}
+				const imageGroup = imagePopover.querySelector("[data-image-form]");
+				const srcInput = imageGroup.querySelector("input[name=\"src\"]");
+				const altInput = imageGroup.querySelector("input[name=\"alt\"]");
+				const insertImageBtn = imagePopover.querySelector("[data-insert-image]");
+				function openPopover() {
+					if (!ctx.isEditable()) return;
+					savedRange = ctx.saveSelection();
+					srcInput.value = "";
+					altInput.value = "";
+					ctx.showPopover(imagePopover, editorToolbar.querySelector("[data-cmd=\"image\"]"));
+					requestAnimationFrame(() => srcInput.focus({ preventScroll: true }));
+				}
+				function closePopover() {
+					ctx.withInternalFocus(() => {
+						ctx.hidePopover(imagePopover);
+						ctx.restoreSelection(savedRange);
+						savedRange = null;
+					});
+				}
+				const submitImage = () => {
+					if (!srcInput.reportValidity()) return;
+					const src = srcInput.value.trim();
+					const alt = altInput.value.trim();
+					if (!isSafeUrl(src, "image")) return;
+					ctx.withInternalFocus(() => {
+						ctx.hidePopover(imagePopover);
+						ctx.restoreSelection(savedRange);
+						savedRange = null;
+					});
+					insertImage(src, alt);
+					srcInput.value = "";
+					altInput.value = "";
+				};
+				insertImageBtn.addEventListener("click", submitImage);
+				imageGroup.addEventListener("keydown", (e) => {
+					if (e.key === "Enter" && (e.target === srcInput || e.target === altInput)) {
+						e.preventDefault();
+						if (e.isComposing || e.keyCode === 229) return;
+						submitImage();
+					}
+				});
+				imagePopover.querySelector("[data-pick-file]").addEventListener("click", () => {
+					ctx.withInternalFocus(() => {
+						ctx.hidePopover(imagePopover);
+						fileInput.value = "";
+						fileInput.click();
+					});
+				});
+				imagePopover.querySelector("[data-close-popover]").addEventListener("click", closePopover);
+				fileInput.addEventListener("change", () => {
+					const file = fileInput.files?.[0];
+					if (!file) return;
+					ctx.restoreSelection(savedRange);
+					savedRange = null;
+					insertImageFile(file);
+				});
+				function findImageOnlyBlock() {
+					const node = squire.getSelection()?.commonAncestorContainer;
+					const block = (node instanceof Element ? node : node?.parentElement)?.closest("p, div, figure");
+					if (!block || block === surface || !surface.contains(block)) return null;
+					const imgs = block.querySelectorAll("img");
+					if (imgs.length === 1 && !(block.textContent || "").trim()) return imgs[0];
+					return null;
+				}
+				function onSurfaceClick(e) {
+					if (!ctx.isEditable()) {
+						if (selectedImg) deselect();
+						return;
+					}
+					const img = e.target.closest("img");
+					if (img && surface.contains(img)) {
+						e.preventDefault();
+						selectImage(img);
+					} else if (selectedImg) deselect();
+				}
+				function onDocPointerDown(e) {
+					if (!selectedImg) return;
+					const path = e.composedPath();
+					if (path.includes(selectedImg) || path.includes(box) || path.includes(imgToolbar)) return;
+					if (path.includes(editorToolbar)) {
+						if (e.target?.closest("button[data-cmd^=align]")) return;
+					}
+					deselect();
+				}
+				function onDocKeyDown(e) {
+					if (!selectedImg || altEditing) return;
+					if (e.key === "Escape") {
+						e.preventDefault();
+						deselect();
+						squire.focus();
+					} else if (e.key === "Backspace" || e.key === "Delete") {
+						e.preventDefault();
+						deleteSelectedImage();
+					} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+						e.preventDefault();
+						const img = selectedImg;
+						const range = document.createRange();
+						if (e.key === "ArrowLeft") range.setStartBefore(img);
+						else range.setStartAfter(img);
+						range.collapse(true);
+						deselect();
+						squire.setSelection(range).focus();
+					}
+				}
+				function onPasteImage(e) {
+					if (!allowPaste || !ctx.isEditable()) return;
+					const items = e.detail?.clipboardData?.items;
+					if (!items) return;
+					for (const item of items) if (item.type && item.type.startsWith("image/")) {
+						const file = item.getAsFile();
+						if (file) {
+							insertImageFile(file);
+							return;
+						}
+					}
+				}
+				function onDragOver(e) {
+					if (!allowDrop || !ctx.isEditable() || !e.dataTransfer?.types?.includes("Files")) return;
+					e.preventDefault();
+					surface.classList.add("ve-drag-over");
+				}
+				function onDragLeave(e) {
+					if (!surface.contains(e.relatedTarget)) surface.classList.remove("ve-drag-over");
+				}
+				function onDrop(e) {
+					surface.classList.remove("ve-drag-over");
+					const files = Array.from(e.dataTransfer?.files || []).filter((f) => f.type.startsWith("image/"));
+					if (!files.length) return;
+					e.preventDefault();
+					e.stopPropagation();
+					if (!allowDrop || !ctx.isEditable()) return;
+					deselect();
+					for (const file of files) insertImageFile(file);
+				}
+				const onViewportChange = () => {
+					if (selectedImg) positionOverlay();
+				};
+				const ro = new ResizeObserver(() => {
+					if (selectedImg) positionOverlay();
+				});
+				ro.observe(surface);
+				surface.addEventListener("click", onSurfaceClick);
+				surface.addEventListener("dragover", onDragOver);
+				surface.addEventListener("dragleave", onDragLeave);
+				surface.addEventListener("drop", onDrop);
+				squire.addEventListener("pasteImage", onPasteImage);
+				document.addEventListener("pointerdown", onDocPointerDown, true);
+				document.addEventListener("keydown", onDocKeyDown, true);
+				window.addEventListener("scroll", onViewportChange, true);
+				window.addEventListener("resize", onViewportChange);
+				window.visualViewport?.addEventListener("resize", onViewportChange);
+				window.visualViewport?.addEventListener("scroll", onViewportChange);
+				ctx.onBeforeExec((command) => {
+					if (command === "alignLeft" || command === "alignCenter" || command === "alignRight") {
+						const align = command === "alignCenter" ? "center" : command === "alignRight" ? "right" : "left";
+						const targetImg = selectedImg || findImageOnlyBlock();
+						if (targetImg) {
+							if (!selectedImg) selectImage(targetImg);
+							setAlignment(align);
+							return true;
+						}
+					}
+					return false;
+				});
+				ctx.onActiveState(() => {
+					const align = getAlignment();
+					if (!align) return;
+					return {
+						alignLeft: align === "left",
+						alignCenter: align === "center",
+						alignRight: align === "right"
+					};
+				});
+				ctx.onEditableChange(() => {
+					if (!ctx.isEditable()) deselect();
+				});
+				ctx.onContentChange(() => {
+					if (selectedImg && !surface.contains(selectedImg)) deselect();
+					syncImageMetric();
+				});
+				ctx.onRefresh(() => {
+					applyLabels(imagePopover, ctx.t);
+					imgToolbar.setAttribute("aria-label", ctx.t("imageOptions"));
+					for (const h of handleButtons) h.setAttribute("aria-label", ctx.t("resizeImage", { handle: h.dataset.handle ?? "" }));
+					if (selectedImg) renderToolbar();
+					syncImageMetric();
+				});
+				syncImageMetric();
+				return {
+					api: {
+						insertImage,
+						insertImageFile,
+						openPopover,
+						closePopover,
+						selectImage,
+						deselect,
+						getSelectedImage: () => selectedImg,
+						setAlignment,
+						getAlignment,
+						setWidth,
+						setUpload(handler) {
+							if (typeof handler !== "function") throw new TypeError("setUpload() requires a function. Use unsetUpload() to clear.");
+							uploadHandler = handler;
+						},
+						unsetUpload() {
+							uploadHandler = null;
+						},
+						getUpload: () => uploadHandler,
+						setUploadUrl(url) {
+							editor.setAttribute("upload-url", url);
+						},
+						unsetUploadUrl() {
+							defaultUploadUrl = null;
+							editor.removeAttribute("upload-url");
+						},
+						getUploadUrl: () => getEffectiveUploadUrl()
+					},
+					destroy() {
+						deselect();
+						ctx.hidePopover(imagePopover);
+						ctx.setMetric("images", "");
+						ro.disconnect();
+						surface.removeEventListener("click", onSurfaceClick);
+						surface.removeEventListener("dragover", onDragOver);
+						surface.removeEventListener("dragleave", onDragLeave);
+						surface.removeEventListener("drop", onDrop);
+						squire.removeEventListener("pasteImage", onPasteImage);
+						document.removeEventListener("pointerdown", onDocPointerDown, true);
+						document.removeEventListener("keydown", onDocKeyDown, true);
+						window.removeEventListener("scroll", onViewportChange, true);
+						window.removeEventListener("resize", onViewportChange);
+						window.visualViewport?.removeEventListener("resize", onViewportChange);
+						window.visualViewport?.removeEventListener("scroll", onViewportChange);
+						box.remove();
+						imgToolbar.remove();
+						imagePopover.remove();
+						fileInput.remove();
+					}
+				};
+			}
+		};
+	}
+	// src/plugins/link.ts
+	/**
+	* Built-in Link plugin: toolbar button, `Mod+K` shortcut, link popover,
+	* click-on-link editing, Ctrl/Cmd+click opening, and `makeLink` / `removeLink` commands.
+	*/
+	/** Create the built-in link plugin. */
+	function linkPlugin(options = {}) {
+		const target = options.target ?? "_blank";
+		const rel = options.rel ?? "noopener noreferrer";
+		return {
+			name: "link",
+			sanitize: {
+				tags: ["A"],
+				attrs: { A: [
+					"href",
+					"title",
+					"target",
+					"rel"
+				] }
+			},
+			shortcuts: { link: ["Mod+K"] },
+			buttons: [{
+				name: "link",
+				labelKey: "link",
+				icon: "link",
+				isActive(editor) {
+					return Boolean(editor.getSquire()?.hasFormat("A"));
+				},
+				run(editor) {
+					editor.getPlugin("link")?.openPopover();
+				}
+			}],
+			commands: {
+				makeLink: { run(editor, arg) {
+					if (typeof arg === "string") editor.getPlugin("link")?.makeLink(arg);
+				} },
+				removeLink: { run(editor) {
+					editor.getPlugin("link")?.removeLink();
+				} }
+			},
+			setup(ctx) {
+				const { squire, root, surface, toolbar } = ctx;
+				let savedRange = null;
+				let linkRange = null;
+				let stopOutsideClose = null;
+				const linkPopover = document.createElement("div");
+				linkPopover.className = "ve-popover ve-form-popover";
+				linkPopover.setAttribute("popover", "auto");
+				linkPopover.setAttribute("data-link-popover", "");
+				linkPopover.innerHTML = `
+        <div role="group" class="ve-popover-form" data-link-form>
+          <label class="ve-field">
+            <span data-ve-text="linkUrl"></span>
+            <input type="url" form="ve-no-form" class="ve-input" name="href" data-ve-placeholder="linkUrlPlaceholder" required />
+          </label>
+          <div class="ve-popover-actions">
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--danger ve-btn--text" data-remove-link data-ve-text="removeLink" hidden></button>
+            <span class="ve-spacer"></span>
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
+            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-apply-link data-ve-text="apply"></button>
+          </div>
+        </div>
+      `;
+				applyLabels(linkPopover, ctx.t);
+				root.append(linkPopover);
+				const hrefInput = linkPopover.querySelector("[data-link-form]").querySelector("input[name=\"href\"]");
+				const applyLinkBtn = linkPopover.querySelector("[data-apply-link]");
+				const removeLinkBtn = linkPopover.querySelector("[data-remove-link]");
+				function getSelectedLink() {
+					const node = squire.getSelection()?.commonAncestorContainer;
+					const anchor = (node instanceof Element ? node : node?.parentElement)?.closest("a");
+					return anchor && surface.contains(anchor) ? anchor : null;
+				}
+				function restoreLinkRange() {
+					const range = linkRange;
+					linkRange = null;
+					if (range) {
+						savedRange = null;
+						try {
+							squire.setSelection(range).focus();
+							return;
+						} catch {}
+					}
+					ctx.restoreSelection(savedRange);
+					savedRange = null;
+				}
+				function makeLink(url) {
+					if (!ctx.isEditable()) return;
+					const href = url.trim();
+					if (!href || !isSafeUrl(href, "link")) return;
+					const attrs = {};
+					if (target) attrs.target = target;
+					if (rel) attrs.rel = rel;
+					squire.makeLink(href, attrs);
+					ctx.notifyChange();
+				}
+				function removeLink() {
+					if (!ctx.isEditable()) return;
+					squire.removeLink();
+					ctx.notifyChange();
+				}
+				function closeLinkPopoverOutside(anchor) {
+					stopOutsideClose?.();
+					const onSelectionChange = () => {
+						if (linkPopover.contains(document.activeElement)) return;
+						const node = squire.getSelection()?.startContainer;
+						if (!node || !anchor.isConnected || !anchor.contains(node)) ctx.hidePopover(linkPopover);
+					};
+					const onToggle = (e) => {
+						if (e.newState !== "closed") return;
+						cleanup();
+					};
+					const cleanup = () => {
+						document.removeEventListener("selectionchange", onSelectionChange);
+						linkPopover.removeEventListener("toggle", onToggle);
+						stopOutsideClose = null;
+					};
+					stopOutsideClose = cleanup;
+					document.addEventListener("selectionchange", onSelectionChange);
+					linkPopover.addEventListener("toggle", onToggle);
+				}
+				function openPopoverInternal({ anchor, focus = true } = {}) {
+					if (!ctx.isEditable()) return;
+					const selection = squire.getSelection();
+					savedRange = focus ? selection?.cloneRange() || null : null;
+					const link = anchor ?? getSelectedLink();
+					linkRange = null;
+					if (link && (anchor || !selection || selection.collapsed)) {
+						const range = document.createRange();
+						range.selectNodeContents(link);
+						linkRange = range;
+					}
+					const existingHref = link?.getAttribute("href") || "";
+					hrefInput.value = existingHref;
+					removeLinkBtn.hidden = !existingHref;
+					ctx.showPopover(linkPopover, anchor ?? toolbar.querySelector("[data-cmd=\"link\"]"));
+					if (focus) requestAnimationFrame(() => {
+						hrefInput.focus({ preventScroll: true });
+						hrefInput.select();
+					});
+					else if (anchor) closeLinkPopoverOutside(anchor);
+				}
+				function closePopover() {
+					stopOutsideClose?.();
+					ctx.withInternalFocus(() => {
+						ctx.hidePopover(linkPopover);
+						linkRange = null;
+						ctx.restoreSelection(savedRange);
+						savedRange = null;
+					});
+				}
+				const submitLink = () => {
+					if (!hrefInput.reportValidity()) return;
+					const href = hrefInput.value.trim();
+					if (!isSafeUrl(href, "link")) return;
+					ctx.withInternalFocus(() => {
+						ctx.hidePopover(linkPopover);
+						restoreLinkRange();
+					});
+					makeLink(href);
+				};
+				applyLinkBtn.addEventListener("click", submitLink);
+				hrefInput.addEventListener("keydown", (e) => {
+					if (e.key === "Enter") {
+						e.preventDefault();
+						if (e.isComposing || e.keyCode === 229) return;
+						submitLink();
+					}
+				});
+				removeLinkBtn.addEventListener("click", () => {
+					ctx.withInternalFocus(() => {
+						ctx.hidePopover(linkPopover);
+						restoreLinkRange();
+					});
+					removeLink();
+				});
+				linkPopover.querySelector("[data-close-popover]").addEventListener("click", closePopover);
+				const onSurfaceClick = (e) => {
+					if (e.button !== 0 || ctx.isDisabled()) return;
+					const anchor = e.target.closest?.("a[href]");
+					if (!anchor || !surface.contains(anchor)) return;
+					if (e.ctrlKey || e.metaKey) {
+						e.preventDefault();
+						const href = anchor.getAttribute("href") || "";
+						if (isSafeUrl(href, "link")) window.open(href, "_blank", "noopener,noreferrer");
+						return;
+					}
+					if (ctx.isReadOnly()) return;
+					requestAnimationFrame(() => {
+						const selection = document.getSelection();
+						const node = selection?.anchorNode;
+						if (!selection?.isCollapsed || !node || !anchor.isConnected || !anchor.contains(node)) return;
+						openPopoverInternal({
+							anchor,
+							focus: false
+						});
+					});
+				};
+				surface.addEventListener("click", onSurfaceClick);
+				ctx.onRefresh(() => {
+					applyLabels(linkPopover, ctx.t);
+				});
+				return {
+					api: {
+						openPopover: () => openPopoverInternal(),
+						closePopover,
+						makeLink,
+						removeLink,
+						getSelectedLink
+					},
+					destroy() {
+						stopOutsideClose?.();
+						ctx.hidePopover(linkPopover);
+						surface.removeEventListener("click", onSurfaceClick);
+						linkPopover.remove();
+					}
+				};
+			}
+		};
+	}
+	// src/plugins/find.ts
+	/**
+	* Built-in Find & Replace plugin powered by the native CSS Custom Highlight API
+	* (`CSS.highlights` + `::highlight(...)`). Highlights matches in the paint layer
+	* without mutating `contenteditable`.
+	*/
+	const SUPPORTS_HIGHLIGHTS = typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
+	/** Create the built-in Find & Replace plugin. */
+	function findPlugin() {
+		return {
+			name: "find",
+			shortcuts: { find: ["Mod+F"] },
+			buttons: [{
+				name: "find",
+				labelKey: "find",
+				icon: "search",
+				allowReadOnly: true,
+				run(editor) {
+					editor.getPlugin("find")?.toggle();
+				},
+				onShortcut(editor) {
+					editor.getPlugin("find")?.open();
+				}
+			}],
+			setup(ctx) {
+				const { surface, barSlot, squire } = ctx;
+				const bar = document.createElement("div");
+				bar.className = "ve-find-bar";
+				bar.hidden = true;
+				bar.innerHTML = `
+        <div class="ve-find-row">
+          <input type="search" form="ve-no-form" class="ve-input ve-input--sm" data-find-input data-ve-placeholder="findPlaceholder" data-ve-aria-label="findLabel" />
+          <span class="ve-find-count" data-find-count></span>
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="prev" data-ve-title="previousMatch" data-ve-aria-label="previousMatch">↑</button>
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="next" data-ve-title="nextMatch" data-ve-aria-label="nextMatch">↓</button>
+          <input type="text" form="ve-no-form" class="ve-input ve-input--sm" data-replace-input data-ve-placeholder="replacePlaceholder" data-ve-aria-label="replaceLabel" />
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace" data-ve-text="replace"></button>
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-action="replace-all" data-ve-text="replaceAll"></button>
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-action="close" data-ve-title="close" data-ve-aria-label="close">${ctx.icon("x", 14)}</button>
+        </div>
+      `;
+				applyLabels(bar, ctx.t);
+				barSlot.appendChild(bar);
+				const findInput = bar.querySelector("[data-find-input]");
+				const replaceInput = bar.querySelector("[data-replace-input]");
+				const replaceBtn = bar.querySelector("[data-action=\"replace\"]");
+				const replaceAllBtn = bar.querySelector("[data-action=\"replace-all\"]");
+				const countEl = bar.querySelector("[data-find-count]");
+				const zeroCount = () => ctx.t("matchCount", {
+					current: 0,
+					total: 0
+				});
+				countEl.textContent = zeroCount();
+				function syncEditable() {
+					const editable = ctx.isEditable();
+					replaceInput.disabled = !editable;
+					replaceBtn.disabled = !editable;
+					replaceAllBtn.disabled = !editable;
+				}
+				syncEditable();
+				let matches = [];
+				let activeIndex = -1;
+				function clearHighlights() {
+					if (!SUPPORTS_HIGHLIGHTS) return;
+					CSS.highlights.delete("ve-find");
+					CSS.highlights.delete("ve-find-active");
+				}
+				function computeMatches() {
+					clearHighlights();
+					matches = [];
+					const query = findInput.value;
+					if (!query) {
+						activeIndex = -1;
+						countEl.textContent = zeroCount();
+						return;
+					}
+					const needle = query.toLowerCase();
+					const walker = document.createTreeWalker(surface, NodeFilter.SHOW_TEXT);
+					let node;
+					while (node = walker.nextNode()) {
+						const haystack = (node.nodeValue || "").toLowerCase();
+						let idx = 0;
+						while ((idx = haystack.indexOf(needle, idx)) !== -1) {
+							const range = new Range();
+							range.setStart(node, idx);
+							range.setEnd(node, idx + needle.length);
+							matches.push(range);
+							idx += needle.length;
+						}
+					}
+					if (matches.length === 0) activeIndex = -1;
+					else if (activeIndex < 0 || activeIndex >= matches.length) activeIndex = 0;
+					paintHighlights();
+				}
+				function paintHighlights() {
+					countEl.textContent = matches.length ? ctx.t("matchCount", {
+						current: activeIndex + 1,
+						total: matches.length
+					}) : zeroCount();
+					if (!SUPPORTS_HIGHLIGHTS || matches.length === 0) return;
+					const all = new Highlight(...matches);
+					CSS.highlights.set("ve-find", all);
+					if (activeIndex >= 0 && matches[activeIndex]) {
+						CSS.highlights.set("ve-find-active", new Highlight(matches[activeIndex]));
+						const rect = matches[activeIndex].getBoundingClientRect();
+						if (rect.top < 0 || rect.bottom > window.innerHeight) matches[activeIndex].startContainer.parentElement?.scrollIntoView({
+							block: "nearest",
+							behavior: "smooth"
+						});
+					}
+				}
+				function step(delta) {
+					if (!matches.length) return;
+					activeIndex = (activeIndex + delta + matches.length) % matches.length;
+					paintHighlights();
+				}
+				function replaceCurrent() {
+					if (!ctx.isEditable() || activeIndex < 0 || !matches[activeIndex]) return;
+					const replacement = replaceInput.value;
+					squire.saveUndoState();
+					computeMatches();
+					const range = matches[activeIndex];
+					range.deleteContents();
+					if (replacement) range.insertNode(document.createTextNode(replacement));
+					surface.normalize();
+					ctx.notifyChange();
+					computeMatches();
+				}
+				function replaceAll() {
+					if (!ctx.isEditable() || !matches.length) return;
+					const replacement = replaceInput.value;
+					squire.saveUndoState();
+					computeMatches();
+					for (let i = matches.length - 1; i >= 0; i -= 1) {
+						const range = matches[i];
+						range.deleteContents();
+						if (replacement) range.insertNode(document.createTextNode(replacement));
+					}
+					surface.normalize();
+					ctx.notifyChange();
+					computeMatches();
+				}
+				function open() {
+					syncEditable();
+					bar.hidden = false;
+					const selected = window.getSelection()?.toString().trim();
+					if (selected && !selected.includes("\n")) findInput.value = selected;
+					computeMatches();
+					findInput.focus();
+					findInput.select();
+				}
+				function close() {
+					ctx.withInternalFocus(() => {
+						bar.hidden = true;
+						clearHighlights();
+						matches = [];
+						activeIndex = -1;
+						if (ctx.isEditable()) squire.focus();
+						else surface.focus();
+					});
+				}
+				function toggle() {
+					if (bar.hidden) open();
+					else close();
+				}
+				findInput.addEventListener("input", () => computeMatches());
+				findInput.addEventListener("keydown", (e) => {
+					if (e.key === "Enter") {
+						e.preventDefault();
+						if (e.isComposing || e.keyCode === 229) return;
+						step(e.shiftKey ? -1 : 1);
+					} else if (e.key === "Escape") {
+						e.preventDefault();
+						close();
+					}
+				});
+				replaceInput.addEventListener("keydown", (e) => {
+					if (e.key === "Enter") {
+						e.preventDefault();
+						if (e.isComposing || e.keyCode === 229) return;
+						replaceCurrent();
+					} else if (e.key === "Escape") {
+						e.preventDefault();
+						close();
+					}
+				});
+				bar.addEventListener("click", (e) => {
+					const btn = e.target.closest("button[data-action]");
+					if (!btn) return;
+					switch (btn.dataset.action) {
+						case "prev":
+							step(-1);
+							break;
+						case "next":
+							step(1);
+							break;
+						case "replace":
+							replaceCurrent();
+							break;
+						case "replace-all":
+							replaceAll();
+							break;
+						case "close": close();
+					}
+				});
+				ctx.onContentChange(() => {
+					if (!bar.hidden && findInput.value) computeMatches();
+				});
+				ctx.onEditableChange(syncEditable);
+				ctx.onRefresh(() => {
+					applyLabels(bar, ctx.t);
+					if (matches.length) countEl.textContent = ctx.t("matchCount", {
+						current: activeIndex + 1,
+						total: matches.length
+					});
+					else countEl.textContent = zeroCount();
+				});
+				return {
+					api: {
+						open,
+						close,
+						toggle
+					},
+					destroy() {
+						clearHighlights();
+						bar.remove();
+					}
+				};
+			}
+		};
+	}
+	// src/plugins/bubble-menu.ts
+	const SUPPORTS_ANCHOR = typeof CSS !== "undefined" && CSS.supports("anchor-name: --a");
+	let anchorCounter = 0;
+	/** Commands that open a popover or panel: the menu closes instead of following the selection. */
+	const OPENS_UI = /* @__PURE__ */ new Set([
+		"link",
+		"image",
+		"find"
+	]);
+	/** Create the built-in selection bubble menu plugin. */
+	function bubbleMenuPlugin(options = {}) {
+		const defaultItems = options.items ? [...options.items] : [...DEFAULT_BUBBLE_MENU];
+		return {
+			name: "bubbleMenu",
+			setup(ctx) {
+				const { editor, squire, surface, overlayHost, toolbar: editorToolbar } = ctx;
+				const anchorName = `--ve-sel-anchor-${++anchorCounter}`;
+				const anchor = document.createElement("div");
+				anchor.className = "ve-virtual-anchor";
+				if (SUPPORTS_ANCHOR) anchor.style.setProperty("anchor-name", anchorName);
+				overlayHost.appendChild(anchor);
+				const menu = document.createElement("div");
+				menu.className = "ve-popover ve-bubble-menu";
+				menu.setAttribute("popover", "manual");
+				menu.setAttribute("role", "toolbar");
+				menu.setAttribute("aria-label", ctx.t("bubbleMenu"));
+				if (SUPPORTS_ANCHOR) menu.style.setProperty("position-anchor", anchorName);
+				let empty = false;
+				let visible = false;
+				let rafId = 0;
+				function getItems() {
+					return parseLayoutAttribute(editor.getAttribute("bubble-menu")) ?? [...defaultItems];
+				}
+				function refresh() {
+					const html = ctx.renderToolbarItems(getItems(), 14).trim();
+					empty = !html;
+					menu.innerHTML = html;
+					menu.setAttribute("aria-label", ctx.t("bubbleMenu"));
+					if (empty) hide();
+					else if (visible) ctx.syncButtons(menu);
+				}
+				refresh();
+				overlayHost.appendChild(menu);
+				menu.addEventListener("mousedown", (e) => {
+					e.preventDefault();
+				});
+				menu.addEventListener("click", (e) => {
+					const btn = e.target.closest("button[data-cmd]");
+					const cmd = btn?.dataset.cmd;
+					if (!cmd || btn?.disabled) return;
+					if (OPENS_UI.has(cmd)) hide();
+					editor.exec(cmd);
+					if (OPENS_UI.has(cmd)) return;
+					ctx.syncButtons(menu);
+					scheduleUpdate();
+				});
+				function show() {
+					if (surface.closest("dialog.ve-fullscreen[open]")) return hide();
+					if (!visible) {
+						visible = true;
+						try {
+							if (!menu.matches(":popover-open")) menu.showPopover();
+						} catch {
+							menu.hidden = false;
+						}
+					}
+				}
+				function hide() {
+					if (visible) {
+						visible = false;
+						try {
+							if (menu.matches(":popover-open")) menu.hidePopover();
+						} catch {
+							menu.hidden = true;
+						}
+					}
+				}
+				function update() {
+					const imageSelected = Boolean(editor.getPlugin("image")?.getSelectedImage());
+					if (empty || imageSelected || surface.closest("dialog.ve-fullscreen[open]")) {
+						hide();
+						return;
+					}
+					const sel = window.getSelection();
+					if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+						hide();
+						return;
+					}
+					const range = sel.getRangeAt(0);
+					if (!surface.contains(range.commonAncestorContainer)) {
+						hide();
+						return;
+					}
+					const text = sel.toString();
+					if (!text || !text.trim()) {
+						hide();
+						return;
+					}
+					const rect = range.getBoundingClientRect();
+					if (!rect || rect.width === 0 && rect.height === 0) {
+						hide();
+						return;
+					}
+					ctx.syncButtons(menu);
+					const touch = window.matchMedia("(pointer: coarse)").matches;
+					const viewport = window.visualViewport;
+					const vpLeft = viewport?.offsetLeft ?? 0;
+					const vpWidth = viewport?.width ?? window.innerWidth;
+					const topEdge = (viewport?.offsetTop ?? 0) + 8;
+					const bottomEdge = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - 8;
+					if (rect.bottom < topEdge || rect.top > bottomEdge) {
+						hide();
+						return;
+					}
+					let minTop = topEdge;
+					if (!editorToolbar.hidden) {
+						const tbRect = editorToolbar.getBoundingClientRect();
+						if (tbRect.height > 0 && tbRect.bottom > minTop && tbRect.top < rect.top) minTop = tbRect.bottom + 4;
+					}
+					if (SUPPORTS_ANCHOR && !touch) {
+						menu.style.setProperty("position-anchor", anchorName);
+						menu.style.top = "";
+						menu.style.left = "";
+						anchor.style.top = `${rect.top}px`;
+						anchor.style.left = `${rect.left}px`;
+						anchor.style.width = `${Math.max(1, rect.width)}px`;
+						anchor.style.height = `${Math.max(1, rect.height)}px`;
+						show();
+						const menuHeight = menu.getBoundingClientRect().height || 38;
+						const wouldOverlapAbove = rect.top - menuHeight - 8 < minTop;
+						const fitsBelow = rect.bottom + 8 + menuHeight <= bottomEdge;
+						menu.classList.toggle("is-flipped", wouldOverlapAbove && fitsBelow);
+					} else {
+						menu.style.removeProperty("position-anchor");
+						menu.classList.remove("is-flipped");
+						show();
+						const menuRect = menu.getBoundingClientRect();
+						let top = touch ? rect.bottom + 32 : rect.top - menuRect.height - 8;
+						if (!touch && top < minTop) top = rect.bottom + 8;
+						if (top < topEdge) top = rect.bottom + 8;
+						top = Math.max(topEdge, Math.min(top, bottomEdge - menuRect.height));
+						const minLeft = vpLeft + 8;
+						const maxLeft = Math.max(minLeft, vpLeft + vpWidth - menuRect.width - 8);
+						let left = rect.left + rect.width / 2 - menuRect.width / 2;
+						left = Math.max(minLeft, Math.min(left, maxLeft));
+						menu.style.top = `${Math.round(top)}px`;
+						menu.style.left = `${Math.round(left)}px`;
+					}
+				}
+				function scheduleUpdate() {
+					cancelAnimationFrame(rafId);
+					rafId = requestAnimationFrame(update);
+				}
+				const onBlur = () => hide();
+				document.addEventListener("selectionchange", scheduleUpdate);
+				window.addEventListener("scroll", scheduleUpdate, true);
+				window.addEventListener("resize", scheduleUpdate);
+				window.visualViewport?.addEventListener("resize", scheduleUpdate);
+				window.visualViewport?.addEventListener("scroll", scheduleUpdate);
+				squire.addEventListener("blur", onBlur);
+				ctx.onAttributeChange("bubble-menu", refresh);
+				ctx.onRefresh(refresh);
+				return {
+					api: {
+						setItems(items) {
+							const joined = items.join(" ").trim();
+							editor.setAttribute("bubble-menu", joined === "" ? "none" : joined);
+							refresh();
+						},
+						unsetItems() {
+							editor.removeAttribute("bubble-menu");
+							refresh();
+						},
+						getItems,
+						hide,
+						update: scheduleUpdate
+					},
+					destroy() {
+						cancelAnimationFrame(rafId);
+						hide();
+						document.removeEventListener("selectionchange", scheduleUpdate);
+						window.removeEventListener("scroll", scheduleUpdate, true);
+						window.removeEventListener("resize", scheduleUpdate);
+						window.visualViewport?.removeEventListener("resize", scheduleUpdate);
+						window.visualViewport?.removeEventListener("scroll", scheduleUpdate);
+						squire.removeEventListener("blur", onBlur);
+						anchor.remove();
+						menu.remove();
+					}
+				};
+			}
+		};
+	}
+	// src/plugins/mobile-fullscreen.ts
+	const INTERNAL_EVENTS$1 = [
+		"input",
+		"change",
+		"beforeinput",
+		"submit",
+		"invalid"
+	];
+	/** Create the built-in mobile fullscreen plugin. */
+	function mobileFullscreenPlugin(options = {}) {
+		const mediaQuery = options.mediaQuery ?? "(width < 640px) and (pointer: coarse)";
+		return {
+			name: "mobileFullscreen",
+			defaultEnabled: false,
+			setup(ctx) {
+				const { editor: host, root, surface, squire, toolbar } = ctx;
+				const mobile = window.matchMedia(mediaQuery);
+				const dialog = document.createElement("dialog");
+				dialog.className = "ve-fullscreen";
+				dialog.setAttribute("data-ignore", "");
+				const stopInternal = (event) => event.stopPropagation();
+				for (const type of INTERNAL_EVENTS$1) dialog.addEventListener(type, stopInternal);
+				const bar = document.createElement("div");
+				bar.className = "ve-fullscreen-bar";
+				const title = document.createElement("h1");
+				const toggle = document.createElement("button");
+				toggle.type = "button";
+				toggle.setAttribute("form", "ve-no-form");
+				toggle.className = "ve-btn ve-btn--text";
+				bar.append(title, toggle);
+				root.prepend(bar);
+				const preview = document.createElement("div");
+				preview.className = "ve-mobile-preview";
+				preview.setAttribute("data-ignore", "");
+				const content = document.createElement("div");
+				content.className = "ve-prose ve-preview-content";
+				const edit = document.createElement("button");
+				edit.type = "button";
+				edit.setAttribute("form", "ve-no-form");
+				edit.className = "ve-btn ve-btn--text ve-preview-edit";
+				edit.setAttribute("aria-haspopup", "dialog");
+				preview.append(content, edit);
+				root.before(preview);
+				host.append(dialog);
+				const addedAttr = !host.hasAttribute("mobile-fullscreen");
+				if (addedAttr) host.setAttribute("mobile-fullscreen", "");
+				let slot = null;
+				let destroyed = false;
+				let openFrame = 0;
+				let previewHTML = null;
+				let previewPlaceholder = "";
+				const viewport = window.visualViewport;
+				const canStayOpen = () => !ctx.isDisabled() && !ctx.isReadOnly();
+				const enabled = () => canStayOpen() && mobile.matches;
+				function syncToolbarScroll() {
+					if (!dialog.open) {
+						toolbar.removeAttribute("data-scroll-left");
+						toolbar.removeAttribute("data-scroll-right");
+						return;
+					}
+					const overflow = toolbar.scrollWidth - toolbar.clientWidth > 1;
+					toolbar.toggleAttribute("data-scroll-left", overflow && toolbar.scrollLeft > 1);
+					toolbar.toggleAttribute("data-scroll-right", overflow && toolbar.scrollLeft + toolbar.clientWidth < toolbar.scrollWidth - 1);
+				}
+				function bookmark() {
+					const { startContainer, startOffset, endContainer, endOffset } = squire.getSelection();
+					return () => {
+						if (!surface.contains(startContainer) || !surface.contains(endContainer)) return;
+						const restored = document.createRange();
+						restored.setStart(startContainer, startOffset);
+						restored.setEnd(endContainer, endOffset);
+						squire.setSelection(restored);
+					};
+				}
+				function refresh() {
+					title.textContent = ctx.t("editor");
+					dialog.setAttribute("aria-label", ctx.t("editor"));
+					toggle.textContent = ctx.t("done");
+					edit.textContent = ctx.t("edit");
+					edit.setAttribute("aria-label", `${ctx.t("edit")}: ${ctx.t("editor")}`);
+					edit.disabled = ctx.isDisabled() || ctx.isReadOnly();
+					if (dialog.open && !canStayOpen()) dialog.close();
+					if (dialog.open) {
+						position();
+						syncToolbarScroll();
+					} else {
+						syncToolbarScroll();
+						const html = host.getHTML();
+						const placeholder = host.getPlaceholder();
+						if (html !== previewHTML || placeholder !== previewPlaceholder) {
+							previewHTML = html;
+							previewPlaceholder = placeholder;
+							const fragment = sanitizeToDOMFragment(html);
+							for (const link of fragment.querySelectorAll("a")) link.removeAttribute("href");
+							const empty = !fragment.textContent?.trim() && !fragment.querySelector("img, hr");
+							content.replaceChildren(empty ? document.createTextNode(placeholder) : fragment);
+							content.classList.toggle("is-empty", empty);
+						}
+					}
+				}
+				function position() {
+					if (!dialog.open) return;
+					dialog.style.top = `${viewport?.offsetTop ?? 0}px`;
+					dialog.style.left = `${viewport?.offsetLeft ?? 0}px`;
+					dialog.style.width = `${viewport?.width ?? window.innerWidth}px`;
+					dialog.style.height = `${viewport?.height ?? window.innerHeight}px`;
+					syncToolbarScroll();
+				}
+				function open() {
+					if (destroyed || dialog.open || !canStayOpen() || root.parentElement === dialog) return;
+					ctx.withInternalFocus(() => {
+						const restoreSelection = bookmark();
+						slot = document.createComment("editor");
+						root.before(slot);
+						dialog.append(root);
+						dialog.showModal();
+						position();
+						refresh();
+						restoreSelection();
+						squire.focus();
+					});
+					requestAnimationFrame(syncToolbarScroll);
+					viewport?.addEventListener("resize", position);
+					viewport?.addEventListener("scroll", position);
+					window.addEventListener("resize", position);
+				}
+				function close() {
+					if (dialog.open) dialog.close();
+				}
+				function restore() {
+					if (!slot) return;
+					ctx.withInternalFocus(() => {
+						const restoreSelection = bookmark();
+						for (const popover of root.querySelectorAll(":popover-open")) popover.hidePopover();
+						slot.replaceWith(root);
+						slot = null;
+						restoreSelection();
+						viewport?.removeEventListener("resize", position);
+						viewport?.removeEventListener("scroll", position);
+						window.removeEventListener("resize", position);
+						refresh();
+						if (!destroyed) {
+							if (enabled()) edit.focus({ preventScroll: true });
+							else if (!ctx.isDisabled()) surface.focus({ preventScroll: true });
+						}
+					});
+					if (!destroyed) ctx.commitChangeIfDirty();
+				}
+				function onToggle() {
+					if (dialog.open) close();
+					else if (enabled()) open();
+				}
+				const onFocus = () => {
+					if (!enabled()) return;
+					cancelAnimationFrame(openFrame);
+					openFrame = requestAnimationFrame(open);
+				};
+				let touch = null;
+				const onTouchStart = (event) => {
+					const point = event.touches[0];
+					touch = event.touches.length === 1 ? {
+						x: point.clientX,
+						y: point.clientY
+					} : null;
+				};
+				const onTouchMove = (event) => {
+					if (!touch || event.touches.length !== 1) return;
+					const point = event.touches[0];
+					const dx = point.clientX - touch.x;
+					const dy = point.clientY - touch.y;
+					touch = {
+						x: point.clientX,
+						y: point.clientY
+					};
+					if (Math.abs(dx) >= Math.abs(dy)) return;
+					let node = event.target instanceof Element ? event.target : null;
+					while (node && node !== dialog) {
+						if (/auto|scroll/.test(getComputedStyle(node).overflowY) && (dy > 0 ? node.scrollTop > 0 : node.scrollTop + node.clientHeight < node.scrollHeight - 1)) return;
+						node = node.parentElement;
+					}
+					event.preventDefault();
+				};
+				toggle.addEventListener("click", onToggle);
+				edit.addEventListener("click", () => {
+					if (enabled()) open();
+				});
+				surface.addEventListener("focus", onFocus);
+				dialog.addEventListener("close", restore);
+				mobile.addEventListener("change", refresh);
+				dialog.addEventListener("touchstart", onTouchStart, { passive: true });
+				dialog.addEventListener("touchmove", onTouchMove, { passive: false });
+				toolbar.addEventListener("scroll", syncToolbarScroll, { passive: true });
+				ctx.onContentChange(refresh);
+				ctx.onEditableChange(refresh);
+				ctx.onRefresh(refresh);
+				ctx.onAttributeChange("placeholder", refresh);
+				ctx.onFocus(() => {
+					if (!enabled()) return false;
+					open();
+					squire.focus();
+					return true;
+				});
+				ctx.setValidationAnchor(() => enabled() && !dialog.open ? edit : null);
+				refresh();
+				return {
+					api: {
+						open,
+						close,
+						isOpen: () => dialog.open
+					},
+					destroy() {
+						destroyed = true;
+						cancelAnimationFrame(openFrame);
+						dialog.close();
+						restore();
+						ctx.setValidationAnchor(null);
+						if (addedAttr) host.removeAttribute("mobile-fullscreen");
+						toggle.removeEventListener("click", onToggle);
+						surface.removeEventListener("focus", onFocus);
+						mobile.removeEventListener("change", refresh);
+						dialog.removeEventListener("close", restore);
+						dialog.removeEventListener("touchstart", onTouchStart);
+						dialog.removeEventListener("touchmove", onTouchMove);
+						toolbar.removeEventListener("scroll", syncToolbarScroll);
+						for (const type of INTERNAL_EVENTS$1) dialog.removeEventListener(type, stopInternal);
+						dialog.remove();
+						bar.remove();
+						preview.remove();
+					}
+				};
+			}
+		};
 	}
 	// src/vanilia-editor.ts
-	/** Built-in commands that a shortcut can run. */
-	const COMMANDS = /* @__PURE__ */ new Set([...BUTTON_NAMES, ...BUTTONLESS_COMMANDS]);
+	registerBuiltinPlugins([
+		imagePlugin(),
+		linkPlugin(),
+		bubbleMenuPlugin(),
+		findPlugin(),
+		mobileFullscreenPlugin()
+	]);
+	/** Core commands that a shortcut can run even without a toolbar button. */
+	const CORE_COMMANDS = /* @__PURE__ */ new Set([...Object.keys(CORE_BUTTONS), ...CORE_BUTTONLESS_COMMANDS]);
 	/** Internal form/input events stopped at the Light DOM boundary so only normalized host events escape. */
 	const INTERNAL_EVENTS = [
 		"input",
@@ -5720,11 +6414,12 @@ var Vanilia = (function(exports) {
 		"Process",
 		"Dead"
 	]);
-	/**
-	* <vanilia-editor> — Form-Associated Custom Element (ElementInternals)
-	* powered by vendored Fastmail Squire + modular modern Web/CSS API extensions.
-	*/
+	const DEFAULT_TOOLBAR_SET = new Set(DEFAULT_TOOLBAR);
 	const BaseHTMLElement = typeof HTMLElement !== "undefined" ? HTMLElement : class {};
+	/**
+	* `<vanilia-editor>` — Form-Associated Custom Element (`ElementInternals`)
+	* powered by bundled Fastmail Squire + modular runtime plugins.
+	*/
 	var VaniliaEditorElement = class extends BaseHTMLElement {
 		static formAssociated = true;
 		static observedAttributes = [
@@ -5733,95 +6428,129 @@ var Vanilia = (function(exports) {
 			"readonly",
 			"required",
 			"value",
-			"upload-url",
 			"toolbar",
-			"bubble-menu",
 			"shortcuts",
+			"plugins",
 			"mobile-fullscreen"
 		];
-		/** Override icons for every editor on the page (same as the `setIcons` export). */
+		static definePlugin(plugin) {
+			definePlugin(plugin);
+		}
+		static undefinePlugin(name) {
+			undefinePlugin(name);
+		}
+		static getDefinedPlugins() {
+			return getDefinedPlugins();
+		}
 		static setIcons(map) {
 			setIcons(map);
 		}
-		/** Names of all overridable icons. */
+		static unsetIcons(...names) {
+			unsetIcons(...names);
+		}
+		static getIcons() {
+			return getIcons();
+		}
 		static get iconNames() {
 			return ICON_NAMES;
 		}
-		/** Override labels for every editor on the page (same as the `setLabels` export). */
 		static setLabels(map) {
 			setLabels(map);
 		}
-		/** Names of all labels. */
+		static unsetLabels(...names) {
+			unsetLabels(...names);
+		}
+		static getLabels() {
+			return getLabels();
+		}
 		static get labelNames() {
 			return LABEL_NAMES;
 		}
-		/** Register a custom button for every editor on the page (same as the `defineButton` export). */
 		static defineButton(button) {
 			defineButton(button);
 		}
-		/** Remove a button registered with `defineButton()`. */
 		static undefineButton(name) {
 			undefineButton(name);
 		}
-		/** Names of the built-in toolbar buttons. */
+		static getDefinedButtons() {
+			return getDefinedButtons();
+		}
 		static get buttonNames() {
 			return BUTTON_NAMES;
 		}
-		/** Override keyboard shortcuts for every editor on the page (same as the `setShortcuts` export). */
 		static setShortcuts(map) {
 			setShortcuts(map);
 		}
-		/** Remove named shortcuts for every editor on the page. */
-		static deleteShortcuts(...commands) {
-			deleteShortcuts(...commands);
+		static disableShortcuts(...commands) {
+			disableShortcuts(...commands);
 		}
-		/** Restore named global shortcuts, or all global overrides without names. */
-		static restoreDefaultShortcuts(...commands) {
-			restoreDefaultShortcuts(...commands);
+		static unsetShortcuts(...commands) {
+			unsetShortcuts(...commands);
 		}
-		/** Set theme tokens for every editor on the page (same as the `setTheme` export). */
+		static getShortcuts() {
+			return getShortcuts();
+		}
 		static setTheme(tokens) {
 			setTheme(tokens);
 		}
-		/** Names of all theme tokens. */
+		static unsetTheme(...tokens) {
+			unsetTheme(...tokens);
+		}
+		static getTheme() {
+			return getTheme();
+		}
 		static get themeTokens() {
 			return THEME_TOKENS;
 		}
 		#iconOverrides = /* @__PURE__ */ new Map();
-		#icon = (name, size) => icon(name, size, this.#iconOverrides);
+		#pluginIcons = /* @__PURE__ */ new Map();
+		#icon = (name, size) => icon(name, size, this.#iconOverrides, this.#pluginIcons);
 		#labelOverrides = /* @__PURE__ */ new Map();
-		#t = createTranslator(this.#labelOverrides);
+		#pluginLabels = /* @__PURE__ */ new Map();
+		#t = createTranslator(this.#labelOverrides, this.#pluginLabels);
 		#buttons = /* @__PURE__ */ new Map();
+		#pluginButtons = /* @__PURE__ */ new Map();
+		#pluginCommands = /* @__PURE__ */ new Map();
+		#pluginShortcuts = /* @__PURE__ */ new Map();
 		#shortcutOverrides = /* @__PURE__ */ new Map();
+		#shortcutsDisabledAll = false;
+		#localPlugins = /* @__PURE__ */ new Map();
+		#localEnabledPlugins = /* @__PURE__ */ new Set();
+		#localDisabledPlugins = /* @__PURE__ */ new Set();
+		#activePlugins = /* @__PURE__ */ new Map();
+		#reconciling = false;
+		#beforeExecHooks = /* @__PURE__ */ new Set();
+		#activeStateHooks = /* @__PURE__ */ new Set();
+		#editableChangeHooks = /* @__PURE__ */ new Set();
+		#selectionChangeHooks = /* @__PURE__ */ new Set();
+		#contentChangeHooks = /* @__PURE__ */ new Set();
+		#refreshHooks = /* @__PURE__ */ new Set();
+		#focusHooks = /* @__PURE__ */ new Set();
+		#attrHooks = /* @__PURE__ */ new Map();
+		#validationAnchorHooks = /* @__PURE__ */ new Set();
+		#metrics = /* @__PURE__ */ new Map();
+		#attrObserver = null;
+		#sanitizer = createSanitizer();
 		#unsubscribers = [];
+		#boundKeys = [];
+		#activeCheckDepth = /* @__PURE__ */ new Set();
 		#internals;
 		#squire = null;
-		#extensions = [];
-		#imageResize = null;
-		#bubbleMenu = null;
-		#findReplace = null;
-		#mobileFullscreen = null;
 		#root = null;
 		#toolbar = null;
 		#surface = null;
 		#overlayHost = null;
+		#barSlot = null;
 		#statusEl = null;
-		#linkPopover = null;
-		#imagePopover = null;
-		#fileInput = null;
 		#initialHTML = "";
 		/** The rendered default content; differing content means the user edited it. */
 		#defaultHTML = "";
 		#pendingValue = null;
-		#savedRange = null;
 		#stopPositioningPopover = null;
-		/** The whole link the link popup edits, when it was opened inside one. */
-		#linkRange = null;
 		#canUndo = false;
 		#canRedo = false;
 		#mounted = false;
 		#waitingForParse = false;
-		#uploadHandler = null;
 		#formDisabled = false;
 		#customValidity = "";
 		#lastNotifiedHTML = null;
@@ -5835,13 +6564,6 @@ var Vanilia = (function(exports) {
 			this.#internals = this.attachInternals();
 			this.#internals.role = "group";
 		}
-		/** Optional JS hook: `(file: File) => Promise<string>` returning an image URL */
-		get onImageUpload() {
-			return this.#uploadHandler;
-		}
-		set onImageUpload(fn) {
-			this.#uploadHandler = typeof fn === "function" ? fn : null;
-		}
 		get value() {
 			if (!this.#squire) return this.#pendingValue ?? this.getAttribute("value") ?? "";
 			return this.getHTML();
@@ -5854,36 +6576,6 @@ var Vanilia = (function(exports) {
 			}
 			if (str === this.getHTML()) return;
 			this.setHTML(str);
-		}
-		/**
-		* Toolbar layout, reflected to the `toolbar` attribute. Reads back the layout in use;
-		* set a string (`"bold italic | link"`), an array, `"none"`, or `null` for the default.
-		*/
-		get toolbar() {
-			return this.#toolbarItems();
-		}
-		set toolbar(layout) {
-			this.#reflectLayout("toolbar", layout);
-		}
-		/** Selection (bubble) menu layout, reflected to the `bubble-menu` attribute. Same values as `toolbar`. */
-		get bubbleMenu() {
-			return this.#bubbleItems();
-		}
-		set bubbleMenu(layout) {
-			this.#reflectLayout("bubble-menu", layout);
-		}
-		/** Color scheme, reflected to the `theme` attribute: `"light"`, `"dark"` or `"auto"` (follow the page). */
-		get theme() {
-			const value = this.getAttribute("theme");
-			return value === "light" || value === "dark" ? value : "auto";
-		}
-		set theme(scheme) {
-			if (scheme === "light" || scheme === "dark") this.setAttribute("theme", scheme);
-			else this.removeAttribute("theme");
-		}
-		/** The underlying Squire instance (advanced; `null` until the editor is connected). */
-		get squire() {
-			return this.#squire;
 		}
 		get form() {
 			return this.#internals.form;
@@ -5985,6 +6677,20 @@ var Vanilia = (function(exports) {
 			this.addEventListener("click", onHostClick);
 			this.addEventListener("focusin", onFocusIn);
 			this.addEventListener("focusout", onFocusOut);
+			this.#attrObserver = new MutationObserver((records) => {
+				for (const record of records) {
+					if (record.type !== "attributes" || !record.attributeName) continue;
+					const listeners = this.#attrHooks.get(record.attributeName);
+					if (!listeners?.size) continue;
+					const newVal = this.getAttribute(record.attributeName);
+					if (newVal === record.oldValue) continue;
+					for (const fn of listeners) fn(newVal, record.oldValue);
+				}
+			});
+			this.#attrObserver.observe(this, {
+				attributes: true,
+				attributeOldValue: true
+			});
 			this.#unsubscribers = [
 				() => this.removeEventListener("click", onHostClick),
 				() => this.removeEventListener("focusin", onFocusIn),
@@ -5992,15 +6698,17 @@ var Vanilia = (function(exports) {
 				onIconsChange(() => this.#refreshIcons()),
 				onLabelsChange(() => this.#refreshLabels()),
 				onButtonsChange(() => this.#renderButtons()),
-				onShortcutsChange(() => this.#renderButtons())
+				onShortcutsChange(() => this.#renderButtons()),
+				onPluginsChange(() => this.#reconcilePlugins())
 			];
-			this.#bindShortcuts();
+			this.#reconcilePlugins();
 			if (this.#initialHTML) this.setHTML(this.#initialHTML, { silent: true });
 			this.#lastNotifiedHTML = this.getHTML();
 			this.#defaultHTML = this.#lastNotifiedHTML;
 			this.#applyEditableState();
 			this.#syncFormState();
 			this.#syncToolbar();
+			this.#notifyContentChange();
 			this.#queueStateEvent();
 		}
 		disconnectedCallback() {
@@ -6022,8 +6730,10 @@ var Vanilia = (function(exports) {
 					this.setHTML(this.#initialHTML, { silent: true });
 					this.#defaultHTML = this.getHTML();
 				}
-			} else if (name === "toolbar" || name === "bubble-menu" || name === "shortcuts") this.#renderButtons();
-			this.#mobileFullscreen?.refresh();
+			} else if (name === "toolbar" || name === "shortcuts") this.#renderButtons();
+			else if (name === "plugins" || name === "mobile-fullscreen") {
+				if (!this.#reconciling) this.#reconcilePlugins();
+			}
 		}
 		formDisabledCallback(disabled) {
 			this.#formDisabled = disabled;
@@ -6048,122 +6758,22 @@ var Vanilia = (function(exports) {
 		getText() {
 			return (this.#surface?.textContent || "").trim();
 		}
+		getSelectedText() {
+			return this.#squire?.getSelectedText() ?? "";
+		}
 		setHTML(html, { silent = false } = {}) {
 			if (!this.#squire) {
 				this.#pendingValue = html || "";
 				return;
 			}
-			this.#imageResize?.deselect();
 			this.#squire.setHTML(html || "");
 			this.#syncFormState();
 			this.#syncToolbar();
+			this.#notifyContentChange();
 			if (silent) {
 				this.#lastNotifiedHTML = this.getHTML();
 				this.#queueStateEvent();
 			} else this.#emitUpdate();
-		}
-		/**
-		* Run a command, or the custom button of that name. `arg` is the URL for `makeLink`.
-		*/
-		exec(command, arg) {
-			if (!this.#squire || this.#isDisabled() || this.readOnly && command !== "find") return;
-			const custom = this.#customButton(command);
-			if (custom) {
-				if (this.#safeCall(custom, "isEnabled") === false) return;
-				custom.run(this);
-				this.#syncToolbar();
-				this.#queueStateEvent();
-				return;
-			}
-			if (command === "link") {
-				this.#openLinkPopover();
-				return;
-			}
-			if (command === "image") {
-				this.#openImagePopover();
-				return;
-			}
-			if (command === "find") {
-				this.#findReplace?.toggle();
-				return;
-			}
-			if (command === "alignLeft" || command === "alignCenter" || command === "alignRight") {
-				const align = command === "alignCenter" ? "center" : command === "alignRight" ? "right" : "left";
-				const targetImg = this.#imageResize?.getSelectedImage() || this.#findImageOnlyBlock();
-				if (targetImg) {
-					if (!this.#imageResize?.getSelectedImage()) this.#imageResize?.selectImage(targetImg);
-					this.#imageResize?.applyAlignment(align);
-					this.#syncToolbar();
-					return;
-				}
-			}
-			execCommand(this.#squire, command, arg);
-			this.#syncFormState();
-			this.#syncToolbar();
-			this.#emitUpdate();
-		}
-		isActive(name, attrs) {
-			return isActive(this.#squire, name, attrs);
-		}
-		/**
-		* Override icons for this editor only. Pass `null` for a name to fall back
-		* to the global `setIcons()` registry / built-in icon.
-		*/
-		setIcons(map = {}) {
-			for (const [name, markup] of Object.entries(map)) if (markup == null || markup === "") this.#iconOverrides.delete(name);
-			else this.#iconOverrides.set(name, String(markup));
-			this.#refreshIcons();
-		}
-		/**
-		* Override labels for this editor only. Pass `null` for a name to fall back to the
-		* global `setLabels()` registry / built-in English text.
-		*/
-		setLabels(map = {}) {
-			mergeLabels(this.#labelOverrides, map);
-			this.#refreshLabels();
-		}
-		/**
-		* Override keyboard shortcuts for this editor, by command or button name: a combination
-		* like `"Mod+Shift+B"`, or several combinations.
-		*/
-		setShortcuts(map = {}) {
-			mergeShortcuts(this.#shortcutOverrides, map);
-			this.#renderButtons();
-		}
-		/** Remove named shortcuts for this editor only. */
-		deleteShortcuts(...commands) {
-			for (const name of commands) this.#shortcutOverrides.set(name, []);
-			this.#renderButtons();
-		}
-		/** Restore inherited shortcuts for named commands, or all local overrides without names. */
-		restoreDefaultShortcuts(...commands) {
-			if (commands.length) for (const name of commands) this.#shortcutOverrides.delete(name);
-			else this.#shortcutOverrides.clear();
-			this.#renderButtons();
-		}
-		/** The shortcuts in effect, by command or button name (`{ bold: ["Mod+B"], ... }`). */
-		getShortcuts() {
-			return Object.fromEntries(this.#effectiveShortcuts());
-		}
-		/** Set theme tokens on this editor (inline `--ve-*` properties). `null` removes one. */
-		setTheme(tokens = {}) {
-			applyTokens(this.style, tokens);
-		}
-		/**
-		* Add a custom button to this editor. With the default layout it appears in a group
-		* at the end of the toolbar; with a custom `toolbar` layout, where its name appears.
-		* Adding a button with an existing name replaces it.
-		*/
-		addButton(button) {
-			this.#buttons.set(validateButton(button).name, button);
-			this.#renderButtons();
-		}
-		/** Remove a button added with `addButton()`. */
-		removeButton(name) {
-			if (this.#buttons.delete(name)) this.#renderButtons();
-		}
-		insertImage(url, alt = "") {
-			return this.#imageResize?.insertImageUrl(url, alt) ?? null;
 		}
 		/** Insert HTML at the cursor (sanitized like pasted content), replacing the selection. */
 		insertHTML(html) {
@@ -6177,16 +6787,248 @@ var Vanilia = (function(exports) {
 			this.#squire.insertPlainText(text, false);
 			this.#afterChange();
 		}
-		/** The selected text (`""` when the selection is collapsed). */
-		getSelectedText() {
-			return this.#squire?.getSelectedText() ?? "";
+		/** The underlying Squire instance (`null` until the editor is connected). */
+		getSquire() {
+			return this.#squire;
+		}
+		/** Run a core command, plugin command, or custom button by name. */
+		exec(command, arg) {
+			if (!this.#squire || this.#isDisabled()) return;
+			const btn = this.#resolveButton(command);
+			const pluginCmd = this.#pluginCommands.get(command);
+			const allowReadOnly = Boolean(btn?.allowReadOnly || pluginCmd?.allowReadOnly);
+			if (this.readOnly && !allowReadOnly) return;
+			for (const hook of this.#beforeExecHooks) if (hook(command, arg) === true) {
+				this.#syncToolbar();
+				this.#queueStateEvent();
+				return;
+			}
+			if (btn) {
+				if (this.#safeCallButton(btn, "isEnabled") === false) return;
+				btn.run(this);
+				this.#syncToolbar();
+				this.#queueStateEvent();
+				return;
+			}
+			if (pluginCmd) {
+				if (pluginCmd.isEnabled && pluginCmd.isEnabled(this) === false) return;
+				pluginCmd.run(this, arg);
+				this.#syncToolbar();
+				this.#queueStateEvent();
+				return;
+			}
+			execCommand(this.#squire, command);
+			this.#afterChange();
+		}
+		/** Whether a format, alignment, plugin command, or custom button is active at the selection. */
+		isActive(name, attrs) {
+			if (!this.#squire) return false;
+			if (name === "alignLeft" || name === "alignCenter" || name === "alignRight") return this.#getActiveState()[name];
+			if (!this.#activeCheckDepth.has(name)) {
+				this.#activeCheckDepth.add(name);
+				try {
+					const btn = this.#resolveButton(name);
+					if (btn?.isActive) return Boolean(this.#safeCallButton(btn, "isActive"));
+					const pluginCmd = this.#pluginCommands.get(name);
+					if (pluginCmd?.isActive) return Boolean(pluginCmd.isActive(this));
+				} finally {
+					this.#activeCheckDepth.delete(name);
+				}
+			}
+			return isActive(this.#squire, name, attrs);
 		}
 		focus(options) {
 			if (this.#isDisabled()) return;
-			if (!this.#mobileFullscreen?.focus()) {
-				if (options || this.readOnly) this.#surface?.focus(options);
-				else this.#squire?.focus();
+			for (const hook of this.#focusHooks) if (hook(options) === true) return;
+			if (options || this.readOnly) this.#surface?.focus(options);
+			else this.#squire?.focus();
+		}
+		/** Attach a plugin instance to this editor, replacing any active plugin of the same name. */
+		addPlugin(plugin) {
+			const valid = validatePlugin(plugin);
+			this.#localPlugins.set(valid.name, valid);
+			this.#localDisabledPlugins.delete(valid.name);
+			this.#localEnabledPlugins.add(valid.name);
+			if (this.#mounted) this.#reconcilePlugins();
+		}
+		/** Enable a built-in or globally defined plugin by name on this editor. */
+		enablePlugin(name) {
+			this.#localDisabledPlugins.delete(name);
+			this.#localEnabledPlugins.add(name);
+			if (this.#mounted) this.#reconcilePlugins();
+		}
+		/** Disable a built-in, global, or local plugin by name on this editor (JS equivalent of `-name`). */
+		disablePlugin(name) {
+			this.#localEnabledPlugins.delete(name);
+			this.#localDisabledPlugins.add(name);
+			if (this.#mounted) this.#reconcilePlugins();
+		}
+		/**
+		* Set the plugin token list (same syntax as the `plugins` attribute, e.g. `["-image", "mentions"]`
+		* or `["none", "link"]`). Clears local enable/disable overrides.
+		*/
+		setPlugins(tokens) {
+			this.#localEnabledPlugins.clear();
+			this.#localDisabledPlugins.clear();
+			const cleaned = tokens.map((t) => String(t).trim()).filter(Boolean);
+			if (cleaned.length) this.setAttribute("plugins", cleaned.join(" "));
+			else this.setAttribute("plugins", "none");
+			if (this.#mounted) this.#reconcilePlugins();
+		}
+		/** Reset this editor's plugins back to the default set (clears `plugins` attribute and local overrides). */
+		unsetPlugins() {
+			this.#localPlugins.clear();
+			this.#localEnabledPlugins.clear();
+			this.#localDisabledPlugins.clear();
+			this.removeAttribute("plugins");
+			if (this.#mounted) this.#reconcilePlugins();
+		}
+		/** Names of all plugins currently active on this editor. */
+		getPlugins() {
+			return [...this.#activePlugins.keys()];
+		}
+		getPlugin(name) {
+			return this.#activePlugins.get(name)?.api ?? null;
+		}
+		/** Set the toolbar layout for this editor (`[]` hides the toolbar). Reflects `toolbar`. */
+		setToolbar(items) {
+			const joined = items.join(" ").trim();
+			this.setAttribute("toolbar", joined === "" ? "none" : joined);
+		}
+		/** Restore the default toolbar layout. */
+		unsetToolbar() {
+			this.removeAttribute("toolbar");
+		}
+		/** Current toolbar items in use. */
+		getToolbar() {
+			return this.#toolbarItems();
+		}
+		/** Add a custom button to this editor (replaces an existing button of the same name). */
+		addButton(button) {
+			this.#buttons.set(validateButton(button).name, button);
+			this.#renderButtons();
+		}
+		/** Remove a custom button added with `addButton()`. */
+		removeButton(name) {
+			if (this.#buttons.delete(name)) this.#renderButtons();
+		}
+		/** Look up a custom or plugin button by name on this editor. */
+		getButton(name) {
+			return this.#resolveButton(name) ?? null;
+		}
+		/** All custom buttons active on this editor (global + local). */
+		getButtons() {
+			return [...new Map([...getDefinedButtonMap(), ...this.#buttons]).values()];
+		}
+		/** Override icons for this editor only. Use `unsetIcons()` to reset. */
+		setIcons(map) {
+			mergeIcons(this.#iconOverrides, map);
+			this.#refreshIcons();
+		}
+		/** Reset named icon overrides on this editor, or all local overrides when called without names. */
+		unsetIcons(...names) {
+			if (names.length) for (const name of names) this.#iconOverrides.delete(name);
+			else this.#iconOverrides.clear();
+			this.#refreshIcons();
+		}
+		/** Local icon overrides currently set on this editor. */
+		getIcons() {
+			return {
+				...getIcons(),
+				...Object.fromEntries(this.#iconOverrides)
+			};
+		}
+		/** Override labels for this editor only. Use `unsetLabels()` to reset. */
+		setLabels(map) {
+			mergeLabels(this.#labelOverrides, map);
+			this.#refreshLabels();
+		}
+		/** Reset named label overrides on this editor, or all local overrides when called without names. */
+		unsetLabels(...names) {
+			if (names.length) for (const name of names) this.#labelOverrides.delete(name);
+			else this.#labelOverrides.clear();
+			this.#refreshLabels();
+		}
+		/** Effective labels for this editor (defaults + plugin + global + local overrides). */
+		getLabels() {
+			return {
+				...DEFAULT_LABELS,
+				...Object.fromEntries(this.#pluginLabels),
+				...Object.fromEntries(getGlobalLabels()),
+				...Object.fromEntries(this.#labelOverrides)
+			};
+		}
+		/** Override keyboard shortcuts for this editor by command or button name. */
+		setShortcuts(map) {
+			mergeShortcuts(this.#shortcutOverrides, map);
+			this.#renderButtons();
+		}
+		/**
+		* Disable named shortcuts on this editor, or disable every shortcut when called without names
+		* (reflects `shortcuts="none"`).
+		*/
+		disableShortcuts(...commands) {
+			if (commands.length) for (const name of commands) this.#shortcutOverrides.set(name, []);
+			else {
+				this.#shortcutsDisabledAll = true;
+				this.setAttribute("shortcuts", "none");
 			}
+			this.#renderButtons();
+		}
+		/**
+		* Reset named shortcuts back to inherited/default on this editor, or reset all local shortcut
+		* overrides and re-enable shortcuts when called without names.
+		*/
+		unsetShortcuts(...commands) {
+			if (commands.length) for (const name of commands) this.#shortcutOverrides.delete(name);
+			else {
+				this.#shortcutOverrides.clear();
+				this.#shortcutsDisabledAll = false;
+				this.removeAttribute("shortcuts");
+			}
+			this.#renderButtons();
+		}
+		/** The shortcuts in effect on this editor (`{ bold: ["Mod+B"], ... }`). */
+		getShortcuts() {
+			return Object.fromEntries(this.#effectiveShortcuts());
+		}
+		/** Set `--ve-*` theme tokens on this editor. Use `unsetTheme()` to remove tokens. */
+		setTheme(tokens) {
+			applyTokens(this.style, tokens);
+		}
+		/** Remove named `--ve-*` tokens from this editor, or all inline tokens when called without names. */
+		unsetTheme(...tokens) {
+			removeTokens(this.style, tokens);
+		}
+		/** Inline `--ve-*` theme tokens currently set on this editor. */
+		getTheme() {
+			return readTokens(this.style);
+		}
+		/** Set the color scheme (`"light"`, `"dark"`, or `"auto"`). Reflects the `theme` attribute. */
+		setColorScheme(scheme) {
+			if (scheme === "light" || scheme === "dark") this.setAttribute("theme", scheme);
+			else this.removeAttribute("theme");
+		}
+		/** Reset the color scheme to `"auto"` (follow the page). */
+		unsetColorScheme() {
+			this.removeAttribute("theme");
+		}
+		/** Current color scheme (`"light"`, `"dark"`, or `"auto"`). */
+		getColorScheme() {
+			const value = this.getAttribute("theme");
+			return value === "light" || value === "dark" ? value : "auto";
+		}
+		/** Set the placeholder text shown when empty. Reflects the `placeholder` attribute. */
+		setPlaceholder(text) {
+			this.setAttribute("placeholder", text);
+		}
+		/** Remove the `placeholder` attribute so the `placeholder` label is used instead. */
+		unsetPlaceholder() {
+			this.removeAttribute("placeholder");
+		}
+		/** Effective placeholder text currently shown when empty. */
+		getPlaceholder() {
+			return this.getAttribute("placeholder") || this.#t("placeholder");
 		}
 		#upgradeProperties() {
 			for (const prop of [
@@ -6194,11 +7036,7 @@ var Vanilia = (function(exports) {
 				"name",
 				"disabled",
 				"required",
-				"readOnly",
-				"toolbar",
-				"bubbleMenu",
-				"theme",
-				"onImageUpload"
+				"readOnly"
 			]) if (Object.prototype.hasOwnProperty.call(this, prop)) {
 				const val = this[prop];
 				delete this[prop];
@@ -6212,11 +7050,6 @@ var Vanilia = (function(exports) {
 			} catch {
 				return false;
 			}
-		}
-		#allowsImageDropAndPaste() {
-			if (this.#isDisabled() || this.readOnly) return false;
-			if (this.getAttribute("toolbar")?.trim() === "none") return true;
-			return this.#toolbarItems().includes("image") || this.#bubbleItems().includes("image");
 		}
 		#withInternalFocus(fn) {
 			this.#suppressBlur += 1;
@@ -6273,141 +7106,37 @@ var Vanilia = (function(exports) {
         <span class="ve-status" data-status></span>
         <span class="ve-metrics" data-metrics></span>
       </div>
-
-      <input type="file" form="ve-no-form" accept="image/*" hidden data-file-input />
-
-      <div class="ve-popover ve-form-popover" popover="auto" data-link-popover>
-        <div role="group" class="ve-popover-form" data-link-form>
-          <label class="ve-field">
-            <span data-ve-text="linkUrl"></span>
-            <input type="url" form="ve-no-form" class="ve-input" name="href" data-ve-placeholder="linkUrlPlaceholder" required />
-          </label>
-          <div class="ve-popover-actions">
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--danger ve-btn--text" data-remove-link data-ve-text="removeLink" hidden></button>
-            <span class="ve-spacer"></span>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-apply-link data-ve-text="apply"></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="ve-popover ve-form-popover" popover="auto" data-image-popover>
-        <div role="group" class="ve-popover-form" data-image-form>
-          <div class="ve-upload-row">
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--text ve-btn--upload" data-pick-file>
-              ${this.#icon("upload", 15)}
-              <span data-ve-text="chooseImageFile"></span>
-            </button>
-          </div>
-          <div class="ve-divider-label"><span data-ve-text="orPasteUrl"></span></div>
-          <label class="ve-field">
-            <span data-ve-text="imageUrl"></span>
-            <input type="url" form="ve-no-form" class="ve-input" name="src" data-ve-placeholder="imageUrlPlaceholder" required />
-          </label>
-          <label class="ve-field">
-            <span data-ve-text="altText"></span>
-            <input type="text" form="ve-no-form" class="ve-input" name="alt" data-ve-placeholder="altTextPlaceholder" />
-          </label>
-          <div class="ve-popover-actions">
-            <span class="ve-spacer"></span>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-insert-image data-ve-text="insert"></button>
-          </div>
-        </div>
-      </div>
     `;
 			this.replaceChildren(root);
 			this.#root = root;
 			this.#toolbar = root.querySelector(".ve-toolbar");
+			this.#barSlot = root.querySelector(".ve-find-slot");
 			this.#surface = root.querySelector(".ve-surface");
 			this.#overlayHost = root.querySelector(".ve-stage");
 			this.#statusEl = root.querySelector("[data-status]");
-			this.#linkPopover = root.querySelector("[data-link-popover]");
-			this.#imagePopover = root.querySelector("[data-image-popover]");
-			this.#fileInput = root.querySelector("[data-file-input]");
 			applyLabels(root, this.#t);
 			this.#syncPlaceholder();
-			this.#renderToolbar();
-			this.#bindUIEvents();
+			const toolbar = this.#toolbar;
+			toolbar.addEventListener("mousedown", (e) => {
+				if (e.target.closest("button")) e.preventDefault();
+			});
+			toolbar.addEventListener("click", (e) => {
+				const btn = e.target.closest("button[data-cmd]");
+				if (!btn || btn.disabled) return;
+				this.exec(btn.dataset.cmd);
+			});
 		}
 		#initEditor() {
 			const surface = this.#surface;
-			const overlayHost = this.#overlayHost;
 			const squire = new Squire_default(surface, {
 				blockTag: "P",
-				sanitizeToDOMFragment
+				sanitizeToDOMFragment: (html, ed) => this.#sanitizer(html, ed)
 			});
 			this.#squire = squire;
-			const onEditorMutate = () => {
-				this.#syncFormState();
-				this.#syncToolbar();
-				this.#emitUpdate();
-			};
-			this.#imageResize = createImageResizeExtension({
-				squire,
-				surface,
-				overlayHost,
-				editorToolbar: this.#toolbar,
-				onChange: onEditorMutate,
-				onSelectChange: () => {
-					this.#syncToolbar();
-					this.#queueStateEvent();
-				},
-				getUploadHandler: () => this.#resolveUploadHandler(),
-				isEditable: () => !this.#isDisabled() && !this.readOnly,
-				canInsertImages: () => this.#allowsImageDropAndPaste(),
-				withInternalFocus: (fn) => this.#withInternalFocus(fn),
-				renderIcon: this.#icon,
-				t: this.#t,
-				onStatus: (msg) => {
-					if (this.#statusEl) this.#statusEl.textContent = msg || "";
-				}
-			});
-			this.#bubbleMenu = createBubbleMenuExtension({
-				squire,
-				surface,
-				overlayHost,
-				editorToolbar: this.#toolbar,
-				onCommand: onEditorMutate,
-				onOpenLink: () => this.#openLinkPopover(),
-				isImageSelected: () => Boolean(this.#imageResize?.getSelectedImage()),
-				renderIcon: this.#icon,
-				label: this.#t("bubbleMenu"),
-				renderButtons: () => this.#renderItems(this.#bubbleItems(), 14),
-				runCommand: (name) => this.exec(name),
-				syncButtons: (menu) => this.#syncButtons(menu)
-			});
-			this.#findReplace = createFindReplaceExtension({
-				surface,
-				barSlot: this.#root.querySelector(".ve-find-slot"),
-				squire,
-				onChange: onEditorMutate,
-				isEditable: () => !this.#isDisabled() && !this.readOnly,
-				withInternalFocus: (fn) => this.#withInternalFocus(fn),
-				renderIcon: this.#icon,
-				t: this.#t
-			});
-			this.#extensions = [
-				this.#imageResize,
-				this.#bubbleMenu,
-				this.#findReplace
-			];
-			this.#mobileFullscreen = createMobileFullscreenExtension({
-				host: this,
-				root: this.#root,
-				surface,
-				squire,
-				t: this.#t,
-				getHTML: () => this.getHTML(),
-				withInternalFocus: (fn) => this.#withInternalFocus(fn),
-				onClose: () => this.#commitChangeIfDirty(),
-				isDisabled: () => this.#isDisabled(),
-				isReadOnly: () => this.readOnly
-			});
-			this.#extensions.push(this.#mobileFullscreen);
-			this.#bindShortcuts();
+			const onEditorMutate = () => this.#afterChange();
 			const onSelectionState = () => {
 				this.#syncToolbar();
+				for (const fn of this.#selectionChangeHooks) fn();
 				this.#queueStateEvent();
 			};
 			squire.addEventListener("input", onEditorMutate);
@@ -6421,227 +7150,179 @@ var Vanilia = (function(exports) {
 				onSelectionState();
 			});
 		}
-		#bindUIEvents() {
-			const toolbar = this.#toolbar;
-			const linkPopover = this.#linkPopover;
-			const imagePopover = this.#imagePopover;
-			const fileInput = this.#fileInput;
-			toolbar.addEventListener("mousedown", (e) => {
-				if (e.target.closest("button")) e.preventDefault();
-			});
-			toolbar.addEventListener("click", (e) => {
-				const btn = e.target.closest("button[data-cmd]");
-				if (!btn || btn.disabled) return;
-				this.exec(btn.dataset.cmd);
-			});
-			const hrefInput = linkPopover.querySelector("[data-link-form]").querySelector("input[name=\"href\"]");
-			const applyLinkBtn = linkPopover.querySelector("[data-apply-link]");
-			const removeLinkBtn = linkPopover.querySelector("[data-remove-link]");
-			const submitLink = () => {
-				if (!hrefInput.reportValidity()) return;
-				const href = hrefInput.value.trim();
-				if (!isSafeUrl(href, "link")) return;
-				this.#withInternalFocus(() => {
-					this.#hidePopover(linkPopover);
-					this.#restoreLinkRange();
-				});
-				this.exec("makeLink", href);
-			};
-			applyLinkBtn.addEventListener("click", submitLink);
-			hrefInput.addEventListener("keydown", (e) => {
-				if (e.key === "Enter") {
-					e.preventDefault();
-					if (e.isComposing || e.keyCode === 229) return;
-					submitLink();
-				}
-			});
-			removeLinkBtn.addEventListener("click", () => {
-				this.#withInternalFocus(() => {
-					this.#hidePopover(linkPopover);
-					this.#restoreLinkRange();
-				});
-				this.exec("removeLink");
-			});
-			this.#surface.addEventListener("click", (e) => {
-				if (e.button !== 0 || !this.#squire || this.#isDisabled()) return;
-				const anchor = e.target.closest?.("a[href]");
-				if (!anchor || !this.#surface.contains(anchor)) return;
-				if (e.ctrlKey || e.metaKey) {
-					e.preventDefault();
-					const href = anchor.getAttribute("href") || "";
-					if (isSafeUrl(href, "link")) window.open(href, "_blank", "noopener,noreferrer");
-					return;
-				}
-				if (this.readOnly) return;
-				requestAnimationFrame(() => {
-					const selection = document.getSelection();
-					const node = selection?.anchorNode;
-					if (!selection?.isCollapsed || !node || !anchor.isConnected || !anchor.contains(node)) return;
-					this.#openLinkPopover({
-						anchor,
-						focus: false
-					});
-				});
-			});
-			linkPopover.querySelector("[data-close-popover]").addEventListener("click", () => {
-				this.#withInternalFocus(() => {
-					this.#hidePopover(linkPopover);
-					this.#linkRange = null;
-					this.#restoreSavedRange();
-				});
-			});
-			const imageGroup = imagePopover.querySelector("[data-image-form]");
-			const srcInput = imageGroup.querySelector("input[name=\"src\"]");
-			const altInput = imageGroup.querySelector("input[name=\"alt\"]");
-			const insertImageBtn = imagePopover.querySelector("[data-insert-image]");
-			const submitImage = () => {
-				if (!srcInput.reportValidity()) return;
-				const src = srcInput.value.trim();
-				const alt = altInput.value.trim();
-				if (!isSafeUrl(src, "image")) return;
-				this.#withInternalFocus(() => {
-					this.#hidePopover(imagePopover);
-					this.#restoreSavedRange();
-				});
-				this.#imageResize?.insertImageUrl(src, alt);
-				srcInput.value = "";
-				altInput.value = "";
-			};
-			insertImageBtn.addEventListener("click", submitImage);
-			imageGroup.addEventListener("keydown", (e) => {
-				if (e.key === "Enter" && (e.target === srcInput || e.target === altInput)) {
-					e.preventDefault();
-					if (e.isComposing || e.keyCode === 229) return;
-					submitImage();
-				}
-			});
-			imagePopover.querySelector("[data-pick-file]").addEventListener("click", () => {
-				this.#withInternalFocus(() => {
-					this.#hidePopover(imagePopover);
-					fileInput.value = "";
-					fileInput.click();
-				});
-			});
-			imagePopover.querySelector("[data-close-popover]").addEventListener("click", () => {
-				this.#withInternalFocus(() => {
-					this.#hidePopover(imagePopover);
-					this.#restoreSavedRange();
-				});
-			});
-			fileInput.addEventListener("change", () => {
-				const file = fileInput.files?.[0];
-				if (!file) return;
-				this.#restoreSavedRange();
-				this.#imageResize?.insertImageFile(file);
-			});
-		}
-		#resolveUploadHandler() {
-			if (this.#uploadHandler) return this.#uploadHandler;
-			const uploadUrl = this.getAttribute("upload-url");
-			if (!uploadUrl) return null;
-			return async (file) => {
-				const resp = await fetch(uploadUrl, {
-					method: "POST",
-					headers: { "Content-Type": file.type || "application/octet-stream" },
-					body: file
-				});
-				if (!resp.ok) {
-					const text = await resp.text().catch(() => "");
-					throw new Error(`Upload failed (${resp.status})${text ? `: ${text}` : ""}`);
-				}
-				const data = await resp.json();
-				if (typeof data?.url !== "string" || !data.url) throw new Error("Upload endpoint did not return { url }");
-				return data.url;
-			};
-		}
-		/**
-		* Open the link popup. From the toolbar it sits under the Link button and
-		* takes focus; from a click on a link (`anchor`, `focus: false`) it sits
-		* under the link, keeps the caret in the text and closes when the caret
-		* leaves the link.
-		*/
-		#openLinkPopover({ anchor, focus = true } = {}) {
-			const popover = this.#linkPopover;
-			const squire = this.#squire;
-			if (!squire || !popover) return;
-			const selection = squire.getSelection();
-			this.#savedRange = focus ? selection?.cloneRange() || null : null;
-			const link = anchor ?? this.#selectedLink();
-			this.#linkRange = null;
-			if (link && (anchor || !selection || selection.collapsed)) {
-				const range = document.createRange();
-				range.selectNodeContents(link);
-				this.#linkRange = range;
+		#resolveDesiredPlugins() {
+			const catalog = getPluginCatalog();
+			const tokens = parsePluginTokens(this.getAttribute("plugins"));
+			const hasNone = tokens.includes("none");
+			const activeNames = /* @__PURE__ */ new Set();
+			if (!hasNone) {
+				for (const [name, plugin] of catalog) if (plugin.defaultEnabled !== false) activeNames.add(name);
+				if (this.hasAttribute("mobile-fullscreen")) activeNames.add("mobileFullscreen");
 			}
-			const existingHref = link?.getAttribute("href") || "";
-			const hrefInput = popover.querySelector("input[name=\"href\"]");
-			const removeBtn = popover.querySelector("[data-remove-link]");
-			hrefInput.value = existingHref;
-			removeBtn.hidden = !existingHref;
-			this.#showPopoverNearButton(popover, anchor ?? this.#toolbar?.querySelector("[data-cmd=\"link\"]") ?? null);
-			if (focus) requestAnimationFrame(() => {
-				hrefInput.focus({ preventScroll: true });
-				hrefInput.select();
-			});
-			else if (anchor) this.#closeLinkPopoverOutside(popover, anchor);
-		}
-		/** Close a click-opened link popup once the caret leaves its link. */
-		#closeLinkPopoverOutside(popover, anchor) {
-			const onSelectionChange = () => {
-				if (popover.contains(document.activeElement)) return;
-				const node = this.#squire?.getSelection()?.startContainer;
-				if (!node || !anchor.isConnected || !anchor.contains(node)) this.#hidePopover(popover);
-			};
-			const onToggle = (e) => {
-				if (e.newState !== "closed") return;
-				document.removeEventListener("selectionchange", onSelectionChange);
-				popover.removeEventListener("toggle", onToggle);
-			};
-			document.addEventListener("selectionchange", onSelectionChange);
-			popover.addEventListener("toggle", onToggle);
-		}
-		/** Select the link the popup edits, else bring back the saved selection. */
-		#restoreLinkRange() {
-			const range = this.#linkRange;
-			this.#linkRange = null;
-			if (range && this.#squire) {
-				this.#savedRange = null;
-				try {
-					this.#squire.setSelection(range).focus();
-					return;
-				} catch {}
+			for (const token of tokens) {
+				if (token === "none") continue;
+				if (token.startsWith("-")) activeNames.delete(token.slice(1));
+				else activeNames.add(token);
 			}
-			this.#restoreSavedRange();
+			for (const name of this.#localDisabledPlugins) activeNames.delete(name);
+			for (const name of this.#localEnabledPlugins) activeNames.add(name);
+			for (const name of this.#localPlugins.keys()) if (!this.#localDisabledPlugins.has(name)) activeNames.add(name);
+			const desired = /* @__PURE__ */ new Map();
+			for (const name of activeNames) {
+				const plugin = this.#localPlugins.get(name) ?? catalog.get(name);
+				if (plugin) desired.set(name, plugin);
+			}
+			return desired;
 		}
-		#openImagePopover() {
-			const popover = this.#imagePopover;
-			if (!this.#squire || !popover) return;
-			this.#savedRange = this.#squire.getSelection()?.cloneRange() || null;
-			const group = popover.querySelector("[data-image-form]");
-			const srcInput = group.querySelector("input[name=\"src\"]");
-			const altInput = group.querySelector("input[name=\"alt\"]");
-			if (srcInput) srcInput.value = "";
-			if (altInput) altInput.value = "";
-			this.#showPopoverNearButton(popover, this.#toolbar?.querySelector("[data-cmd=\"image\"]") ?? null);
-			requestAnimationFrame(() => srcInput?.focus({ preventScroll: true }));
+		#reconcilePlugins() {
+			if (!this.#mounted || !this.#squire || this.#reconciling) return;
+			this.#reconciling = true;
+			try {
+				const desired = this.#resolveDesiredPlugins();
+				for (const [name, mounted] of this.#activePlugins) {
+					const next = desired.get(name);
+					if (!next || next !== mounted.plugin) {
+						this.#activePlugins.delete(name);
+						try {
+							mounted.destroy();
+						} catch (err) {
+							console.error(`[vanilia-editor] plugin "${name}" destroy() failed`, err);
+						}
+					}
+				}
+				for (const [name, plugin] of desired) {
+					if (this.#activePlugins.has(name)) continue;
+					this.#mountPlugin(plugin);
+				}
+				this.#rebuildPluginContributions();
+				this.#renderButtons();
+				this.#syncToolbar();
+				this.#syncFormState();
+			} finally {
+				this.#reconciling = false;
+			}
 		}
-		#selectedLink() {
-			const anchor = this.#selectionElement()?.closest("a");
-			return anchor && this.#surface?.contains(anchor) ? anchor : null;
+		#mountPlugin(plugin) {
+			const cleanups = [];
+			const registerHook = (set, fn) => {
+				set.add(fn);
+				const off = () => set.delete(fn);
+				cleanups.push(off);
+				return off;
+			};
+			const ctx = {
+				editor: this,
+				squire: this.#squire,
+				root: this.#root,
+				surface: this.#surface,
+				overlayHost: this.#overlayHost,
+				toolbar: this.#toolbar,
+				barSlot: this.#barSlot,
+				icon: this.#icon,
+				t: this.#t,
+				isEditable: () => !this.#isDisabled() && !this.readOnly,
+				isDisabled: () => this.#isDisabled(),
+				isReadOnly: () => this.readOnly,
+				withInternalFocus: (fn) => this.#withInternalFocus(fn),
+				notifyChange: () => this.#afterChange(),
+				syncUI: () => {
+					this.#syncToolbar();
+					this.#queueStateEvent();
+				},
+				commitChangeIfDirty: () => this.#commitChangeIfDirty(),
+				setStatus: (msg) => {
+					if (this.#statusEl) this.#statusEl.textContent = msg || "";
+				},
+				setMetric: (key, text) => {
+					if (text) this.#metrics.set(key, text);
+					else this.#metrics.delete(key);
+					this.#syncMetrics();
+				},
+				renderToolbarItems: (items, iconSize = 16) => this.#renderItems(items, iconSize),
+				syncButtons: (container) => this.#syncButtons(container),
+				showPopover: (popover, anchor) => this.#showPopoverNearButton(popover, anchor ?? null),
+				hidePopover: (popover) => this.#hidePopover(popover),
+				saveSelection: () => this.#squire?.getSelection()?.cloneRange() || null,
+				restoreSelection: (range) => this.#restoreRange(range),
+				onBeforeExec: (fn) => registerHook(this.#beforeExecHooks, fn),
+				onActiveState: (fn) => registerHook(this.#activeStateHooks, fn),
+				onEditableChange: (fn) => registerHook(this.#editableChangeHooks, fn),
+				onSelectionChange: (fn) => registerHook(this.#selectionChangeHooks, fn),
+				onContentChange: (fn) => registerHook(this.#contentChangeHooks, fn),
+				onRefresh: (fn) => registerHook(this.#refreshHooks, fn),
+				onFocus: (fn) => registerHook(this.#focusHooks, fn),
+				onAttributeChange: (attrName, fn) => {
+					let set = this.#attrHooks.get(attrName);
+					if (!set) {
+						set = /* @__PURE__ */ new Set();
+						this.#attrHooks.set(attrName, set);
+					}
+					set.add(fn);
+					const off = () => set.delete(fn);
+					cleanups.push(off);
+					return off;
+				},
+				setValidationAnchor: (getAnchor) => {
+					if (!getAnchor) return;
+					registerHook(this.#validationAnchorHooks, getAnchor);
+				}
+			};
+			let api = null;
+			let teardown;
+			if (typeof plugin.setup === "function") try {
+				const result = plugin.setup(ctx);
+				if (typeof result === "function") teardown = result;
+				else if (result && typeof result === "object") {
+					api = result.api ?? null;
+					teardown = result.destroy;
+				}
+			} catch (err) {
+				console.error(`[vanilia-editor] plugin "${plugin.name}" setup() failed`, err);
+				for (const off of cleanups) off();
+				return;
+			}
+			this.#activePlugins.set(plugin.name, {
+				plugin,
+				api,
+				destroy: () => {
+					teardown?.();
+					for (const off of cleanups) off();
+				}
+			});
 		}
-		/** The element containing the selection (the parent element for a text node). */
-		#selectionElement() {
-			const node = this.#squire?.getSelection()?.commonAncestorContainer;
-			if (!node) return null;
-			return node instanceof Element ? node : node.parentElement;
+		#rebuildPluginContributions() {
+			this.#pluginButtons.clear();
+			this.#pluginCommands.clear();
+			this.#pluginShortcuts.clear();
+			this.#pluginIcons.clear();
+			this.#pluginLabels.clear();
+			const sanitizeRules = [];
+			for (const { plugin } of this.#activePlugins.values()) {
+				if (plugin.icons) {
+					for (const [k, v] of Object.entries(plugin.icons)) if (typeof v === "string" && v) this.#pluginIcons.set(k, v);
+				}
+				if (plugin.labels) {
+					for (const [k, v] of Object.entries(plugin.labels)) if (typeof v === "string" || typeof v === "function") this.#pluginLabels.set(k, v);
+				}
+				if (plugin.buttons) for (const btn of plugin.buttons) this.#pluginButtons.set(validateButton(btn, true).name, btn);
+				if (plugin.commands) for (const [cmdName, cmd] of Object.entries(plugin.commands)) this.#pluginCommands.set(cmdName, cmd);
+				if (plugin.shortcuts) for (const [cmdName, keys] of Object.entries(plugin.shortcuts)) {
+					const list = (typeof keys === "string" ? [keys] : [...keys]).filter(Boolean);
+					if (list.length) this.#pluginShortcuts.set(cmdName, list);
+				}
+				if (plugin.sanitize) sanitizeRules.push(plugin.sanitize);
+			}
+			this.#sanitizer = createSanitizer(sanitizeRules);
 		}
-		#restoreSavedRange() {
-			if (this.#savedRange && this.#squire) try {
-				this.#squire.setSelection(this.#savedRange).focus();
+		#restoreRange(range) {
+			if (range && this.#squire) try {
+				this.#squire.setSelection(range).focus();
+				return;
 			} catch {
 				this.#squire.focus();
+				return;
 			}
-			this.#savedRange = null;
+			this.#squire?.focus();
 		}
 		#showPopoverNearButton(popoverEl, btnEl) {
 			this.#stopPositioningPopover?.();
@@ -6685,15 +7366,11 @@ var Vanilia = (function(exports) {
 			position();
 		}
 		#selectionRect() {
-			const range = this.#savedRange || this.#squire?.getSelection();
+			const range = this.#squire?.getSelection();
 			const rects = range?.getClientRects();
 			const rect = rects?.length ? rects[rects.length - 1] : range?.getBoundingClientRect();
 			if (rect && (rect.width || rect.height)) return rect;
 			return this.#surface?.getBoundingClientRect() || null;
-		}
-		#refreshIcons() {
-			if (!this.#root) return;
-			for (const el of this.#root.querySelectorAll("[data-icon]")) el.outerHTML = this.#icon(el.dataset.icon ?? "", Number(el.dataset.size) || 16);
 		}
 		#hidePopover(popoverEl) {
 			try {
@@ -6702,17 +7379,12 @@ var Vanilia = (function(exports) {
 				popoverEl.hidden = true;
 			}
 		}
-		#findImageOnlyBlock() {
-			if (!this.#surface) return null;
-			const block = this.#selectionElement()?.closest("p, div, figure");
-			if (!block || block === this.#surface || !this.#surface.contains(block)) return null;
-			const imgs = block.querySelectorAll("img");
-			if (imgs.length === 1 && !(block.textContent || "").trim()) return imgs[0];
-			return null;
+		#selectionElement() {
+			const node = this.#squire?.getSelection()?.commonAncestorContainer;
+			if (!node) return null;
+			return node instanceof Element ? node : node.parentElement;
 		}
 		#getActiveAlignment() {
-			const imgAlign = this.#imageResize?.getAlignment();
-			if (imgAlign) return imgAlign;
 			if (!this.#surface) return null;
 			const block = this.#selectionElement()?.closest("p, div, h1, h2, h3, h4, h5, h6, li, blockquote");
 			if (!block || !this.#surface.contains(block)) return null;
@@ -6724,40 +7396,40 @@ var Vanilia = (function(exports) {
 		}
 		#getActiveState() {
 			const activeAlign = this.#getActiveAlignment();
-			return {
+			let state = {
 				...getActiveState(this.#squire),
 				alignLeft: activeAlign === "left",
 				alignCenter: activeAlign === "center",
 				alignRight: activeAlign === "right"
 			};
-		}
-		#reflectLayout(attr, layout) {
-			if (layout == null) {
-				this.removeAttribute(attr);
-				return;
+			for (const hook of this.#activeStateHooks) {
+				const patch = hook(state);
+				if (patch) state = {
+					...state,
+					...patch
+				};
 			}
-			const value = typeof layout === "string" ? layout : layout.join(" ");
-			this.setAttribute(attr, value.trim() === "" ? "none" : value);
+			return state;
 		}
-		/** The toolbar layout in use: the `toolbar` attribute, or the default plus custom buttons. */
 		#toolbarItems() {
-			const explicit = toItems(this.getAttribute("toolbar"));
+			const explicit = parseLayoutAttribute(this.getAttribute("toolbar"));
 			if (explicit) return explicit;
-			const custom = [.../* @__PURE__ */ new Set([...getDefinedButtons().keys(), ...this.#buttons.keys()])];
+			const extraPluginButtons = [...this.#pluginButtons.keys()].filter((name) => !DEFAULT_TOOLBAR_SET.has(name));
+			const custom = [.../* @__PURE__ */ new Set([
+				...extraPluginButtons,
+				...getDefinedButtonMap().keys(),
+				...this.#buttons.keys()
+			])];
 			return custom.length ? [
 				...DEFAULT_TOOLBAR,
 				"|",
 				...custom
 			] : [...DEFAULT_TOOLBAR];
 		}
-		#bubbleItems() {
-			return toItems(this.getAttribute("bubble-menu")) ?? [...DEFAULT_BUBBLE_MENU];
+		#resolveButton(name) {
+			return this.#buttons.get(name) ?? getDefinedButtonMap().get(name) ?? this.#pluginButtons.get(name);
 		}
-		#customButton(name) {
-			return this.#buttons.get(name) ?? getDefinedButtons().get(name);
-		}
-		/** Call a custom button's optional hook; errors are logged instead of breaking the editor. */
-		#safeCall(button, hook) {
+		#safeCallButton(button, hook) {
 			try {
 				return button[hook]?.(this);
 			} catch (err) {
@@ -6765,7 +7437,6 @@ var Vanilia = (function(exports) {
 				return;
 			}
 		}
-		/** Markup for a layout: groups of buttons split by `|`, unknown names skipped. */
 		#renderItems(items, size) {
 			const groups = [[]];
 			for (const item of items) if (item === "|") groups.push([]);
@@ -6777,24 +7448,26 @@ var Vanilia = (function(exports) {
 		}
 		#renderButton(name, size) {
 			const small = size < 16 ? " ve-btn--sm" : "";
-			const builtin = BUILTIN_BUTTONS[name];
-			if (builtin) return this.#buttonMarkup({
+			const core = CORE_BUTTONS[name];
+			if (core) return this.#buttonMarkup({
 				name,
-				label: this.#t(builtin.label),
+				label: this.#t(core.label),
 				shortcut: this.#shortcutFor(name),
-				iconHTML: this.#icon(builtin.icon, size),
+				iconHTML: this.#icon(core.icon, size),
 				className: `ve-btn${small}`
 			});
-			const custom = this.#customButton(name);
-			if (!custom) return "";
-			const iconHTML = !custom.icon ? "" : custom.icon.includes("<") ? `<span class="ve-icon ve-icon--custom" aria-hidden="true">${custom.icon}</span>` : this.#icon(custom.icon, size);
-			const text = custom.text ? `<span class="ve-btn-text">${escapeAttr(custom.text)}</span>` : "";
+			const btn = this.#resolveButton(name);
+			if (!btn) return "";
+			const isPluginBuiltin = !this.#buttons.has(name) && !getDefinedButtonMap().has(name);
+			const label = btn.labelKey ? this.#t(btn.labelKey) : btn.label ?? name;
+			const iconHTML = !btn.icon ? "" : btn.icon.includes("<") ? `<span class="ve-icon ve-icon--custom" aria-hidden="true">${btn.icon}</span>` : this.#icon(btn.icon, size);
+			const text = btn.text ? `<span class="ve-btn-text">${escapeAttr(btn.text)}</span>` : "";
 			return this.#buttonMarkup({
 				name,
-				label: custom.label,
+				label,
 				shortcut: this.#shortcutFor(name),
 				iconHTML: iconHTML + text,
-				className: `ve-btn${small}${custom.text ? " ve-btn--text" : ""} ve-btn--custom`
+				className: `ve-btn${small}${btn.text ? " ve-btn--text" : ""}${isPluginBuiltin ? "" : " ve-btn--custom"}`
 			});
 		}
 		#buttonMarkup(b) {
@@ -6809,38 +7482,31 @@ var Vanilia = (function(exports) {
 			toolbar.hidden = !toolbar.querySelector("button");
 			this.#syncButtons(toolbar);
 		}
-		/** Re-render the toolbar and the selection menu (layout, label or button changes). */
 		#renderButtons() {
 			if (!this.#mounted) return;
 			this.#renderToolbar();
-			this.#bubbleMenu?.refresh();
+			for (const fn of this.#refreshHooks) fn();
 			this.#bindShortcuts();
 		}
-		#boundKeys = [];
-		/**
-		* The shortcuts in effect, by command or button name. Lookup order: this editor's
-		* overrides, `setShortcuts()`, a custom button's own `shortcut`, the built-in defaults.
-		* Empty when the `shortcuts` attribute is `"none"`.
-		*/
 		#effectiveShortcuts() {
 			const result = /* @__PURE__ */ new Map();
-			if (this.getAttribute("shortcuts") === "none") return result;
-			for (const [name, keys] of Object.entries(DEFAULT_SHORTCUTS)) result.set(name, [...keys]);
-			const custom = new Map([...getDefinedButtons(), ...this.#buttons]);
-			for (const [name, button] of custom) if (button.shortcut) result.set(name, typeof button.shortcut === "string" ? [button.shortcut] : [...button.shortcut]);
+			if (this.#shortcutsDisabledAll || this.getAttribute("shortcuts") === "none" || areGlobalShortcutsDisabled()) return result;
+			for (const [name, keys] of Object.entries(CORE_SHORTCUTS)) result.set(name, [...keys]);
+			for (const [name, keys] of this.#pluginShortcuts) result.set(name, [...keys]);
+			const allButtons = new Map([
+				...this.#pluginButtons,
+				...getDefinedButtonMap(),
+				...this.#buttons
+			]);
+			for (const [name, button] of allButtons) if (button.shortcut) result.set(name, typeof button.shortcut === "string" ? [button.shortcut] : [...button.shortcut]);
 			for (const [name, keys] of getGlobalShortcuts()) result.set(name, [...keys]);
 			for (const [name, keys] of this.#shortcutOverrides) result.set(name, [...keys]);
 			for (const [name, keys] of result) if (!keys.length) result.delete(name);
 			return result;
 		}
-		/** First shortcut of a command or button, for its tooltip. */
 		#shortcutFor(name) {
 			return this.#effectiveShortcuts().get(name)?.[0];
 		}
-		/**
-		* Bind the shortcut map. Squire's own defaults are replaced first: keys the browser
-		* would edit with (bold, undo, ...) are blocked, the rest fall through to the browser.
-		*/
 		#bindShortcuts() {
 			const squire = this.#squire;
 			if (!squire) return;
@@ -6850,18 +7516,20 @@ var Vanilia = (function(exports) {
 			for (const key of SQUIRE_DEFAULT_KEYS.flatMap(squireKeys)) reset(key);
 			this.#boundKeys = [];
 			for (const [name, shortcuts] of this.#effectiveShortcuts()) {
-				if (!this.#customButton(name) && !(name in DEFAULT_SHORTCUTS) && !COMMANDS.has(name)) continue;
+				const btn = this.#resolveButton(name);
+				const pluginCmd = this.#pluginCommands.get(name);
+				if (!btn && !pluginCmd && !CORE_COMMANDS.has(name)) continue;
 				for (const key of shortcuts.flatMap(squireKeys)) {
 					squire.setKeyHandler(key, (_ed, event) => {
 						event.preventDefault();
-						if (name === "find") this.#findReplace?.open();
-						else this.exec(name);
+						if (btn?.onShortcut) {
+							if (!this.#isDisabled() && (!this.readOnly || btn.allowReadOnly)) btn.onShortcut(this);
+						} else this.exec(name);
 					});
 					this.#boundKeys.push(key);
 				}
 			}
 		}
-		/** Pressed and disabled state of the buttons in `container`. */
 		#syncButtons(container) {
 			const editorDisabled = this.#isDisabled();
 			const editorReadOnly = this.readOnly;
@@ -6870,14 +7538,16 @@ var Vanilia = (function(exports) {
 				const cmd = btn.dataset.cmd ?? "";
 				let isOn;
 				let enabled = true;
-				const custom = cmd in BUILTIN_BUTTONS ? void 0 : this.#customButton(cmd);
+				let allowReadOnly = false;
+				const custom = cmd in CORE_BUTTONS ? void 0 : this.#resolveButton(cmd);
 				if (custom) {
-					isOn = custom.isActive ? Boolean(this.#safeCall(custom, "isActive")) : void 0;
-					enabled = this.#safeCall(custom, "isEnabled") !== false;
+					isOn = custom.isActive ? Boolean(this.#safeCallButton(custom, "isActive")) : void 0;
+					enabled = this.#safeCallButton(custom, "isEnabled") !== false;
+					allowReadOnly = Boolean(custom.allowReadOnly);
 				} else if (active && cmd in active) isOn = active[cmd];
 				if (cmd === "undo") enabled = this.#canUndo;
 				if (cmd === "redo") enabled = this.#canRedo;
-				btn.disabled = editorDisabled || editorReadOnly && cmd !== "find" || !enabled;
+				btn.disabled = editorDisabled || editorReadOnly && !allowReadOnly || !enabled;
 				if (isOn !== void 0) {
 					btn.classList.toggle("is-active", isOn);
 					btn.setAttribute("aria-pressed", String(isOn));
@@ -6885,22 +7555,38 @@ var Vanilia = (function(exports) {
 			}
 		}
 		#syncPlaceholder() {
-			if (this.#surface) this.#surface.dataset.placeholder = this.getAttribute("placeholder") || this.#t("placeholder");
+			if (this.#surface) this.#surface.dataset.placeholder = this.getPlaceholder();
+		}
+		#refreshIcons() {
+			if (!this.#root) return;
+			for (const el of this.#root.querySelectorAll("[data-icon]")) el.outerHTML = this.#icon(el.dataset.icon ?? "", Number(el.dataset.size) || 16);
+			for (const fn of this.#refreshHooks) fn();
 		}
 		#refreshLabels() {
 			if (!this.#root) return;
 			applyLabels(this.#root, this.#t);
 			this.#syncPlaceholder();
 			this.#renderButtons();
-			this.#root.querySelector(".ve-bubble-menu")?.setAttribute("aria-label", this.#t("bubbleMenu"));
 			this.#syncToolbar();
 			this.#syncFormState();
-			this.#mobileFullscreen?.refresh();
+		}
+		#notifyContentChange() {
+			for (const fn of this.#contentChangeHooks) fn();
 		}
 		#afterChange() {
 			this.#syncFormState();
 			this.#syncToolbar();
+			this.#notifyContentChange();
 			this.#emitUpdate();
+		}
+		#syncMetrics() {
+			const metricsEl = this.#root?.querySelector("[data-metrics]");
+			if (!metricsEl) return;
+			const text = this.getText();
+			const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+			const parts = [this.#t("wordCount", { count: words })];
+			for (const metric of this.#metrics.values()) if (metric) parts.push(metric);
+			metricsEl.textContent = parts.join(" · ");
 		}
 		#syncToolbar() {
 			if (!this.#toolbar || !this.#squire) return;
@@ -6909,20 +7595,19 @@ var Vanilia = (function(exports) {
 			const hasImg = Boolean(this.#surface?.querySelector("img"));
 			const isEmpty = !text && !hasImg;
 			this.#surface?.toggleAttribute("data-empty", isEmpty);
-			const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
-			const metricsEl = this.#root?.querySelector("[data-metrics]");
-			if (metricsEl) {
-				const imgCount = this.#surface?.querySelectorAll("img").length || 0;
-				const parts = [this.#t("wordCount", { count: words })];
-				if (imgCount) parts.push(this.#t("imageCount", { count: imgCount }));
-				metricsEl.textContent = parts.join(" · ");
-			}
+			this.#syncMetrics();
 		}
 		#syncFormState() {
 			const html = this.getHTML();
 			this.#internals.setFormValue(html, html);
-			this.#mobileFullscreen?.refresh();
-			const anchor = this.#mobileFullscreen?.validationAnchor ?? this.#surface ?? void 0;
+			let anchor = this.#surface ?? void 0;
+			for (const getAnchor of this.#validationAnchorHooks) {
+				const candidate = getAnchor();
+				if (candidate) {
+					anchor = candidate;
+					break;
+				}
+			}
 			if (this.readOnly) {
 				this.#internals.setValidity({});
 				return;
@@ -6951,9 +7636,7 @@ var Vanilia = (function(exports) {
 			this.#root?.classList.toggle("is-disabled", disabled);
 			this.#root?.classList.toggle("is-readonly", !disabled && readOnly);
 			this.#syncButtons(this.#toolbar);
-			this.#findReplace?.syncEditable();
-			if (disabled || readOnly) this.#imageResize?.deselect();
-			this.#mobileFullscreen?.refresh();
+			for (const fn of this.#editableChangeHooks) fn();
 		}
 		#buildDetail() {
 			const text = this.getText();
@@ -7007,12 +7690,17 @@ var Vanilia = (function(exports) {
 		}
 		#teardown() {
 			this.#stopPositioningPopover?.();
-			for (const ext of this.#extensions) ext.destroy();
-			this.#extensions = [];
-			this.#imageResize = null;
-			this.#bubbleMenu = null;
-			this.#findReplace = null;
-			this.#mobileFullscreen = null;
+			this.#attrObserver?.disconnect();
+			this.#attrObserver = null;
+			for (const [name, mounted] of this.#activePlugins) {
+				this.#activePlugins.delete(name);
+				try {
+					mounted.destroy();
+				} catch (err) {
+					console.error(`[vanilia-editor] plugin "${name}" destroy() failed`, err);
+				}
+			}
+			this.#metrics.clear();
 			this.#squire?.destroy();
 			this.#squire = null;
 			for (const unsubscribe of this.#unsubscribers) unsubscribe();
@@ -7039,18 +7727,27 @@ var Vanilia = (function(exports) {
 	exports.LABEL_NAMES = LABEL_NAMES;
 	exports.THEME_TOKENS = THEME_TOKENS;
 	exports.VaniliaEditorElement = VaniliaEditorElement;
-	exports.createBubbleMenuExtension = createBubbleMenuExtension;
-	exports.createFindReplaceExtension = createFindReplaceExtension;
-	exports.createImageResizeExtension = createImageResizeExtension;
+	exports.bubbleMenuPlugin = bubbleMenuPlugin;
+	exports.createSanitizer = createSanitizer;
 	exports.createTranslator = createTranslator;
 	exports.defineButton = defineButton;
-	exports.deleteShortcuts = deleteShortcuts;
+	exports.definePlugin = definePlugin;
+	exports.disableShortcuts = disableShortcuts;
+	exports.findPlugin = findPlugin;
 	exports.formatHTML = formatHTML;
 	exports.formatShortcut = formatShortcut;
+	exports.getDefinedButtons = getDefinedButtons;
+	exports.getDefinedPlugins = getDefinedPlugins;
+	exports.getIcons = getIcons;
+	exports.getLabels = getLabels;
+	exports.getShortcuts = getShortcuts;
+	exports.getTheme = getTheme;
 	exports.icon = icon;
+	exports.imagePlugin = imagePlugin;
 	exports.isSafeUrl = isSafeUrl;
+	exports.linkPlugin = linkPlugin;
+	exports.mobileFullscreenPlugin = mobileFullscreenPlugin;
 	exports.normalizeExportHTML = normalizeExportHTML;
-	exports.restoreDefaultShortcuts = restoreDefaultShortcuts;
 	exports.sanitizeToDOMFragment = sanitizeToDOMFragment;
 	exports.setIcons = setIcons;
 	exports.setLabels = setLabels;
@@ -7058,5 +7755,10 @@ var Vanilia = (function(exports) {
 	exports.setTheme = setTheme;
 	exports.tokenVar = tokenVar;
 	exports.undefineButton = undefineButton;
+	exports.undefinePlugin = undefinePlugin;
+	exports.unsetIcons = unsetIcons;
+	exports.unsetLabels = unsetLabels;
+	exports.unsetShortcuts = unsetShortcuts;
+	exports.unsetTheme = unsetTheme;
 	return exports;
 })({});

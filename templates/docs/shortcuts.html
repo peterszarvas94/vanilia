@@ -34,26 +34,25 @@
 </p>
 
 <h2 id="javascript">From JavaScript</h2>
-{{template "code" `import { setShortcuts, deleteShortcuts, restoreDefaultShortcuts } from "vanilia-editor";
+{{template "code" `import { setShortcuts, disableShortcuts, unsetShortcuts } from "vanilia-editor";
 
 // every editor on the page (mounted editors update too)
 setShortcuts({ bold: "Mod+Shift+B" });
-deleteShortcuts("find");
-restoreDefaultShortcuts("bold");
+disableShortcuts("find");
+unsetShortcuts("bold");
 
 // one editor
 editor.setShortcuts({ h2: "Mod+Alt+2", signature: "Mod+Alt+1" });
-editor.deleteShortcuts("underline", "strike");
-editor.restoreDefaultShortcuts("underline");
-editor.restoreDefaultShortcuts(); // restore all local overrides
+editor.disableShortcuts("underline", "strike");
+editor.unsetShortcuts("underline");
+editor.unsetShortcuts(); // reset all local overrides
 
 editor.getShortcuts(); // { bold: ["Mod+B"], italic: ["Mod+I"], ... }`}}
 <p>
   <code>setShortcuts(map)</code> assigns a key combination or an array of combinations.
-  Use <code>deleteShortcuts(...commands)</code> to remove shortcuts by command name and
-  <code>restoreDefaultShortcuts(...commands)</code> to restore them. Calling restore without names resets all
-  overrides at that scope. A per-editor restore falls back to the global settings, then the custom button's
-  shortcut or built-in defaults; a global restore resets the global settings only.
+  Use <code>disableShortcuts(...commands)</code> to unbind shortcuts by command name (or all shortcuts with no
+  arguments) and <code>unsetShortcuts(...commands)</code> to restore defaults. A per-editor unset falls back to
+  global settings, then plugin / custom button shortcuts, then built-in defaults.
 </p>
 <p>
   Lookup order: the editor's overrides, then <code>setShortcuts()</code>, then a custom button's own
@@ -81,7 +80,7 @@ editor.getShortcuts(); // { bold: ["Mod+B"], italic: ["Mod+I"], ... }`}}
 <p>
   Keys the browser would use to edit the content itself (<kbd>Ctrl</kbd>+<kbd>B</kbd>, <kbd>I</kbd>,
   <kbd>U</kbd>, <kbd>Z</kbd>, <kbd>Y</kbd>) are swallowed, so the browser doesn't apply its own formatting and the
-  undo history stays intact. Every other removed shortcut goes back to the browser: after <code>editor.deleteShortcuts("find")</code>,
+  undo history stays intact. Every other removed shortcut goes back to the browser: after <code>editor.disableShortcuts("find")</code>,
   <kbd>Ctrl</kbd>+<kbd>F</kbd> opens the browser's find. The keydown event still bubbles out of the editor, so
   your page can handle a freed combination itself.
 </p>

@@ -11,16 +11,36 @@ test("dist/vanilia-editor.js is one self-contained, readable module", () => {
   expect(js).not.toMatch(/<form\b[^>]*class="ve-/);
   for (const name of [
     "VaniliaEditorElement",
+    "definePlugin",
+    "undefinePlugin",
+    "getDefinedPlugins",
+    "imagePlugin",
+    "linkPlugin",
+    "findPlugin",
+    "bubbleMenuPlugin",
+    "mobileFullscreenPlugin",
     "setIcons",
+    "unsetIcons",
+    "getIcons",
     "ICON_NAMES",
+    "createSanitizer",
     "formatHTML",
     "isSafeUrl",
     "setLabels",
+    "unsetLabels",
+    "getLabels",
     "defineButton",
+    "undefineButton",
+    "getDefinedButtons",
     "setTheme",
+    "unsetTheme",
+    "getTheme",
     "THEME_TOKENS",
     "DEFAULT_TOOLBAR",
     "setShortcuts",
+    "disableShortcuts",
+    "unsetShortcuts",
+    "getShortcuts",
     "DEFAULT_SHORTCUTS",
   ]) {
     expect(js).toMatch(new RegExp(`export \\{[^}]*\\b${name}\\b`));
@@ -30,7 +50,29 @@ test("dist/vanilia-editor.js is one self-contained, readable module", () => {
 test("dist ships types, the stylesheet and Squire's license", () => {
   const dts = read("vanilia-editor.d.ts");
   expect(dts).toMatch(/declare class VaniliaEditorElement/);
-  for (const member of ["readOnly", "willValidate", "labels", "setCustomValidity"]) {
+  for (const member of [
+    "readOnly",
+    "willValidate",
+    "labels",
+    "setCustomValidity",
+    "addPlugin",
+    "enablePlugin",
+    "disablePlugin",
+    "setPlugins",
+    "unsetPlugins",
+    "getPlugins",
+    "getPlugin",
+    "setToolbar",
+    "unsetToolbar",
+    "getToolbar",
+    "setColorScheme",
+    "unsetColorScheme",
+    "getColorScheme",
+    "setPlaceholder",
+    "unsetPlaceholder",
+    "getPlaceholder",
+    "getSquire",
+  ]) {
     expect(dts).toMatch(new RegExp(`\\b${member}\\b`));
   }
   expect(read("vanilia-editor.css")).toMatch(
@@ -46,10 +88,21 @@ test("dist/vanilia-editor.iife.js is a classic script exposing window.Vanilia", 
   expect(iife).toMatch(/customElements\.define\("vanilia-editor"/);
   for (const name of [
     "VaniliaEditorElement",
+    "definePlugin",
+    "undefinePlugin",
+    "imagePlugin",
+    "linkPlugin",
+    "findPlugin",
+    "bubbleMenuPlugin",
+    "mobileFullscreenPlugin",
     "setLabels",
+    "unsetLabels",
     "defineButton",
     "setShortcuts",
+    "disableShortcuts",
+    "unsetShortcuts",
     "setTheme",
+    "unsetTheme",
   ]) {
     expect(iife).toMatch(new RegExp(`exports\\.${name} = `));
   }

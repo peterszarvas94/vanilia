@@ -34,8 +34,8 @@
 
   controls.onclick = (e) => {
     const button = e.target.closest("button");
-    if (button?.dataset.theme) editor.theme = button.dataset.theme;
-    if (button?.hasAttribute("data-reset")) editor.setTheme({ accent: null });
+    if (button?.dataset.theme) editor.setColorScheme(button.dataset.theme);
+    if (button?.hasAttribute("data-reset")) editor.unsetTheme("accent");
   };
   // setTheme() writes typed --ve-* properties: accent is --ve-accent
   controls.querySelector("[data-accent]").oninput = (e) => {

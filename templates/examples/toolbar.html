@@ -40,9 +40,13 @@
     run: (editor) => editor.insertText(new Date().toLocaleDateString()),
   });
 
-  // The toolbar property takes a layout string, an array, "none" or null (the default)
+  // setToolbar() takes an array of items ([] hides the toolbar); unsetToolbar() restores the default
   document.getElementById("toolbar-layouts").onclick = (e) => {
     const button = e.target.closest("[data-layout]");
-    if (button) editor.toolbar = button.dataset.layout || null;
+    if (!button) return;
+    const layout = button.dataset.layout;
+    if (!layout) editor.unsetToolbar();
+    else if (layout === "none") editor.setToolbar([]);
+    else editor.setToolbar(layout.split(/\s+/));
   };
 </script>

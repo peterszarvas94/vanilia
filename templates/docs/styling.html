@@ -52,19 +52,21 @@
 <h2 id="javascript">From JavaScript</h2>
 <p>
   <code>setTheme()</code> writes the same variables with typed, camelCase names (<code>accentSoft</code> is
-  <code>--ve-accent-soft</code>). Use it when colors come from data, like a user's brand color. <code>null</code>
-  removes a value.
+  <code>--ve-accent-soft</code>). Use <code>unsetTheme()</code> to remove tokens, and <code>setColorScheme()</code>
+  to change light/dark mode from JavaScript.
 </p>
-{{template "code" `import { setTheme } from "vanilia-editor";
+{{template "code" `import { setTheme, unsetTheme } from "vanilia-editor";
 
 // every editor: an unlayered :root rule
 setTheme({ accent: "#e11d48", radius: "8px", fontSans: "Inter, sans-serif" });
+unsetTheme("radius");
 
 // one editor: inline --ve-* properties on the element
 editor.setTheme({ accent: user.brandColor, minHeight: "120px" });
-editor.setTheme({ accent: null });
+editor.unsetTheme("accent");
 
-editor.theme = "dark"; // same as the attribute`}}
+editor.setColorScheme("dark"); // same as theme="dark"
+editor.unsetColorScheme();     // back to "auto"`}}
 <p>
   Token names are exported as <code>THEME_TOKENS</code> and <code>tokenVar(name)</code> gives the CSS property.
   Precedence, lowest first: built-in defaults, <code>setTheme()</code> and your <code>:root</code> CSS, CSS on

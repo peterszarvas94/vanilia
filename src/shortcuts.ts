@@ -1,7 +1,8 @@
 /**
- * Keyboard shortcuts: command name to key combinations. Override or remove any of
- * them globally with `setShortcuts()` or per editor with `editor.setShortcuts()`.
- * Use `shortcuts="none"` to turn them all off.
+ * Keyboard shortcuts: command name to key combinations.
+ * Override globally with `setShortcuts()` / `disableShortcuts()` / `unsetShortcuts()`,
+ * or per editor with `editor.setShortcuts()` / `editor.disableShortcuts()` / `editor.unsetShortcuts()`.
+ * Use `shortcuts="none"` in HTML to turn off every shortcut.
  *
  * Syntax: modifiers and a key joined with `+`, e.g. `"Mod+Shift+X"`. `Mod` is ⌘ on
  * macOS and Ctrl elsewhere; `Ctrl`, `Meta`, `Alt` and `Shift` are also accepted. The
@@ -12,13 +13,13 @@
 export type Shortcut = string;
 
 /**
- * Shortcut overrides by command or custom button name: one combination or several.
- * Use deleteShortcuts() and restoreDefaultShortcuts() to remove or reset commands.
+ * Shortcut bindings by command or button name: one combination or several.
+ * Use `disableShortcuts()` to unbind commands and `unsetShortcuts()` to restore defaults.
  */
 export type ShortcutMap = Record<string, Shortcut | readonly Shortcut[]>;
 
-/** The built-in shortcuts. */
-export const DEFAULT_SHORTCUTS: Readonly<Record<string, readonly Shortcut[]>> = Object.freeze({
+/** Core formatting shortcuts (always available regardless of active plugins). */
+export const CORE_SHORTCUTS: Readonly<Record<string, readonly Shortcut[]>> = Object.freeze({
   bold: ["Mod+B"],
   italic: ["Mod+I"],
   underline: ["Mod+U"],
@@ -30,13 +31,19 @@ export const DEFAULT_SHORTCUTS: Readonly<Record<string, readonly Shortcut[]>> = 
   orderedList: ["Mod+Shift+9"],
   outdent: ["Mod+["],
   indent: ["Mod+]"],
-  link: ["Mod+K"],
-  find: ["Mod+F"],
   undo: ["Mod+Z"],
   redo: ["Mod+Shift+Z", "Mod+Y"],
 });
 
+/** All built-in default shortcuts (core + default built-in plugins). */
+export const DEFAULT_SHORTCUTS: Readonly<Record<string, readonly Shortcut[]>> = Object.freeze({
+  ...CORE_SHORTCUTS,
+  link: ["Mod+K"],
+  find: ["Mod+F"],
+});
+
 const globalShortcuts = new Map<string, Shortcut[]>();
+let globalDisabledAll = false;
 const shortcutListeners = new Set<() => void>();
 
 /** Write shortcut combinations into `target`. */
@@ -48,12 +55,22 @@ export function mergeShortcuts(target: Map<string, Shortcut[]>, map: ShortcutMap
       (!Array.isArray(value) || !value.every((key) => typeof key === "string"))
     ) {
       throw new TypeError(
-        "Use deleteShortcuts() or restoreDefaultShortcuts() to remove or reset shortcuts.",
+        "Shortcuts must be strings or arrays of strings. Use disableShortcuts() or unsetShortcuts() to remove or reset.",
       );
     }
-    entries.push([name, (typeof value === "string" ? [value] : [...value]).filter(Boolean)]);
+    const keys = (typeof value === "string" ? [value] : [...value]).filter(Boolean);
+    if (!keys.length) {
+      throw new TypeError(
+        `Shortcut for "${name}" cannot be empty. Use disableShortcuts("${name}") to disable it.`,
+      );
+    }
+    entries.push([name, keys]);
   }
   for (const [name, keys] of entries) target.set(name, keys);
+}
+
+function notifyShortcutListeners(): void {
+  for (const listener of shortcutListeners) listener();
 }
 
 /**
@@ -61,31 +78,58 @@ export function mergeShortcuts(target: Map<string, Shortcut[]>, map: ShortcutMap
  *
  *   setShortcuts({ bold: "Mod+Shift+B", h2: "Mod+Alt+2" });
  */
-export function setShortcuts(map: ShortcutMap = {}): void {
+export function setShortcuts(map: ShortcutMap): void {
   mergeShortcuts(globalShortcuts, map);
-  for (const listener of shortcutListeners) listener();
+  notifyShortcutListeners();
 }
 
-/** Remove named shortcuts for every editor on the page. */
-export function deleteShortcuts(...commands: string[]): void {
-  for (const name of commands) globalShortcuts.set(name, []);
-  for (const listener of shortcutListeners) listener();
+/**
+ * Disable named shortcuts for every editor on the page, or disable all shortcuts
+ * when called without names.
+ */
+export function disableShortcuts(...commands: string[]): void {
+  if (commands.length) {
+    for (const name of commands) globalShortcuts.set(name, []);
+  } else {
+    globalDisabledAll = true;
+  }
+  notifyShortcutListeners();
 }
 
-/** Restore named global overrides, or all overrides when called without names. */
-export function restoreDefaultShortcuts(...commands: string[]): void {
+/** Restore named global shortcut overrides, or all global overrides when called without names. */
+export function unsetShortcuts(...commands: string[]): void {
   if (commands.length) {
     for (const name of commands) globalShortcuts.delete(name);
-  } else globalShortcuts.clear();
-  for (const listener of shortcutListeners) listener();
+  } else {
+    globalShortcuts.clear();
+    globalDisabledAll = false;
+  }
+  notifyShortcutListeners();
 }
 
-/** Global overrides set with `setShortcuts()`. */
+/** Global shortcuts in effect (defaults merged with global overrides). */
+export function getShortcuts(): Record<string, Shortcut[]> {
+  if (globalDisabledAll) return {};
+  const result = new Map<string, Shortcut[]>();
+  for (const [name, keys] of Object.entries(DEFAULT_SHORTCUTS)) result.set(name, [...keys]);
+  for (const [name, keys] of globalShortcuts) {
+    if (keys.length) result.set(name, [...keys]);
+    else result.delete(name);
+  }
+  return Object.fromEntries(result);
+}
+
+/** Global overrides set with `setShortcuts()` / `disableShortcuts()`. */
 export function getGlobalShortcuts(): ReadonlyMap<string, readonly Shortcut[]> {
   return globalShortcuts;
 }
 
-/** Subscribe to `setShortcuts()`; returns an unsubscribe function. */
+/** Whether global `disableShortcuts()` disabled all shortcuts. */
+export function areGlobalShortcutsDisabled(): boolean {
+  return globalDisabledAll;
+}
+
+/** Subscribe to global shortcut changes; returns an unsubscribe function. */
 export function onShortcutsChange(listener: () => void): () => void {
   shortcutListeners.add(listener);
   return () => {

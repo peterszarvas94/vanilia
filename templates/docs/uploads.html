@@ -1,5 +1,9 @@
 {{define "doc/uploads"}}
-<p>Images come in three ways: pasted, dropped onto the editor, or picked with the image button.</p>
+<p>
+  Image support is provided by the built-in <code>image</code> plugin (enabled by default; disable with
+  <code>plugins="-image"</code> or <code>editor.disablePlugin("image")</code>). Images come in three ways:
+  pasted, dropped onto the editor, or picked with the image button.
+</p>
 
 <h2 id="default">Without a server</h2>
 <p>
@@ -18,16 +22,32 @@
 <!-- response: { "url": "/uploads/abc.png" } -->`}}
 
 <h2 id="upload-function">Upload function</h2>
-<p>For anything else (form data, signed URLs, a storage SDK), assign an async function that returns the URL:</p>
-{{template "code" `editor.onImageUpload = async (file) => {
+<p>
+  For anything else (form data, signed URLs, a storage SDK), configure the <code>image</code> plugin via
+  <code>editor.getPlugin("image")</code> or replace it globally with <code>definePlugin(imagePlugin({ upload }))</code>:
+</p>
+{{template "code" `// On one editor via the image plugin's live API
+editor.getPlugin("image")?.setUpload(async (file) => {
   const body = new FormData();
   body.append("file", file);
   const res = await fetch("/my/upload", { method: "POST", body });
   return (await res.json()).url;
-};`}}
-<p>It takes precedence over <code>upload-url</code>. While it runs, the footer shows the <code>uploading</code> label; if it throws, the error message.</p>
+});
+
+// Or globally for every editor on the page
+import { definePlugin, imagePlugin } from "vanilia-editor";
+
+definePlugin(imagePlugin({
+  upload: async (file) => {
+    const body = new FormData();
+    body.append("file", file);
+    const res = await fetch("/my/upload", { method: "POST", body });
+    return (await res.json()).url;
+  },
+}));`}}
+<p>A custom upload function takes precedence over <code>upload-url</code>. While it runs, the footer shows the <code>uploading</code> label; if it throws, the error message.</p>
 
 <h2 id="editing">Editing images</h2>
 <p>Click an inserted image to resize it with the handles, pick a preset width, align it, edit its alt text or delete it.</p>
-<p>See the <a href="{{.BasePath}}/examples/uploads">image uploads example</a>.</p>
+<p>See the <a href="{{.BasePath}}/examples/uploads">image uploads example</a> and <a href="{{.BasePath}}/docs/plugins">Plugins</a>.</p>
 {{end}}

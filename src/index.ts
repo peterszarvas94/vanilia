@@ -2,12 +2,42 @@ export {
   VaniliaEditorElement,
   type EditorActiveState,
   type EditorCommand,
-  type ToolbarLayout,
   type VaniliaEditorDetail,
 } from "./vanilia-editor.js";
 export {
+  definePlugin,
+  undefinePlugin,
+  getDefinedPlugins,
+  type PluginCommand,
+  type PluginContext,
+  type PluginSetupResult,
+  type VaniliaPlugin,
+  type VaniliaPluginMap,
+} from "./plugins.js";
+export {
+  imagePlugin,
+  type ImageAlign,
+  type ImagePluginApi,
+  type ImagePluginOptions,
+  type UploadHandler,
+} from "./plugins/image.js";
+export { linkPlugin, type LinkPluginApi, type LinkPluginOptions } from "./plugins/link.js";
+export { findPlugin, type FindPluginApi } from "./plugins/find.js";
+export {
+  bubbleMenuPlugin,
+  type BubbleMenuPluginApi,
+  type BubbleMenuPluginOptions,
+} from "./plugins/bubble-menu.js";
+export {
+  mobileFullscreenPlugin,
+  type MobileFullscreenPluginApi,
+  type MobileFullscreenPluginOptions,
+} from "./plugins/mobile-fullscreen.js";
+export {
   icon,
   setIcons,
+  unsetIcons,
+  getIcons,
   ICON_NAMES,
   type IconMap,
   type IconName,
@@ -15,6 +45,8 @@ export {
 } from "./icons.js";
 export {
   setLabels,
+  unsetLabels,
+  getLabels,
   createTranslator,
   DEFAULT_LABELS,
   LABEL_NAMES,
@@ -27,6 +59,7 @@ export {
 export {
   defineButton,
   undefineButton,
+  getDefinedButtons,
   BUTTON_NAMES,
   DEFAULT_TOOLBAR,
   DEFAULT_BUBBLE_MENU,
@@ -36,8 +69,9 @@ export {
 } from "./toolbar.js";
 export {
   setShortcuts,
-  deleteShortcuts,
-  restoreDefaultShortcuts,
+  disableShortcuts,
+  unsetShortcuts,
+  getShortcuts,
   formatShortcut,
   DEFAULT_SHORTCUTS,
   type Shortcut,
@@ -45,19 +79,21 @@ export {
 } from "./shortcuts.js";
 export {
   setTheme,
+  unsetTheme,
+  getTheme,
   tokenVar,
   THEME_TOKENS,
   type ColorScheme,
   type ThemeToken,
   type ThemeTokens,
 } from "./theme.js";
-export { sanitizeToDOMFragment, normalizeExportHTML, formatHTML, isSafeUrl } from "./sanitizer.js";
+export {
+  createSanitizer,
+  sanitizeToDOMFragment,
+  normalizeExportHTML,
+  formatHTML,
+  isSafeUrl,
+  type SanitizeRules,
+} from "./sanitizer.js";
 export type { FormatName } from "./extensions/formatting.js";
 export type { HeadingLevel } from "./extensions/headings.js";
-export {
-  createImageResizeExtension,
-  type ImageAlign,
-  type UploadHandler,
-} from "./extensions/image-resize.js";
-export { createBubbleMenuExtension } from "./extensions/bubble-menu.js";
-export { createFindReplaceExtension } from "./extensions/find-replace.js";

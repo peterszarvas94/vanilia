@@ -6,13 +6,15 @@
 </p>
 
 <h2 id="javascript">JavaScript setup</h2>
-{{template "code" `import { setLabels } from "vanilia-editor";
+{{template "code" `import { setLabels, unsetLabels } from "vanilia-editor";
 
 // every editor on the page (mounted editors update too)
 setLabels({ bold: "Fett", italic: "Kursiv" });
+unsetLabels("italic");
 
-// one editor; null restores a default
-editor.setLabels({ placeholder: "Antwort schreiben...", bold: null });`}}
+// one editor
+editor.setLabels({ placeholder: "Antwort schreiben..." });
+editor.unsetLabels("placeholder"); // reset one, or call with no args to reset all`}}
 <p>
   Lookup order: the editor's own labels, then <code>setLabels()</code>, then English. The
   <code>placeholder</code> attribute wins over the <code>placeholder</code> label.

@@ -12,17 +12,18 @@
       <tr><td><code>required</code></td><td>Fails form validation when the editor has no text or image.</td></tr>
       <tr><td><code>disabled</code></td><td>Makes the editor read-only and excludes it from submission.</td></tr>
       <tr><td><code>readonly</code></td><td>Prevents editing while keeping the editor focusable, selectable and included in form submission.</td></tr>
-      <tr><td><code>mobile-fullscreen</code></td><td>Shows a read-only preview on touch screens narrower than 640px. Tap the preview or <strong>Edit</strong> to open the same editor fullscreen. <strong>Done</strong> keeps edits and returns to the preview. Desktop editing stays inline.</td></tr>
-      <tr><td><code>upload-url</code></td><td>Endpoint that receives image uploads. See <a href="{{.BasePath}}/docs/uploads">Image uploads</a>.</td></tr>
+      <tr><td><code>plugins</code></td><td>Disable built-ins with <code>-name</code> (<code>"-image -find"</code>), add registered plugins by name (<code>"wordGoal"</code>), or start empty with <code>"none"</code> (<code>"none link"</code>). See <a href="{{.BasePath}}/docs/plugins">Plugins</a>.</td></tr>
       <tr><td><code>toolbar</code></td><td>Toolbar layout: button names with <code>|</code> between groups (<code>"bold italic | h2 h3 | link"</code>), or <code>"none"</code> to hide it. Without it the full default toolbar is shown. See <a href="{{.BasePath}}/docs/toolbar">Toolbar</a>.</td></tr>
-      <tr><td><code>bubble-menu</code></td><td>Layout of the menu shown over selected text, same syntax. <code>"none"</code> turns it off.</td></tr>
       <tr><td><code>shortcuts</code></td><td><code>"none"</code> turns off every keyboard shortcut, built-in and custom. See <a href="{{.BasePath}}/docs/shortcuts">Keyboard shortcuts</a>.</td></tr>
       <tr><td><code>theme</code></td><td><code>"light"</code> or <code>"dark"</code> pins the color scheme; <code>"auto"</code> (or no attribute) follows the page's <code>color-scheme</code>.</td></tr>
+      <tr><td><code>upload-url</code></td><td>Owned by the <code>image</code> plugin. Endpoint that receives image uploads. See <a href="{{.BasePath}}/docs/uploads">Image uploads</a>.</td></tr>
+      <tr><td><code>bubble-menu</code></td><td>Owned by the <code>bubbleMenu</code> plugin. Layout of the menu shown over selected text; <code>"none"</code> turns it off.</td></tr>
+      <tr><td><code>mobile-fullscreen</code></td><td>Enables the <code>mobileFullscreen</code> plugin: read-only preview on touch screens narrower than 640px that opens fullscreen on tap.</td></tr>
     </tbody>
   </table>
 </div>
 <h2 id="templates">Initial content</h2>
-<p>A child <code>&lt;template&gt;</code> carries initial content, read once when the editor starts. Configure icons, labels and shortcuts with JavaScript using <code>setIcons()</code>, <code>setLabels()</code> and <code>setShortcuts()</code>.</p>
+<p>A child <code>&lt;template&gt;</code> carries initial content, read once when the editor starts. Configure plugins, icons, labels and shortcuts with JavaScript methods.</p>
 <div class="table-wrap">
   <table>
     <thead><tr><th>Child</th><th>Description</th></tr></thead>

@@ -1,12 +1,13 @@
 {{define "doc/api"}}
 <p>
-  Everything on a <code>&lt;vanilia-editor&gt;</code> element. Methods called before the element is upgraded don't
-  exist yet, so in scripts that run early wait for the definition first:
+  Everything on a <code>&lt;vanilia-editor&gt;</code> element. Native form-control fields stay properties so
+  forms and two-way bindings work natively; every Vanilia operation is an explicit method with
+  <code>set*</code> / <code>unset*</code> / <code>get*</code> naming and no hidden overloads.
 </p>
 {{template "code" `await customElements.whenDefined("vanilia-editor");
 const editor = document.querySelector("vanilia-editor");`}}
 <p>
-  Everything here is Vanilia's API. Members marked {{template "squire" .BasePath}} pass straight through to Squire (see
+  Members marked {{template "squire" .BasePath}} pass straight through to Squire (see
   <a href="{{.BasePath}}/docs/squire">Squire &amp; Vanilia</a>); the rest is built in Vanilia.
 </p>
 
@@ -15,7 +16,7 @@ const editor = document.querySelector("vanilia-editor");`}}
   <table>
     <thead><tr><th>Member</th><th>Description</th></tr></thead>
     <tbody>
-      <tr><td><code>value</code></td><td>Get or set the content as HTML. Writing the current value again is a no-op, so two-way bindings keep the caret.</td></tr>
+      <tr><td><code>value</code></td><td>Native form property: get or set HTML. Writing the current value again is a no-op, so two-way bindings keep the caret.</td></tr>
       <tr><td><code>getHTML()</code></td><td>Current content as clean HTML (<code>""</code> when empty).</td></tr>
       <tr><td><code>getFormattedHTML()</code></td><td>Same, indented for display.</td></tr>
       <tr><td><code>getText()</code></td><td>Plain text content.</td></tr>
@@ -23,7 +24,6 @@ const editor = document.querySelector("vanilia-editor");`}}
       <tr><td><code>setHTML(html, { silent? })</code></td><td>Replace the content. <code>silent: true</code> skips the <code>input</code> event.</td></tr>
       <tr><td><code>insertHTML(html)</code></td><td>{{template "squire" .BasePath}} Insert HTML at the cursor, replacing the selection. Sanitized like pasted content.</td></tr>
       <tr><td><code>insertText(text)</code></td><td>{{template "squire" .BasePath}} Insert plain text at the cursor, replacing the selection.</td></tr>
-      <tr><td><code>insertImage(url, alt?)</code></td><td>{{template "squire" .BasePath}} Insert an image at the cursor. Returns the <code>&lt;img&gt;</code>, or <code>null</code> for an unsafe URL.</td></tr>
     </tbody>
   </table>
 </div>
@@ -33,10 +33,26 @@ const editor = document.querySelector("vanilia-editor");`}}
   <table>
     <thead><tr><th>Member</th><th>Description</th></tr></thead>
     <tbody>
-      <tr><td><code>exec(command, arg?)</code></td><td>Run a <a href="{{.BasePath}}/docs/commands">command</a>, or the <a href="{{.BasePath}}/docs/toolbar#custom-buttons">custom button</a> of that name. <code>arg</code> is the URL for <code>makeLink</code>.</td></tr>
-      <tr><td><code>isActive(name, attrs?)</code></td><td>Whether a format is active at the selection: <code>"bold"</code>, <code>"italic"</code>, <code>"underline"</code>, <code>"strike"</code>, <code>"code"</code>, <code>"link"</code>, <code>"bulletList"</code>, <code>"orderedList"</code>, <code>"blockquote"</code>, <code>"paragraph"</code>, or <code>"heading"</code> (optionally <code>{ level: 2 }</code>).</td></tr>
-      <tr><td><code>focus()</code></td><td>{{template "squire" .BasePath}} Focus the editing surface.</td></tr>
-      <tr><td><code>squire</code></td><td>{{template "squire" .BasePath}} The underlying <a href="https://github.com/fastmail/Squire#api" target="_blank" rel="noopener noreferrer">Squire</a> instance, for anything the API doesn't cover. <code>null</code> until the element is connected. Read-only.</td></tr>
+      <tr><td><code>exec(command, arg?)</code></td><td>Run a <a href="{{.BasePath}}/docs/commands">command</a>, plugin command, or <a href="{{.BasePath}}/docs/toolbar#custom-buttons">custom button</a> by name.</td></tr>
+      <tr><td><code>isActive(name, attrs?)</code></td><td>Whether a format, alignment, plugin command or custom button is active at the selection.</td></tr>
+      <tr><td><code>focus(options?)</code></td><td>{{template "squire" .BasePath}} Focus the editing surface.</td></tr>
+      <tr><td><code>getSquire()</code></td><td>{{template "squire" .BasePath}} The underlying <a href="https://github.com/fastmail/Squire#api" target="_blank" rel="noopener noreferrer">Squire</a> instance, or <code>null</code> until connected.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="plugins">Plugins</h2>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Member</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>addPlugin(plugin)</code></td><td>Attach a plugin instance to this editor, replacing any active plugin of the same name. See <a href="{{.BasePath}}/docs/plugins">Plugins</a>.</td></tr>
+      <tr><td><code>enablePlugin(name)</code></td><td>Enable a built-in or globally defined plugin by name.</td></tr>
+      <tr><td><code>disablePlugin(name)</code></td><td>Disable a plugin by name (JS equivalent of <code>plugins="-name"</code>).</td></tr>
+      <tr><td><code>setPlugins(tokens)</code></td><td>Set the plugin token list (e.g. <code>["-image", "wordGoal"]</code> or <code>["none", "link"]</code>).</td></tr>
+      <tr><td><code>unsetPlugins()</code></td><td>Reset plugins back to the default set.</td></tr>
+      <tr><td><code>getPlugins()</code></td><td>Names of all currently active plugins.</td></tr>
+      <tr><td><code>getPlugin(name)</code></td><td>Returns the active plugin's public API object (e.g. <code>editor.getPlugin("image")</code>), or <code>null</code> if disabled.</td></tr>
     </tbody>
   </table>
 </div>
@@ -46,38 +62,38 @@ const editor = document.querySelector("vanilia-editor");`}}
   <table>
     <thead><tr><th>Member</th><th>Description</th></tr></thead>
     <tbody>
-      <tr><td><code>toolbar</code></td><td>The toolbar layout. Reads back the items in use (an array, <code>"|"</code> between groups). Set a string like <code>"bold italic | link"</code>, an array, <code>"none"</code>, or <code>null</code> for the default. Reflects the <code>toolbar</code> attribute. See <a href="{{.BasePath}}/docs/toolbar">Toolbar</a>.</td></tr>
-      <tr><td><code>bubbleMenu</code></td><td>The selection menu layout, same values. Reflects <code>bubble-menu</code>.</td></tr>
-      <tr><td><code>addButton(button)</code></td><td>Add a <a href="{{.BasePath}}/docs/toolbar#custom-buttons">custom button</a> to this editor. An existing name is replaced.</td></tr>
-      <tr><td><code>removeButton(name)</code></td><td>Remove a button added with <code>addButton()</code>.</td></tr>
+      <tr><td><code>setToolbar(items)</code></td><td>Set the toolbar layout array (e.g. <code>["bold", "italic", "|", "link"]</code>; <code>[]</code> hides it). Reflects <code>toolbar</code>.</td></tr>
+      <tr><td><code>unsetToolbar()</code></td><td>Restore the default toolbar layout.</td></tr>
+      <tr><td><code>getToolbar()</code></td><td>Current toolbar items in use.</td></tr>
+      <tr><td><code>addButton(button)</code><br><code>removeButton(name)</code><br><code>getButton(name)</code><br><code>getButtons()</code></td><td>Manage <a href="{{.BasePath}}/docs/toolbar#custom-buttons">custom buttons</a> on this editor.</td></tr>
       <tr><td><code>setShortcuts(map)</code></td><td>Assign shortcuts for this editor: <code>{ bold: "Mod+Shift+B" }</code>.</td></tr>
-      <tr><td><code>deleteShortcuts(...commands)</code></td><td>Remove named shortcuts: <code>editor.deleteShortcuts("underline", "find")</code>.</td></tr>
-      <tr><td><code>restoreDefaultShortcuts(...commands)</code></td><td>Restore inherited shortcuts for named commands, or all local overrides without names. See <a href="{{.BasePath}}/docs/shortcuts">Keyboard shortcuts</a>.</td></tr>
-      <tr><td><code>getShortcuts()</code></td><td>The shortcuts in effect, by command or button name: <code>{ bold: ["Mod+B"], ... }</code>.</td></tr>
+      <tr><td><code>disableShortcuts(...commands)</code></td><td>Disable named shortcuts, or all shortcuts when called without names.</td></tr>
+      <tr><td><code>unsetShortcuts(...commands)</code></td><td>Reset named shortcuts to inherited/default, or reset all local overrides without names.</td></tr>
+      <tr><td><code>getShortcuts()</code></td><td>The shortcuts in effect: <code>{ bold: ["Mod+B"], ... }</code>.</td></tr>
     </tbody>
   </table>
 </div>
 
-<h2 id="appearance">Icons, labels &amp; theme</h2>
+<h2 id="appearance">Icons, labels, theme &amp; placeholder</h2>
 <div class="table-wrap">
   <table>
     <thead><tr><th>Member</th><th>Description</th></tr></thead>
     <tbody>
-      <tr><td><code>setIcons(map)</code></td><td>Override icons for this editor; <code>null</code> restores one. See <a href="{{.BasePath}}/docs/icons">Icons</a>.</td></tr>
-      <tr><td><code>setLabels(map)</code></td><td>Override labels for this editor; <code>null</code> restores one. See <a href="{{.BasePath}}/docs/labels">Labels &amp; translation</a>.</td></tr>
-      <tr><td><code>setTheme(tokens)</code></td><td>Set <code>--ve-*</code> tokens on this editor, e.g. <code>{ accent: "#e11d48" }</code>; <code>null</code> removes one. See <a href="{{.BasePath}}/docs/styling#javascript">Styling</a>.</td></tr>
-      <tr><td><code>theme</code></td><td><code>"light"</code>, <code>"dark"</code> or <code>"auto"</code> (follow the page). Reflects the <code>theme</code> attribute.</td></tr>
+      <tr><td><code>setIcons(map)</code><br><code>unsetIcons(...names)</code><br><code>getIcons()</code></td><td>Override, reset or read icons on this editor. See <a href="{{.BasePath}}/docs/icons">Icons</a>.</td></tr>
+      <tr><td><code>setLabels(map)</code><br><code>unsetLabels(...names)</code><br><code>getLabels()</code></td><td>Override, reset or read labels on this editor. See <a href="{{.BasePath}}/docs/labels">Labels &amp; translation</a>.</td></tr>
+      <tr><td><code>setTheme(tokens)</code><br><code>unsetTheme(...tokens)</code><br><code>getTheme()</code></td><td>Set, remove or read inline <code>--ve-*</code> tokens on this editor. See <a href="{{.BasePath}}/docs/styling#javascript">Styling</a>.</td></tr>
+      <tr><td><code>setColorScheme(scheme)</code><br><code>unsetColorScheme()</code><br><code>getColorScheme()</code></td><td>Set, reset or read <code>"light"</code>, <code>"dark"</code> or <code>"auto"</code>. Reflects the <code>theme</code> attribute.</td></tr>
+      <tr><td><code>setPlaceholder(text)</code><br><code>unsetPlaceholder()</code><br><code>getPlaceholder()</code></td><td>Set, reset or read the placeholder text. Reflects the <code>placeholder</code> attribute.</td></tr>
     </tbody>
   </table>
 </div>
 
-<h2 id="forms">Forms &amp; uploads</h2>
+<h2 id="forms">Forms</h2>
 <div class="table-wrap">
   <table>
     <thead><tr><th>Member</th><th>Description</th></tr></thead>
     <tbody>
-      <tr><td><code>onImageUpload</code></td><td><code>async (file) =&gt; url</code> upload hook. See <a href="{{.BasePath}}/docs/uploads">Image uploads</a>.</td></tr>
-      <tr><td><code>form</code><br><code>validity</code><br><code>validationMessage</code><br><code>checkValidity()</code><br><code>reportValidity()</code></td><td>Standard form-field members. See <a href="{{.BasePath}}/docs/forms">Forms</a>.</td></tr>
+      <tr><td><code>name</code>, <code>disabled</code>, <code>required</code>, <code>readOnly</code>, <code>form</code>, <code>validity</code>, <code>validationMessage</code>, <code>checkValidity()</code>, <code>reportValidity()</code>, <code>setCustomValidity(msg)</code></td><td>Standard form-field members. See <a href="{{.BasePath}}/docs/forms">Forms</a>.</td></tr>
     </tbody>
   </table>
 </div>
@@ -88,11 +104,12 @@ const editor = document.querySelector("vanilia-editor");`}}
   <table>
     <thead><tr><th>Member</th><th>Same as</th></tr></thead>
     <tbody>
-      <tr><td><code>setIcons(map)</code>, <code>iconNames</code></td><td><code>setIcons</code>, <code>ICON_NAMES</code></td></tr>
-      <tr><td><code>setLabels(map)</code>, <code>labelNames</code></td><td><code>setLabels</code>, <code>LABEL_NAMES</code></td></tr>
-      <tr><td><code>defineButton(button)</code><br><code>undefineButton(name)</code><br><code>buttonNames</code></td><td><code>defineButton</code><br><code>undefineButton</code><br><code>BUTTON_NAMES</code></td></tr>
-      <tr><td><code>setTheme(tokens)</code>, <code>themeTokens</code></td><td><code>setTheme</code>, <code>THEME_TOKENS</code></td></tr>
-      <tr><td><code>setShortcuts(map)</code><br><code>deleteShortcuts(...commands)</code><br><code>restoreDefaultShortcuts(...commands)</code></td><td><code>setShortcuts</code><br><code>deleteShortcuts</code><br><code>restoreDefaultShortcuts</code></td></tr>
+      <tr><td><code>definePlugin(plugin)</code><br><code>undefinePlugin(name)</code><br><code>getDefinedPlugins()</code></td><td><code>definePlugin</code><br><code>undefinePlugin</code><br><code>getDefinedPlugins</code></td></tr>
+      <tr><td><code>setIcons(map)</code>, <code>unsetIcons(...names)</code>, <code>getIcons()</code>, <code>iconNames</code></td><td><code>setIcons</code>, <code>unsetIcons</code>, <code>getIcons</code>, <code>ICON_NAMES</code></td></tr>
+      <tr><td><code>setLabels(map)</code>, <code>unsetLabels(...names)</code>, <code>getLabels()</code>, <code>labelNames</code></td><td><code>setLabels</code>, <code>unsetLabels</code>, <code>getLabels</code>, <code>LABEL_NAMES</code></td></tr>
+      <tr><td><code>defineButton(button)</code>, <code>undefineButton(name)</code>, <code>getDefinedButtons()</code>, <code>buttonNames</code></td><td><code>defineButton</code>, <code>undefineButton</code>, <code>getDefinedButtons</code>, <code>BUTTON_NAMES</code></td></tr>
+      <tr><td><code>setTheme(tokens)</code>, <code>unsetTheme(...tokens)</code>, <code>getTheme()</code>, <code>themeTokens</code></td><td><code>setTheme</code>, <code>unsetTheme</code>, <code>getTheme</code>, <code>THEME_TOKENS</code></td></tr>
+      <tr><td><code>setShortcuts(map)</code><br><code>disableShortcuts(...commands)</code><br><code>unsetShortcuts(...commands)</code><br><code>getShortcuts()</code></td><td><code>setShortcuts</code><br><code>disableShortcuts</code><br><code>unsetShortcuts</code><br><code>getShortcuts</code></td></tr>
     </tbody>
   </table>
 </div>
