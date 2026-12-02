@@ -5236,9 +5236,10 @@ var Vanilia = (function(exports) {
 						ctx.setStatus("");
 						ctx.notifyChange();
 						if (img) {
-							const selectNow = () => selectImage(img);
-							if (img.complete) requestAnimationFrame(selectNow);
-							else img.addEventListener("load", selectNow, { once: true });
+							selectImage(img);
+							if (!img.complete) img.addEventListener("load", () => {
+								if (selectedImg === img) positionOverlay();
+							}, { once: true });
 						}
 						return img;
 					} catch (err) {
@@ -5255,9 +5256,10 @@ var Vanilia = (function(exports) {
 					});
 					ctx.notifyChange();
 					if (img) {
-						const selectNow = () => selectImage(img);
-						if (img.complete) requestAnimationFrame(selectNow);
-						else img.addEventListener("load", selectNow, { once: true });
+						selectImage(img);
+						if (!img.complete) img.addEventListener("load", () => {
+							if (selectedImg === img) positionOverlay();
+						}, { once: true });
 					}
 					return img;
 				}
