@@ -12,6 +12,7 @@
 vanilia.setup({ labels: { bold: "Fett", italic: "Kursiv" } });
 
 // one editor; null goes back to the page's label
+const editor = document.querySelector("vanilia-editor");
 editor.setup({ labels: { placeholder: "Antwort schreiben...", bold: null } });`}}
 <p>
   Lookup order: the editor's own labels, then <code>vanilia.setup()</code>, then English. The
@@ -27,6 +28,7 @@ editor.setup({ labels: { placeholder: "Antwort schreiben...", bold: null } });`}
 {{template "code" `const plural = new Intl.PluralRules("pl");
 const forms = { one: "słowo", few: "słowa", many: "słów", other: "słowa" };
 
+const editor = document.querySelector("vanilia-editor");
 editor.setup({
   labels: {
     wordCount: ({ count }) => count + " " + forms[plural.select(count)],

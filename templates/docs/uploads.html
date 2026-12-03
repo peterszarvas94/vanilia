@@ -19,7 +19,8 @@
 
 <h2 id="upload-function">Upload function</h2>
 <p>For anything else (form data, signed URLs, a storage SDK), assign an async function that returns the URL:</p>
-{{template "code" `editor.onImageUpload = async (file) => {
+{{template "code" `const editor = document.querySelector("vanilia-editor");
+editor.onImageUpload = async (file) => {
   const body = new FormData();
   body.append("file", file);
   const res = await fetch("/my/upload", { method: "POST", body });
