@@ -85,16 +85,78 @@ export interface VaniliaEditorDetail {
   canRedo: boolean;
 }
 
-/**
- * <vanilia-editor> — Form-Associated Custom Element (ElementInternals)
- * powered by vendored Fastmail Squire + modular modern Web/CSS API extensions.
- */
 // Lets the module load where HTMLElement is missing (e.g. server-side imports)
 const BaseHTMLElement = (
   typeof HTMLElement !== "undefined" ? HTMLElement : class {}
 ) as typeof HTMLElement;
 
+/**
+ * A rich text editor that works as a form field, built on Squire.
+ *
+ * @tag vanilia-editor
+ *
+ * @attr {string} value - Initial HTML, like a native input's default value. An alternative to a child `<template>`; it only replaces the content while the user hasn't edited it.
+ * @attr {string} placeholder - Text shown while the editor is empty. Wins over the `placeholder` label.
+ * @attr {string} upload-url - Endpoint that receives image uploads as a raw binary `POST` and returns `{ "url": "..." }`. Without it, images are inlined as `data:` URLs. See [Image uploads](/docs/uploads).
+ * @attr {"none"} shortcuts - `"none"` turns off every keyboard shortcut, built-in and custom. See [Keyboard shortcuts](/docs/shortcuts).
+ * @attr {string} toolbar
+ * @attr {string} bubble-menu
+ * @attr {"light" | "dark" | "auto"} theme
+ * @attr {boolean} mobile-fullscreen - On touch screens narrower than 640px, shows a read-only preview that opens the same editor fullscreen. Desktop editing stays inline.
+ *
+ * @fires {Event} input - The content changed.
+ * @fires {Event} change - The editor lost focus after its content changed.
+ * @fires {CustomEvent<VaniliaEditorDetail>} ve:update - The content or the selection state changed. `detail` has the HTML, text, word and image counts, the active formats and undo state. See [Events](/docs/events).
+ * @fires {CustomEvent<VaniliaEditorDetail>} editorupdate - The same event as `ve:update`, under a name that attribute-based frameworks (Datastar, Alpine.js) can use.
+ *
+ * @cssprop --ve-accent - Accent color: active buttons, focus rings and primary buttons. The soft, ring, border and hover shades derive from it.
+ * @cssprop --ve-accent-contrast - Text on primary buttons.
+ * @cssprop --ve-accent-soft - Background of active buttons.
+ * @cssprop --ve-accent-ring - Focus ring.
+ * @cssprop --ve-accent-border - Border of active buttons.
+ * @cssprop --ve-accent-hover - Primary buttons on hover.
+ * @cssprop --ve-danger - Destructive actions and errors.
+ * @cssprop --ve-danger-soft - Destructive buttons on hover.
+ * @cssprop --ve-bg - Background of the editor frame, inputs and the fullscreen editor.
+ * @cssprop --ve-surface-bg - Background of the editing area.
+ * @cssprop --ve-chrome-bg - Background of the toolbar, find bar and footer.
+ * @cssprop --ve-popover-bg - Background of popovers and the selection menu.
+ * @cssprop --ve-border - Borders.
+ * @cssprop --ve-border-strong - Borders of inputs, the upload button and horizontal rules.
+ * @cssprop --ve-text - Text color.
+ * @cssprop --ve-text-muted - Secondary text: placeholder, footer, hints.
+ * @cssprop --ve-hover-bg - Buttons on hover.
+ * @cssprop --ve-code-bg - Background of inline code and code blocks.
+ * @cssprop --ve-shadow - Shadow of popovers and the selection menu.
+ * @cssprop --ve-radius - Corner radius of the editor.
+ * @cssprop --ve-radius-sm - Corner radius of buttons, inputs and code blocks.
+ * @cssprop --ve-min-height - Minimum height of the editing area.
+ * @cssprop --ve-max-height - Maximum height of the editing area; it scrolls beyond this.
+ * @cssprop --ve-padding-x - Horizontal padding of the editing area.
+ * @cssprop --ve-padding-y - Vertical padding of the editing area.
+ * @cssprop --ve-font-size - Text size.
+ * @cssprop --ve-line-height - Line height.
+ * @cssprop --ve-font-sans - Text font.
+ * @cssprop --ve-font-mono - Code font.
+ * @cssprop --ve-highlight-bg - Find & replace matches.
+ * @cssprop --ve-highlight-active-bg - The current find & replace match.
+ * @cssprop --ve-highlight-active-text - Text of the current match.
+ * @cssprop --ve-icon-size - Toolbar icon size.
+ * @cssprop --ve-icon-size-sm - Icon size of small buttons, like the selection menu.
+ * @cssprop --ve-icon-stroke - Icon stroke width.
+ * @cssprop --ve-h1-size - Heading 1 size, in the editor and `.ve-prose`.
+ * @cssprop --ve-h2-size - Heading 2 size.
+ * @cssprop --ve-h3-size - Heading 3 size.
+ * @cssprop --ve-h1-weight - Heading 1 weight.
+ * @cssprop --ve-h2-weight - Heading 2 weight.
+ * @cssprop --ve-h3-weight - Heading 3 weight.
+ * @cssprop --ve-block-gap - Space between blocks.
+ * @cssprop --ve-list-indent - List indentation.
+ * @cssprop --ve-item-gap - Space between list items.
+ * @cssprop --ve-link-color - Link color.
+ */
 export class VaniliaEditorElement extends BaseHTMLElement {
+  /** @internal */
   static formAssociated = true;
   static observedAttributes = [
     "placeholder",
@@ -160,7 +222,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#internals.role = "group";
   }
 
-  /** Optional JS hook: `(file: File) => Promise<string>` returning an image URL */
+  /** Upload hook, `async (file) => url`. Wins over `upload-url`. See [Image uploads](/docs/uploads). */
   get onImageUpload(): UploadHandler | null {
     return this.#uploadHandler;
   }
@@ -169,6 +231,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#uploadHandler = typeof fn === "function" ? fn : null;
   }
 
+  /** The content as HTML. Writing the current value again does nothing, so two-way bindings keep the caret. */
   get value(): string {
     if (!this.#squire) {
       return this.#pendingValue ?? this.getAttribute("value") ?? "";
@@ -189,8 +252,9 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   }
 
   /**
-   * Toolbar layout, reflected to the `toolbar` attribute. Reads back the layout in use;
-   * set a string (`"bold italic | link"`), an array, `"none"`, or `null` for the default.
+   * The toolbar layout. Reads back the items in use, with `"|"` between groups. Set a string like `"bold italic | link"`, an array, `"none"`, or `null` for the default. See [Toolbar](/docs/toolbar).
+   * @attr toolbar
+   * @reflect
    */
   get toolbar(): ToolbarItem[] {
     return this.#toolbarItems();
@@ -200,7 +264,11 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#reflectLayout("toolbar", layout);
   }
 
-  /** Selection (bubble) menu layout, reflected to the `bubble-menu` attribute. Same values as `toolbar`. */
+  /**
+   * The layout of the menu over selected text. Same values as `toolbar`; `"none"` turns it off.
+   * @attr bubble-menu
+   * @reflect
+   */
   get bubbleMenu(): ToolbarItem[] {
     return this.#bubbleItems();
   }
@@ -209,7 +277,12 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#reflectLayout("bubble-menu", layout);
   }
 
-  /** Color scheme, reflected to the `theme` attribute: `"light"`, `"dark"` or `"auto"` (follow the page). */
+  /**
+   * `"light"` or `"dark"` pins the color scheme; `"auto"` follows the page's `color-scheme`.
+   * @attr theme
+   * @reflect
+   * @default "auto"
+   */
   get theme(): ColorScheme {
     const value = this.getAttribute("theme");
     return value === "light" || value === "dark" ? value : "auto";
@@ -220,15 +293,24 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     else this.removeAttribute("theme");
   }
 
-  /** The underlying Squire instance (advanced; `null` until the editor is connected). */
+  /**
+   * The underlying [Squire](https://github.com/fastmail/Squire#api) instance, for anything the API doesn't cover. `null` until the editor is connected.
+   * @squire
+   */
   get squire(): Squire | null {
     return this.#squire;
   }
 
+  /** The form the editor belongs to. */
   get form(): HTMLFormElement | null {
     return this.#internals.form;
   }
 
+  /**
+   * Form field name.
+   * @attr name
+   * @reflect
+   */
   get name(): string {
     return this.getAttribute("name") ?? "";
   }
@@ -237,6 +319,12 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.setAttribute("name", value);
   }
 
+  /**
+   * Turns editing off and leaves the editor out of form submission.
+   * @attr disabled
+   * @reflect
+   * @default false
+   */
   get disabled(): boolean {
     return this.hasAttribute("disabled");
   }
@@ -245,6 +333,12 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.toggleAttribute("disabled", Boolean(value));
   }
 
+  /**
+   * Fails form validation while the editor has no text or image.
+   * @attr required
+   * @reflect
+   * @default false
+   */
   get required(): boolean {
     return this.hasAttribute("required");
   }
@@ -253,6 +347,12 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.toggleAttribute("required", Boolean(value));
   }
 
+  /**
+   * Turns editing off but keeps the editor focusable, selectable and in form submission.
+   * @attr readonly
+   * @reflect
+   * @default false
+   */
   get readOnly(): boolean {
     return this.hasAttribute("readonly");
   }
@@ -261,39 +361,48 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.toggleAttribute("readonly", Boolean(value));
   }
 
+  /** The form control type, `"vanilia-editor"`. */
   get type(): string {
     return this.localName || "vanilia-editor";
   }
 
+  /** The `<label>` elements of the editor. */
   get labels(): NodeList {
     return this.#internals.labels;
   }
 
+  /** Whether the editor takes part in form validation. */
   get willValidate(): boolean {
     return !this.readOnly && this.#internals.willValidate;
   }
 
+  /** The validity state, like a native field's. */
   get validity(): ValidityState {
     return this.#internals.validity;
   }
 
+  /** The message shown when the editor is invalid. */
   get validationMessage(): string {
     return this.#internals.validationMessage;
   }
 
+  /** Mark the editor invalid with a message, or valid again with `""`. */
   setCustomValidity(message: string): void {
     this.#customValidity = String(message ?? "");
     this.#syncFormState();
   }
 
+  /** Whether the editor is valid. Fires `invalid` when it isn't. */
   checkValidity(): boolean {
     return this.#internals.checkValidity();
   }
 
+  /** Like `checkValidity()`, and shows the message to the user. */
   reportValidity(): boolean {
     return this.#internals.reportValidity();
   }
 
+  /** @internal */
   connectedCallback() {
     this.#upgradeProperties();
 
@@ -376,6 +485,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#queueStateEvent();
   }
 
+  /** @internal */
   disconnectedCallback() {
     // Preserve current content if element is moved/reparented in the DOM
     if (this.#squire) {
@@ -384,6 +494,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#teardown();
   }
 
+  /** @internal */
   attributeChangedCallback(name: string, oldVal: string | null, newVal: string | null) {
     if (!this.#mounted) return;
     if (name === "placeholder") {
@@ -409,16 +520,19 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#mobileFullscreen?.refresh();
   }
 
+  /** @internal */
   formDisabledCallback(disabled: boolean) {
     this.#formDisabled = disabled;
     this.#applyEditableState();
   }
 
+  /** @internal */
   formResetCallback() {
     this.setHTML(this.#initialHTML || "");
     this.#defaultHTML = this.getHTML();
   }
 
+  /** @internal */
   formStateRestoreCallback(state: unknown) {
     if (typeof state === "string") {
       this.setHTML(state);
@@ -427,6 +541,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
 
   // ---- Public API ----
 
+  /** The content as clean HTML, `""` when empty. */
   getHTML(): string {
     if (!this.#squire) return this.#pendingValue || "";
     const normalized = normalizeExportHTML(this.#squire.getHTML());
@@ -441,14 +556,17 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     return normalized;
   }
 
+  /** The content as HTML, indented for display. */
   getFormattedHTML(): string {
     return formatHTML(this.getHTML());
   }
 
+  /** The content as plain text. */
   getText(): string {
     return (this.#surface?.textContent || "").trim();
   }
 
+  /** Replace the content. `silent: true` skips the `input` event. */
   setHTML(html: string, { silent = false }: { silent?: boolean } = {}): void {
     if (!this.#squire) {
       this.#pendingValue = html || "";
@@ -466,9 +584,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     }
   }
 
-  /**
-   * Run a command, or the custom button of that name. `arg` is the URL for `makeLink`.
-   */
+  /** Run a [command](/docs/commands), or the custom button of that name. `arg` is the URL for `makeLink`. */
   // oxlint-disable-next-line typescript/ban-types
   exec(command: EditorCommand | (string & {}), arg?: string): void {
     if (!this.#squire || this.#isDisabled() || (this.readOnly && command !== "find")) return;
@@ -511,50 +627,63 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#emitUpdate();
   }
 
+  /** Whether a format is active at the selection. `"heading"` takes an optional `{ level: 2 }`. */
   isActive(name: FormatName, attrs?: { level?: HeadingLevel }): boolean {
     return isActive(this.#squire, name, attrs);
   }
 
-  /**
-   * Configure this editor only: the same options as `vanilia.setup()`, and they win over
-   * it. Each call merges; `null` for a name restores the page's or the built-in value.
-   *
-   *   editor.setup({ labels: { bold: "Fett" }, theme: { accent: "#e11d48" } });
-   */
+  /** Labels, icons, theme tokens, shortcuts and custom buttons for this editor. Same options as `vanilia.setup()`, and they win over it; each call merges. See [Configuration](/docs/setup). */
   setup(options: VaniliaSetup = {}): void {
     const theme = applySetup(this.#layer, options);
     if (theme) applyTokens(this.style, theme);
     this.#refreshSetup();
   }
 
-  /** The shortcuts in effect, by command or button name (`{ bold: ["Mod+B"], ... }`). */
+  /** The shortcuts in effect, by command or button name: `{ bold: ["Mod+B"], ... }`. */
   getShortcuts(): Record<string, Shortcut[]> {
     return Object.fromEntries(this.#effectiveShortcuts());
   }
 
+  /**
+   * Insert an image at the cursor. Returns the `<img>`, or `null` for an unsafe URL.
+   * @squire
+   */
   insertImage(url: string, alt = ""): HTMLImageElement | null {
     return this.#imageResize?.insertImageUrl(url, alt) ?? null;
   }
 
-  /** Insert HTML at the cursor (sanitized like pasted content), replacing the selection. */
+  /**
+   * Insert HTML at the cursor, replacing the selection. Sanitized like pasted content.
+   * @squire
+   */
   insertHTML(html: string): void {
     if (!this.#squire) return;
     this.#squire.insertHTML(html);
     this.#afterChange();
   }
 
-  /** Insert plain text at the cursor, replacing the selection. */
+  /**
+   * Insert plain text at the cursor, replacing the selection.
+   * @squire
+   */
   insertText(text: string): void {
     if (!this.#squire) return;
     this.#squire.insertPlainText(text, false);
     this.#afterChange();
   }
 
-  /** The selected text (`""` when the selection is collapsed). */
+  /**
+   * The selected text, `""` when nothing is selected.
+   * @squire
+   */
   getSelectedText(): string {
     return this.#squire?.getSelectedText() ?? "";
   }
 
+  /**
+   * Focus the editing area.
+   * @squire
+   */
   override focus(options?: FocusOptions): void {
     if (this.#isDisabled()) return;
     if (!this.#mobileFullscreen?.focus()) {

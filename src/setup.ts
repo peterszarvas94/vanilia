@@ -85,10 +85,9 @@ export function onSetupChange(listener: () => void): () => void {
 }
 
 /**
- * Configure every <vanilia-editor> on the page, including ones already mounted.
- * An editor's own `editor.setup()` wins over this.
- *
- *   vanilia.setup({ labels: { bold: "Fett" }, theme: { accent: "#e11d48" } });
+ * Labels, icons, theme tokens, shortcuts and custom buttons for every editor on the page,
+ * including ones already mounted. An editor's own `editor.setup()` wins over it; each call
+ * merges. See [Configuration](/docs/setup).
  */
 export function setup(options: VaniliaSetup = {}): void {
   const theme = applySetup(globalLayer, options);

@@ -1,4 +1,4 @@
-{{define "doc/exports"}}
+{{define "doc/exports"}}{{$base := .BasePath}}{{$api := api}}
 <p>
   Importing <code>vanilia-editor</code> registers the element. Its one export is the <code>vanilia</code> object; with the
   script tag it's <code>window.Vanilia</code>. Everything else the package exports is a TypeScript type.
@@ -8,46 +8,38 @@
 vanilia.setup({ labels: { bold: "Fett" } });`}}
 
 <h2 id="functions">Functions</h2>
-<div class="table-wrap">
-  <table>
-    <thead><tr><th>Member</th><th>Description</th></tr></thead>
+<div class="table-wrap ref-wrap" role="region" tabindex="0" aria-labelledby="functions">
+  <table class="ref-table">
+    <thead><tr><th>Function</th><th>Description</th></tr></thead>
     <tbody>
-      <tr><td><code>setup(options)</code></td><td>Labels, icons, theme tokens, shortcuts and custom buttons for every editor, including ones already mounted. <code>editor.setup()</code> wins over it. See <a href="{{.BasePath}}/docs/setup">Configuration</a>.</td></tr>
-      <tr><td><code>icon(name, size?, overrides?)</code></td><td>The markup of an icon, as the editor renders it.</td></tr>
-      <tr><td><code>createTranslator(overrides?)</code></td><td>A label lookup, <code>(name, vars?) =&gt; string</code>: overrides, then <code>setup()</code>, then English.</td></tr>
-      <tr><td><code>formatShortcut(shortcut)</code></td><td>A shortcut for display on this platform: <code>"Mod+Shift+X"</code> is <code>⇧⌘X</code> on macOS and <code>Ctrl+Shift+X</code> elsewhere.</td></tr>
-      <tr><td><code>tokenVar(token)</code></td><td>The CSS property of a token: <code>tokenVar("accentSoft")</code> is <code>"--ve-accent-soft"</code>.</td></tr>
-      <tr><td><code>formatHTML(html)</code></td><td>Indent HTML for display.</td></tr>
-      <tr><td><code>isSafeUrl(url, kind)</code></td><td>Whether a URL is allowed as a link (<code>"link"</code>) or image source (<code>"image"</code>).</td></tr>
-      <tr><td><code>sanitizeToDOMFragment(html)</code><br><code>normalizeExportHTML(html)</code></td><td>The sanitizer and output cleanup the editor uses.</td></tr>
-      <tr><td><code>createImageResizeExtension</code><br><code>createBubbleMenuExtension</code><br><code>createFindReplaceExtension</code></td><td>The built-in extensions, for use with a bare Squire instance.</td></tr>
+      {{range $api.Functions}}
+      <tr>
+        <th scope="row"><code>{{wbr .Name}}</code></th>
+        <td>{{md $base .Description}}</td>
+      </tr>
+      {{end}}
     </tbody>
   </table>
 </div>
 
-<h2 id="constants">Defaults and names</h2>
-<div class="table-wrap">
-  <table>
-    <thead><tr><th>Member</th><th>Value</th></tr></thead>
+<h2 id="values">Defaults and names</h2>
+<div class="table-wrap ref-wrap" role="region" tabindex="0" aria-labelledby="values">
+  <table class="ref-table">
+    <thead><tr><th>Value</th><th>Description</th></tr></thead>
     <tbody>
-      <tr><td><code>defaults.toolbar</code></td><td>The default toolbar layout.</td></tr>
-      <tr><td><code>defaults.bubbleMenu</code></td><td>The default selection menu layout.</td></tr>
-      <tr><td><code>defaults.shortcuts</code></td><td>The default keyboard shortcuts, by command.</td></tr>
-      <tr><td><code>defaults.labels</code></td><td>The built-in English labels.</td></tr>
-      <tr><td><code>names.labels</code><br><code>names.icons</code><br><code>names.buttons</code><br><code>names.themeTokens</code></td><td>Names of the built-in labels, icons, toolbar buttons and theme tokens (camelCase).</td></tr>
-      <tr><td><code>VaniliaEditorElement</code></td><td>The element class, for <code>instanceof</code> checks.</td></tr>
+      {{range $api.Values}}
+      <tr>
+        <th scope="row"><code>{{wbr .Name}}</code></th>
+        <td>{{md $base .Description}}{{template "ref/meta" .}}</td>
+      </tr>
+      {{end}}
     </tbody>
   </table>
 </div>
 
 <h2 id="types">Types</h2>
 <p>
-  <code>VaniliaSetup</code>, <code>VaniliaEditorElement</code>, <code>VaniliaEditorDetail</code>, <code>EditorActiveState</code>,
-  <code>EditorCommand</code>, <code>FormatName</code>, <code>HeadingLevel</code>, <code>ToolbarButton</code>,
-  <code>ButtonMap</code>, <code>ToolbarItem</code>, <code>ToolbarLayout</code>, <code>BuiltinButtonName</code>, <code>IconName</code>,
-  <code>IconMap</code>, <code>IconRenderer</code>, <code>Label</code>, <code>LabelName</code>, <code>LabelMap</code>,
-  <code>LabelVars</code>, <code>Translate</code>, <code>ThemeToken</code>, <code>ThemeTokens</code>,
-  <code>ColorScheme</code>, <code>Shortcut</code>, <code>ShortcutMap</code>, <code>ShortcutName</code>, <code>ImageAlign</code>, <code>UploadHandler</code>. See
+  {{range $i, $t := $api.Types}}{{if $i}}, {{end}}<code>{{$t}}</code>{{end}}. See
   <a href="{{.BasePath}}/docs/typescript">TypeScript</a>.
 </p>
 {{end}}

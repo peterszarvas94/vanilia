@@ -94,9 +94,8 @@ export function mergeIcons(target: Map<string, string>, map: IconMap): void {
 export type IconRenderer = (name: string, size?: number) => string;
 
 /**
- * Render an icon as markup. Lookup order: per-editor `overrides` (Map),
- * `vanilia.setup()`, built-in Lucide-compatible SVG.
- * Every icon carries `data-icon` / `data-size` so editors can re-render it in place.
+ * The markup of an icon, as the editor renders it: from `overrides`, then `vanilia.setup()`,
+ * then the built-in SVG. `size` is in pixels.
  */
 export function icon(name: string, size = 16, overrides?: ReadonlyMap<string, string>): string {
   const custom = overrides?.get(name) ?? globalIcons.get(name);

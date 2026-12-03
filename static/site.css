@@ -691,6 +691,68 @@ table {
   }
 }
 
+/* API reference tables: the name is the row header, and each row's type and default
+   sit under its description. Narrow tables stack the name above the description. */
+.ref-wrap {
+  container-type: inline-size;
+}
+
+.ref-table {
+  & tbody th {
+    inline-size: 36%;
+    background: none;
+    font-size: inherit;
+    font-weight: inherit;
+    color: inherit;
+    overflow-wrap: break-word;
+  }
+
+  & tr:target :is(th, td) {
+    background: var(--accent-soft);
+  }
+}
+
+@container (width < 560px) {
+  .ref-table {
+    &,
+    & :is(tbody, tr, th, td) {
+      display: block;
+    }
+
+    & thead {
+      display: none;
+    }
+
+    & tr {
+      padding-block: 8px;
+      border-block-end: 1px solid var(--card-border);
+
+      &:last-child {
+        border-block-end: none;
+      }
+    }
+
+    & tbody :is(th, td) {
+      inline-size: auto;
+      padding-block: 2px;
+      border: none;
+    }
+  }
+}
+
+.ref-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-block-start: 4px;
+  font-size: 12.5px;
+  color: var(--muted);
+
+  th > & {
+    margin-block-start: 2px;
+  }
+}
+
 .callout {
   margin: 14px 0;
   padding: 12px 14px;

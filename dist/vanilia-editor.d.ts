@@ -84,8 +84,8 @@ type LabelMap = Partial<Record<LabelName, Label | null | undefined>>;
 /** Looks up a label by name and fills in its `{placeholders}`. */
 type Translate = (name: LabelName, vars?: LabelVars) => string;
 /**
- * Create a translator. Lookup order: `overrides`, `vanilia.setup()`, built-in English.
- * Unknown names come back unchanged.
+ * A label lookup, `(name, vars?) => string`: from `overrides`, then `vanilia.setup()`, then
+ * English. Unknown names come back unchanged.
  */
 declare function createTranslator(overrides?: ReadonlyMap<string, Label>): Translate;
 /** Name of a built-in icon. */
@@ -98,9 +98,8 @@ type IconMap = Partial<Record<IconName, string | null | undefined>> & Record<str
 /** Renders an icon by name and pixel size as trusted markup. */
 type IconRenderer = (name: string, size?: number) => string;
 /**
- * Render an icon as markup. Lookup order: per-editor `overrides` (Map),
- * `vanilia.setup()`, built-in Lucide-compatible SVG.
- * Every icon carries `data-icon` / `data-size` so editors can re-render it in place.
+ * The markup of an icon, as the editor renders it: from `overrides`, then `vanilia.setup()`,
+ * then the built-in SVG. `size` is in pixels.
  */
 declare function icon(name: string, size?: number, overrides?: ReadonlyMap<string, string>): string;
 declare class ImageResizer {
@@ -370,10 +369,9 @@ interface VaniliaSetup {
   buttons?: ButtonMap;
 }
 /**
- * Configure every <vanilia-editor> on the page, including ones already mounted.
- * An editor's own `editor.setup()` wins over this.
- *
- *   vanilia.setup({ labels: { bold: "Fett" }, theme: { accent: "#e11d48" } });
+ * Labels, icons, theme tokens, shortcuts and custom buttons for every editor on the page,
+ * including ones already mounted. An editor's own `editor.setup()` wins over it; each call
+ * merges. See [Configuration](/docs/setup).
  */
 declare function setup(options?: VaniliaSetup): void;
 type ImageAlign = "left" | "center" | "right";
@@ -413,6 +411,7 @@ interface ImageResizeExtension {
   getSelectedImage(): HTMLImageElement | null;
   destroy(): void;
 }
+/** Image resize handles, alignment, alt text and uploads, for a bare Squire instance. Returns `{ insertImageUrl, selectImage, destroy, ... }`. */
 declare function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon, t, isEditable, canInsertImages, withInternalFocus }: ImageResizeOptions): ImageResizeExtension;
 /** Commands accepted by `editor.exec()`: formatting commands plus the link, image and find UIs. */
 type EditorCommand = Command | "link" | "image" | "find";
@@ -434,87 +433,216 @@ interface VaniliaEditorDetail {
   canUndo: boolean;
   canRedo: boolean;
 }
-/**
- * <vanilia-editor> — Form-Associated Custom Element (ElementInternals)
- * powered by vendored Fastmail Squire + modular modern Web/CSS API extensions.
- */
 declare const BaseHTMLElement: typeof HTMLElement;
+/**
+ * A rich text editor that works as a form field, built on Squire.
+ *
+ * @tag vanilia-editor
+ *
+ * @attr {string} value - Initial HTML, like a native input's default value. An alternative to a child `<template>`; it only replaces the content while the user hasn't edited it.
+ * @attr {string} placeholder - Text shown while the editor is empty. Wins over the `placeholder` label.
+ * @attr {string} upload-url - Endpoint that receives image uploads as a raw binary `POST` and returns `{ "url": "..." }`. Without it, images are inlined as `data:` URLs. See [Image uploads](/docs/uploads).
+ * @attr {"none"} shortcuts - `"none"` turns off every keyboard shortcut, built-in and custom. See [Keyboard shortcuts](/docs/shortcuts).
+ * @attr {string} toolbar
+ * @attr {string} bubble-menu
+ * @attr {"light" | "dark" | "auto"} theme
+ * @attr {boolean} mobile-fullscreen - On touch screens narrower than 640px, shows a read-only preview that opens the same editor fullscreen. Desktop editing stays inline.
+ *
+ * @fires {Event} input - The content changed.
+ * @fires {Event} change - The editor lost focus after its content changed.
+ * @fires {CustomEvent<VaniliaEditorDetail>} ve:update - The content or the selection state changed. `detail` has the HTML, text, word and image counts, the active formats and undo state. See [Events](/docs/events).
+ * @fires {CustomEvent<VaniliaEditorDetail>} editorupdate - The same event as `ve:update`, under a name that attribute-based frameworks (Datastar, Alpine.js) can use.
+ *
+ * @cssprop --ve-accent - Accent color: active buttons, focus rings and primary buttons. The soft, ring, border and hover shades derive from it.
+ * @cssprop --ve-accent-contrast - Text on primary buttons.
+ * @cssprop --ve-accent-soft - Background of active buttons.
+ * @cssprop --ve-accent-ring - Focus ring.
+ * @cssprop --ve-accent-border - Border of active buttons.
+ * @cssprop --ve-accent-hover - Primary buttons on hover.
+ * @cssprop --ve-danger - Destructive actions and errors.
+ * @cssprop --ve-danger-soft - Destructive buttons on hover.
+ * @cssprop --ve-bg - Background of the editor frame, inputs and the fullscreen editor.
+ * @cssprop --ve-surface-bg - Background of the editing area.
+ * @cssprop --ve-chrome-bg - Background of the toolbar, find bar and footer.
+ * @cssprop --ve-popover-bg - Background of popovers and the selection menu.
+ * @cssprop --ve-border - Borders.
+ * @cssprop --ve-border-strong - Borders of inputs, the upload button and horizontal rules.
+ * @cssprop --ve-text - Text color.
+ * @cssprop --ve-text-muted - Secondary text: placeholder, footer, hints.
+ * @cssprop --ve-hover-bg - Buttons on hover.
+ * @cssprop --ve-code-bg - Background of inline code and code blocks.
+ * @cssprop --ve-shadow - Shadow of popovers and the selection menu.
+ * @cssprop --ve-radius - Corner radius of the editor.
+ * @cssprop --ve-radius-sm - Corner radius of buttons, inputs and code blocks.
+ * @cssprop --ve-min-height - Minimum height of the editing area.
+ * @cssprop --ve-max-height - Maximum height of the editing area; it scrolls beyond this.
+ * @cssprop --ve-padding-x - Horizontal padding of the editing area.
+ * @cssprop --ve-padding-y - Vertical padding of the editing area.
+ * @cssprop --ve-font-size - Text size.
+ * @cssprop --ve-line-height - Line height.
+ * @cssprop --ve-font-sans - Text font.
+ * @cssprop --ve-font-mono - Code font.
+ * @cssprop --ve-highlight-bg - Find & replace matches.
+ * @cssprop --ve-highlight-active-bg - The current find & replace match.
+ * @cssprop --ve-highlight-active-text - Text of the current match.
+ * @cssprop --ve-icon-size - Toolbar icon size.
+ * @cssprop --ve-icon-size-sm - Icon size of small buttons, like the selection menu.
+ * @cssprop --ve-icon-stroke - Icon stroke width.
+ * @cssprop --ve-h1-size - Heading 1 size, in the editor and `.ve-prose`.
+ * @cssprop --ve-h2-size - Heading 2 size.
+ * @cssprop --ve-h3-size - Heading 3 size.
+ * @cssprop --ve-h1-weight - Heading 1 weight.
+ * @cssprop --ve-h2-weight - Heading 2 weight.
+ * @cssprop --ve-h3-weight - Heading 3 weight.
+ * @cssprop --ve-block-gap - Space between blocks.
+ * @cssprop --ve-list-indent - List indentation.
+ * @cssprop --ve-item-gap - Space between list items.
+ * @cssprop --ve-link-color - Link color.
+ */
 declare class VaniliaEditorElement extends BaseHTMLElement {
   #private;
+  /** @internal */
   static formAssociated: boolean;
   static observedAttributes: string[];
   constructor();
-  /** Optional JS hook: `(file: File) => Promise<string>` returning an image URL */
+  /** Upload hook, `async (file) => url`. Wins over `upload-url`. See [Image uploads](/docs/uploads). */
   get onImageUpload(): UploadHandler | null;
   set onImageUpload(fn: UploadHandler | null);
+  /** The content as HTML. Writing the current value again does nothing, so two-way bindings keep the caret. */
   get value(): string;
   set value(html: string | null | undefined);
   /**
-   * Toolbar layout, reflected to the `toolbar` attribute. Reads back the layout in use;
-   * set a string (`"bold italic | link"`), an array, `"none"`, or `null` for the default.
+   * The toolbar layout. Reads back the items in use, with `"|"` between groups. Set a string like `"bold italic | link"`, an array, `"none"`, or `null` for the default. See [Toolbar](/docs/toolbar).
+   * @attr toolbar
+   * @reflect
    */
   get toolbar(): ToolbarItem[];
   set toolbar(layout: ToolbarLayout | null | undefined);
-  /** Selection (bubble) menu layout, reflected to the `bubble-menu` attribute. Same values as `toolbar`. */
+  /**
+   * The layout of the menu over selected text. Same values as `toolbar`; `"none"` turns it off.
+   * @attr bubble-menu
+   * @reflect
+   */
   get bubbleMenu(): ToolbarItem[];
   set bubbleMenu(layout: ToolbarLayout | null | undefined);
-  /** Color scheme, reflected to the `theme` attribute: `"light"`, `"dark"` or `"auto"` (follow the page). */
+  /**
+   * `"light"` or `"dark"` pins the color scheme; `"auto"` follows the page's `color-scheme`.
+   * @attr theme
+   * @reflect
+   * @default "auto"
+   */
   get theme(): ColorScheme;
   set theme(scheme: ColorScheme | null | undefined);
-  /** The underlying Squire instance (advanced; `null` until the editor is connected). */
+  /**
+   * The underlying [Squire](https://github.com/fastmail/Squire#api) instance, for anything the API doesn't cover. `null` until the editor is connected.
+   * @squire
+   */
   get squire(): Squire | null;
+  /** The form the editor belongs to. */
   get form(): HTMLFormElement | null;
+  /**
+   * Form field name.
+   * @attr name
+   * @reflect
+   */
   get name(): string;
   set name(value: string);
+  /**
+   * Turns editing off and leaves the editor out of form submission.
+   * @attr disabled
+   * @reflect
+   * @default false
+   */
   get disabled(): boolean;
   set disabled(value: boolean);
+  /**
+   * Fails form validation while the editor has no text or image.
+   * @attr required
+   * @reflect
+   * @default false
+   */
   get required(): boolean;
   set required(value: boolean);
+  /**
+   * Turns editing off but keeps the editor focusable, selectable and in form submission.
+   * @attr readonly
+   * @reflect
+   * @default false
+   */
   get readOnly(): boolean;
   set readOnly(value: boolean);
+  /** The form control type, `"vanilia-editor"`. */
   get type(): string;
+  /** The `<label>` elements of the editor. */
   get labels(): NodeList;
+  /** Whether the editor takes part in form validation. */
   get willValidate(): boolean;
+  /** The validity state, like a native field's. */
   get validity(): ValidityState;
+  /** The message shown when the editor is invalid. */
   get validationMessage(): string;
+  /** Mark the editor invalid with a message, or valid again with `""`. */
   setCustomValidity(message: string): void;
+  /** Whether the editor is valid. Fires `invalid` when it isn't. */
   checkValidity(): boolean;
+  /** Like `checkValidity()`, and shows the message to the user. */
   reportValidity(): boolean;
+  /** @internal */
   connectedCallback(): void;
+  /** @internal */
   disconnectedCallback(): void;
+  /** @internal */
   attributeChangedCallback(name: string, oldVal: string | null, newVal: string | null): void;
+  /** @internal */
   formDisabledCallback(disabled: boolean): void;
+  /** @internal */
   formResetCallback(): void;
+  /** @internal */
   formStateRestoreCallback(state: unknown): void;
+  /** The content as clean HTML, `""` when empty. */
   getHTML(): string;
+  /** The content as HTML, indented for display. */
   getFormattedHTML(): string;
+  /** The content as plain text. */
   getText(): string;
+  /** Replace the content. `silent: true` skips the `input` event. */
   setHTML(html: string, { silent }?: {
     silent?: boolean;
   }): void;
-  /**
-   * Run a command, or the custom button of that name. `arg` is the URL for `makeLink`.
-   */
+  /** Run a [command](/docs/commands), or the custom button of that name. `arg` is the URL for `makeLink`. */
   exec(command: EditorCommand | (string & {}), arg?: string): void;
+  /** Whether a format is active at the selection. `"heading"` takes an optional `{ level: 2 }`. */
   isActive(name: FormatName, attrs?: {
     level?: HeadingLevel;
   }): boolean;
-  /**
-   * Configure this editor only: the same options as `vanilia.setup()`, and they win over
-   * it. Each call merges; `null` for a name restores the page's or the built-in value.
-   *
-   *   editor.setup({ labels: { bold: "Fett" }, theme: { accent: "#e11d48" } });
-   */
+  /** Labels, icons, theme tokens, shortcuts and custom buttons for this editor. Same options as `vanilia.setup()`, and they win over it; each call merges. See [Configuration](/docs/setup). */
   setup(options?: VaniliaSetup): void;
-  /** The shortcuts in effect, by command or button name (`{ bold: ["Mod+B"], ... }`). */
+  /** The shortcuts in effect, by command or button name: `{ bold: ["Mod+B"], ... }`. */
   getShortcuts(): Record<string, Shortcut[]>;
+  /**
+   * Insert an image at the cursor. Returns the `<img>`, or `null` for an unsafe URL.
+   * @squire
+   */
   insertImage(url: string, alt?: string): HTMLImageElement | null;
-  /** Insert HTML at the cursor (sanitized like pasted content), replacing the selection. */
+  /**
+   * Insert HTML at the cursor, replacing the selection. Sanitized like pasted content.
+   * @squire
+   */
   insertHTML(html: string): void;
-  /** Insert plain text at the cursor, replacing the selection. */
+  /**
+   * Insert plain text at the cursor, replacing the selection.
+   * @squire
+   */
   insertText(text: string): void;
-  /** The selected text (`""` when the selection is collapsed). */
+  /**
+   * The selected text, `""` when nothing is selected.
+   * @squire
+   */
   getSelectedText(): string;
+  /**
+   * Focus the editing area.
+   * @squire
+   */
   focus(options?: FocusOptions): void;
 }
 declare global {
@@ -561,17 +689,16 @@ type ButtonMap = Record<string, ToolbarButton | null | undefined>;
 /** Whether a URL is safe to keep in an `href` (`"link"`) or `src` (`"image"`). */
 declare function isSafeUrl(url: unknown, kind?: "link" | "image"): boolean;
 /**
- * Squire-compatible `sanitizeToDOMFragment(html, editor)` callback.
- * Uses an inert <template> (never executes scripts or loads remote images while parsing).
+ * Sanitize HTML into a fragment, as the editor does with pasted content. Parsing never runs
+ * scripts or loads images. Also works as Squire's `sanitizeToDOMFragment` option.
  */
 declare function sanitizeToDOMFragment(html: string, editor?: Squire): DocumentFragment;
 /**
- * Clean exported HTML (normalizes Squire's <b>/<i> -> <strong>/<em> and strips empty artifacts).
+ * Clean HTML the way `getHTML()` does: `<b>` and `<i>` become `<strong>` and `<em>`, and
+ * editor-only attributes are removed.
  */
 declare function normalizeExportHTML(rawHtml: string): string;
-/**
- * Lightweight zero-dependency HTML pretty printer for live preview inspection.
- */
+/** Indent HTML for display, as `getFormattedHTML()` does. */
 declare function formatHTML(html: string): string;
 interface BubbleMenuOptions {
   squire: Squire;
@@ -605,6 +732,7 @@ interface BubbleMenuExtension {
   refresh(): void;
   destroy(): void;
 }
+/** The selection menu, for a bare Squire instance: a popover anchored to the selected text. Returns `{ refresh, destroy, ... }`. */
 declare function createBubbleMenuExtension({ squire, surface, overlayHost, editorToolbar, onCommand, onOpenLink, isImageSelected, renderIcon, label, renderButtons, runCommand, syncButtons }: BubbleMenuOptions): BubbleMenuExtension;
 interface FindReplaceOptions {
   /** The editable element to search in. */
@@ -629,9 +757,9 @@ interface FindReplaceExtension {
   syncEditable(): void;
   destroy(): void;
 }
+/** Find & replace with CSS highlights, for a bare Squire instance. Returns `{ open, close, toggle, destroy, ... }`. */
 declare function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon, t, isEditable, withInternalFocus }: FindReplaceOptions): FindReplaceExtension;
 declare const vanilia: Readonly<{
-  /** Configure every editor on the page. `editor.setup()` takes the same options and wins. */
   setup: typeof setup;
   /** The element class, for `instanceof` checks and subclassing. */
   VaniliaEditorElement: typeof VaniliaEditorElement;

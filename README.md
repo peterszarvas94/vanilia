@@ -88,7 +88,7 @@ With a bundler (Vite, esbuild, ...) no import map is needed: import the copied `
 
 - **Forms:** `<vanilia-editor>` is form-associated (`ElementInternals`), so `name`, `required`, `disabled`, `FormData`, and `form.reset()` work natively.
 - **Mobile fullscreen:** add `mobile-fullscreen` to open a touch-friendly dialog below 640px. The same editor keeps its selection, undo history, and form value. **Done** returns to the form; desktop editing stays inline.
-- **Events & API:** emits `input`, `change`, `editorupdate` and `ve:update`; `.value`, `.getHTML()`, `.setHTML(html)`, `.getText()`, `.insertHTML(html)`, `.insertText(text)`, `.exec(cmd)`, `.setup(options)` and more ([full API](https://vanilia.peterszarvas.hu/docs/api)).
+- **Events & API:** emits `input`, `change`, `editorupdate` and `ve:update`; `.value`, `.getHTML()`, `.setHTML(html)`, `.getText()`, `.insertHTML(html)`, `.insertText(text)`, `.exec(cmd)`, `.setup(options)` and more ([full reference](https://vanilia.peterszarvas.hu/docs/element)).
 - **Images:** works out of the box with no backend (falls back to inline `data:` URLs). For server uploads, set `upload-url="/api/upload"` (raw binary `POST` returning `{ "url": "..." }`) or assign `editor.onImageUpload = async (file) => url`.
 - **Rendered output:** add `class="ve-prose"` to any container rendering saved HTML to match the editor's typography and image alignment.
 
@@ -161,7 +161,7 @@ Colors use `light-dark()` and follow the page's `color-scheme`; `theme="dark"` /
 
 Tokens: `--ve-accent`, `--ve-accent-contrast`, `--ve-accent-soft`, `--ve-accent-ring`, `--ve-accent-border`, `--ve-accent-hover`, `--ve-danger`, `--ve-danger-soft`, `--ve-bg`, `--ve-surface-bg`, `--ve-chrome-bg`, `--ve-popover-bg`, `--ve-border`, `--ve-border-strong`, `--ve-text`, `--ve-text-muted`, `--ve-hover-bg`, `--ve-code-bg`, `--ve-shadow`, `--ve-radius`, `--ve-radius-sm`, `--ve-min-height`, `--ve-max-height`, `--ve-padding-x`, `--ve-padding-y`, `--ve-font-size`, `--ve-line-height`, `--ve-font-sans`, `--ve-font-mono`, `--ve-highlight-bg`, `--ve-highlight-active-bg`, `--ve-highlight-active-text`, `--ve-icon-size`, `--ve-icon-size-sm`, `--ve-icon-stroke`, and for the content (in the editor and `.ve-prose`) `--ve-h1-size`, `--ve-h2-size`, `--ve-h3-size`, `--ve-h1-weight`, `--ve-h2-weight`, `--ve-h3-weight`, `--ve-block-gap`, `--ve-list-indent`, `--ve-item-gap`, `--ve-link-color`. The stable classes for direct styling (`.ve-toolbar`, `.ve-btn`, `.ve-surface`, …) are listed in the [styling docs](https://vanilia.peterszarvas.hu/docs/styling#classes).
 
-Names and defaults: [labels](https://vanilia.peterszarvas.hu/docs/labels), [icons](https://vanilia.peterszarvas.hu/docs/icons) and [keyboard shortcuts](https://vanilia.peterszarvas.hu/docs/shortcuts). The full JavaScript API is at [vanilia.peterszarvas.hu/docs/api](https://vanilia.peterszarvas.hu/docs/api).
+Names and defaults: [labels](https://vanilia.peterszarvas.hu/docs/labels), [icons](https://vanilia.peterszarvas.hu/docs/icons) and [keyboard shortcuts](https://vanilia.peterszarvas.hu/docs/shortcuts). The full reference is at [vanilia.peterszarvas.hu/docs/element](https://vanilia.peterszarvas.hu/docs/element).
 
 ## Credits
 
