@@ -40,6 +40,7 @@
     "build": "vp pack && cem analyze && sh scripts/sync-cdn-version.sh",
     "check": "vp check",
     "fix": "vp check --fix",
+    "release:prepare": "sh scripts/prepare-release.sh",
     "test": "vp test run"
   },
   "devDependencies": {
