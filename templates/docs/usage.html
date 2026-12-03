@@ -2,7 +2,11 @@
 <p>Once it's <a href="{{.BasePath}}/docs/install">installed</a>, use the element anywhere in your HTML.</p>
 
 <h2 id="initial-content">Initial content</h2>
-<p>Put initial content in a child <code>&lt;template&gt;</code>, or in the <code>value</code> attribute:</p>
+<p>
+  To prefill the editor, put ordinary HTML in a <code>&lt;template&gt;</code> directly inside
+  <code>&lt;vanilia-editor&gt;</code>. The browser keeps the template hidden; Vanilia reads it when the
+  editor starts and shows its contents as editable rich text. No templating library is needed.
+</p>
 {{template "code" `<vanilia-editor name="content" placeholder="Start writing...">
   <template>
     <h2>Hello</h2>
@@ -11,6 +15,14 @@
 </vanilia-editor>
 
 <vanilia-editor name="summary" value="<p>Short and sweet.</p>"></vanilia-editor>`}}
+<p>
+  The template is optional. Use <code>value</code> for a short HTML string, or omit both to start empty.
+  If you supply both, <code>value</code> takes precedence.
+</p>
+<p>
+  The <a href="{{.BasePath}}/demos/script-tag">Script tag demo</a> uses a template to prefill the editor.
+  Its <strong>Code</strong> tab shows the setup.
+</p>
 
 <h2 id="reading">Reading the content</h2>
 <p>

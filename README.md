@@ -87,7 +87,7 @@ With a bundler (Vite, esbuild, ...) no import map is needed: import the copied `
 ## Using the editor
 
 - **Forms:** `<vanilia-editor>` is form-associated (`ElementInternals`), so `name`, `required`, `disabled`, `FormData`, and `form.reset()` work natively.
-- **Mobile fullscreen:** add `mobile-fullscreen` to open a touch-friendly dialog below 640px. The same editor keeps its selection, undo history, and form value. **Done** returns to the form; desktop editing stays inline.
+- **Mobile fullscreen:** add `mobile-fullscreen` to open a touch-friendly dialog below 640px. The same editor keeps its selection, undo history, and form value. **Done** returns to the form; desktop editing stays inline ([mobile editing docs](https://vanilia.peterszarvas.hu/docs/mobile)).
 - **Events & API:** emits `input`, `change`, `editorupdate` and `ve:update`; `.value`, `.getHTML()`, `.setHTML(html)`, `.getText()`, `.insertHTML(html)`, `.insertText(text)`, `.exec(cmd)`, `.setup(options)` and more ([full reference](https://vanilia.peterszarvas.hu/docs/element)).
 - **Images:** works out of the box with no backend (falls back to inline `data:` URLs). For server uploads, set `upload-url="/api/upload"` (raw binary `POST` returning `{ "url": "..." }`) or assign `editor.onImageUpload = async (file) => url`.
 - **Rendered output:** add `class="ve-prose"` to any container rendering saved HTML to match the editor's typography and image alignment.

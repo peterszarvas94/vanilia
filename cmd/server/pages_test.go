@@ -32,6 +32,7 @@ func TestPagesRender(t *testing.T) {
 		"/docs/shortcuts":     `editor.getShortcuts()`,
 		"/docs/squire":        `class="badge badge--squire"`,
 		"/docs/sanitize":      `bluemonday.NewPolicy()`,
+		"/docs/mobile":        `mobile-fullscreen`,
 		"/docs/browsers":      `aria-current="page">Browser support`,
 	}
 	for path, want := range pages {
