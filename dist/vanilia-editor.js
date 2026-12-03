@@ -5692,6 +5692,21 @@ function setTheme(tokens = {}) {
 	applyTokens(globalRule.style, tokens);
 }
 // src/vanilia-editor.ts
+/**
+* The list around a selection and the item where it starts, found the way Squire's
+* `increaseListLevel()` finds them; `null` when the selection isn't in a list.
+*/
+function listSelection(range, root) {
+	let list = range.commonAncestorContainer;
+	while (list && list !== root && !/^[OU]L$/.test(list.nodeName)) list = list.parentNode;
+	if (!list || list === root) return null;
+	let start = range.startContainer === list ? list.childNodes[range.startOffset] : range.startContainer;
+	while (start && start.parentNode !== list) start = start.parentNode;
+	return start ? {
+		list,
+		start
+	} : null;
+}
 /** Built-in commands that a shortcut can run. */
 const COMMANDS = /* @__PURE__ */ new Set([...BUTTON_NAMES, ...BUTTONLESS_COMMANDS]);
 /** Internal form/input events stopped at the Light DOM boundary so only normalized host events escape. */
@@ -6847,6 +6862,17 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		for (const key of this.#boundKeys) reset(key);
 		for (const key of SQUIRE_DEFAULT_KEYS.flatMap(squireKeys)) reset(key);
 		this.#boundKeys = [];
+		const listLevel = (indent) => (ed, event, range) => {
+			if (this.#isDisabled() || this.readOnly) return;
+			const items = listSelection(range, ed.getRoot());
+			if (!items || indent && items.start === items.list.firstChild) return;
+			event.preventDefault();
+			if (indent) ed.increaseListLevel(range);
+			else ed.decreaseListLevel(range);
+			this.#afterChange();
+		};
+		squire.setKeyHandler("Tab", listLevel(true));
+		squire.setKeyHandler("Shift-Tab", listLevel(false));
 		for (const [name, shortcuts] of this.#effectiveShortcuts()) {
 			if (!this.#customButton(name) && !(name in DEFAULT_SHORTCUTS) && !COMMANDS.has(name)) continue;
 			for (const key of shortcuts.flatMap(squireKeys)) {

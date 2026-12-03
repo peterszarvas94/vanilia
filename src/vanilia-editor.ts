@@ -78,6 +78,20 @@ export type EditorCommand = Command | "link" | "image" | "find";
 
 type KeyHandler = (squire: Squire, event: KeyboardEvent, range: Range) => void;
 
+/**
+ * The list around a selection and the item where it starts, found the way Squire's
+ * `increaseListLevel()` finds them; `null` when the selection isn't in a list.
+ */
+function listSelection(range: Range, root: Element): { list: Element; start: Node } | null {
+  let list: Node | null = range.commonAncestorContainer;
+  while (list && list !== root && !/^[OU]L$/.test(list.nodeName)) list = list.parentNode;
+  if (!list || list === root) return null;
+  let start: Node | null =
+    range.startContainer === list ? list.childNodes[range.startOffset] : range.startContainer;
+  while (start && start.parentNode !== list) start = start.parentNode;
+  return start ? { list: list as Element, start } : null;
+}
+
 /** Built-in commands that a shortcut can run. */
 const COMMANDS = new Set<string>([...BUTTON_NAMES, ...BUTTONLESS_COMMANDS]);
 
@@ -1503,6 +1517,23 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     for (const key of this.#boundKeys) reset(key);
     for (const key of SQUIRE_DEFAULT_KEYS.flatMap(squireKeys)) reset(key);
     this.#boundKeys = [];
+
+    // Tab and Shift+Tab change a list item's level from anywhere in it, with or without a
+    // selection, like TipTap and ProseMirror. Where nothing would change (outside lists, the
+    // first item of a list), Tab keeps moving focus so keyboard users never get stuck.
+    const listLevel =
+      (indent: boolean): KeyHandler =>
+      (ed, event, range) => {
+        if (this.#isDisabled() || this.readOnly) return;
+        const items = listSelection(range, ed.getRoot());
+        if (!items || (indent && items.start === items.list.firstChild)) return;
+        event.preventDefault();
+        if (indent) ed.increaseListLevel(range);
+        else ed.decreaseListLevel(range);
+        this.#afterChange();
+      };
+    squire.setKeyHandler("Tab", listLevel(true));
+    squire.setKeyHandler("Shift-Tab", listLevel(false));
 
     for (const [name, shortcuts] of this.#effectiveShortcuts()) {
       const custom = this.#customButton(name);
