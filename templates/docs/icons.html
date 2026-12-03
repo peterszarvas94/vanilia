@@ -7,17 +7,21 @@
 </p>
 
 <h2 id="javascript">JavaScript setup</h2>
-{{template "code" `import { setIcons, ICON_NAMES } from "vanilia-editor";
+{{template "code" `import vanilia from "vanilia-editor";
 
 // every editor on the page (mounted editors update too)
-setIcons({ undo: "<svg>...</svg>", redo: "<svg>...</svg>" });
+vanilia.setup({ icons: { undo: "<svg>...</svg>", redo: "<svg>...</svg>" } });
 
 // one editor
-editor.setIcons({ italic: '<i class="ph ph-text-italic"></i>' });
+const editor = document.querySelector("vanilia-editor");
+editor.setup({ icons: { italic: '<i class="ph ph-text-italic"></i>' } });
 
 // a new name, for a custom button's icon: "sparkles"
-setIcons({ sparkles: "<svg>...</svg>" });`}}
-<p>Lookup order: the editor's own icons, then <code>setIcons()</code>, then the built-in SVG.</p>
+vanilia.setup({ icons: { sparkles: "<svg>...</svg>" } });`}}
+<p>
+  Lookup order: the editor's own icons, then <code>vanilia.setup()</code>, then the built-in SVG. <code>null</code>
+  restores one. See <a href="{{.BasePath}}/docs/setup">Configuration</a>.
+</p>
 
 <h2 id="names">Icon names</h2>
 <p>
@@ -26,8 +30,8 @@ setIcons({ sparkles: "<svg>...</svg>" });`}}
   <code>orderedList</code> <code>quote</code> <code>hr</code> <code>alignLeft</code> <code>alignCenter</code>
   <code>alignRight</code> <code>link</code> <code>unlink</code> <code>image</code> <code>clear</code>
   <code>undo</code> <code>redo</code> <code>search</code> <code>upload</code> <code>trash</code> <code>check</code>
-  <code>x</code> <code>copy</code> <code>text</code> <code>moon</code> <code>sun</code>. The list is exported as
-  <code>ICON_NAMES</code>.
+  <code>x</code> <code>copy</code> <code>text</code> <code>moon</code> <code>sun</code>. The list is
+  <code>vanilia.names.icons</code>.
 </p>
 <p>
   Most match their button. The exceptions: <code>blockquote</code> uses <code>quote</code>,

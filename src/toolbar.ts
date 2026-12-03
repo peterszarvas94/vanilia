@@ -1,6 +1,6 @@
 /**
- * Toolbar layout and buttons: the built-in buttons, custom buttons registered
- * with `defineButton()` / `editor.addButton()`, and the `toolbar` /
+ * Toolbar layout and buttons: the built-in buttons, custom buttons set with
+ * `vanilia.setup({ buttons })` / `editor.setup({ buttons })`, and the `toolbar` /
  * `bubble-menu` layout syntax (`"bold italic | h2 h3 | link"`).
  */
 import type { IconName } from "./icons.js";
@@ -37,14 +37,15 @@ export type BuiltinButtonName =
 // oxlint-disable-next-line typescript/ban-types
 export type ToolbarItem = BuiltinButtonName | "|" | (string & {});
 
-/** A custom toolbar button. */
+/**
+ * A custom toolbar button, set under its name in `setup({ buttons })`. Use the name in
+ * `toolbar` / `bubble-menu` layouts and with `editor.exec(name)`.
+ */
 export interface ToolbarButton {
-  /** Unique name. Use it in `toolbar` / `bubble-menu` layouts and with `editor.exec(name)`. */
-  name: string;
   /** Tooltip and accessible name. */
   label: string;
   /**
-   * Icon: the name of a built-in icon or one registered with `setIcons()`,
+   * Icon: the name of a built-in icon or one set with `setup({ icons })`,
    * or trusted markup (anything containing `<`, e.g. an inline `<svg>`).
    */
   icon?: string;
@@ -52,7 +53,7 @@ export interface ToolbarButton {
   text?: string;
   /**
    * Default keyboard shortcut(s), e.g. `"Mod+Shift+S"` (`Mod` is ⌘ on macOS, Ctrl elsewhere).
-   * Shown in the tooltip; `setShortcuts()` / `editor.setShortcuts()` can override it by name.
+   * Shown in the tooltip; `setup({ shortcuts })` can override it by name.
    */
   shortcut?: string | readonly string[];
   /** Runs on click and on `editor.exec(name)`. */
@@ -142,48 +143,39 @@ export function toItems(
   return layout.flatMap((item) => parseItems(String(item)));
 }
 
-const globalButtons = new Map<string, ToolbarButton>();
-const buttonListeners = new Set<() => void>();
+/** Custom buttons by name. `null` removes a button set at the same level. */
+export type ButtonMap = Record<string, ToolbarButton | null | undefined>;
 
-/**
- * Register a custom button for every <vanilia-editor> on the page. Editors with
- * the default layout show it in a group at the end of the toolbar; editors with a
- * custom `toolbar` layout show it where its name appears.
- */
-export function defineButton(button: ToolbarButton): void {
-  globalButtons.set(validateButton(button).name, button);
-  for (const listener of buttonListeners) listener();
+/** A custom button with its name. */
+export type NamedButton = ToolbarButton & { readonly name: string };
+
+/** A validated button map: buttons to set, or `null` to delete one. */
+export type ButtonEntries = [name: string, button: NamedButton | null][];
+
+/** Buttons set with `vanilia.setup()`. */
+export const globalButtons = new Map<string, NamedButton>();
+
+/** Validate a button map; throws before anything is written. */
+export function parseButtons(map: ButtonMap): ButtonEntries {
+  return Object.entries(map).map(([name, button]) => {
+    if (!/^[\w-]+$/.test(name)) {
+      throw new TypeError("Toolbar button names are made of letters, digits, _ or -");
+    }
+    if (button == null) return [name, null];
+    if (name in BUILTIN_BUTTONS || BUTTONLESS_COMMANDS.includes(name)) {
+      throw new TypeError(`"${name}" is a built-in command`);
+    }
+    if (typeof button.run !== "function") {
+      throw new TypeError(`Toolbar button "${name}" needs a run() function`);
+    }
+    return [name, { ...button, name }];
+  });
 }
 
-/** Remove a button registered with `defineButton()`. */
-export function undefineButton(name: string): void {
-  if (globalButtons.delete(name)) {
-    for (const listener of buttonListeners) listener();
+/** Write validated button entries into `target`. */
+export function mergeButtons(target: Map<string, NamedButton>, entries: ButtonEntries): void {
+  for (const [name, button] of entries) {
+    if (button) target.set(name, button);
+    else target.delete(name);
   }
-}
-
-/** Buttons registered with `defineButton()`. */
-export function getDefinedButtons(): ReadonlyMap<string, ToolbarButton> {
-  return globalButtons;
-}
-
-/** Subscribe to `defineButton()` / `undefineButton()`; returns an unsubscribe function. */
-export function onButtonsChange(listener: () => void): () => void {
-  buttonListeners.add(listener);
-  return () => {
-    buttonListeners.delete(listener);
-  };
-}
-
-export function validateButton(button: ToolbarButton): ToolbarButton {
-  if (!button || typeof button.name !== "string" || !/^[\w-]+$/.test(button.name)) {
-    throw new TypeError("Toolbar button needs a name made of letters, digits, _ or -");
-  }
-  if (button.name in BUILTIN_BUTTONS || BUTTONLESS_COMMANDS.includes(button.name)) {
-    throw new TypeError(`"${button.name}" is a built-in command`);
-  }
-  if (typeof button.run !== "function") {
-    throw new TypeError(`Toolbar button "${button.name}" needs a run() function`);
-  }
-  return button;
 }

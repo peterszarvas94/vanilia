@@ -1,6 +1,6 @@
 /**
  * Typed access to the `--ve-*` CSS custom properties. CSS stays the source of
- * truth: `setTheme()` and `editor.setTheme()` only write those properties.
+ * truth: `vanilia.setup({ theme })` and `editor.setup({ theme })` only write those properties.
  */
 
 /** Theme tokens, camelCased: `accentContrast` is `--ve-accent-contrast`. */
@@ -85,11 +85,9 @@ let globalRule: CSSStyleRule | null = null;
 
 /**
  * Set tokens for every editor on the page. Writes one unlayered `:root` rule, so it
- * beats the built-in defaults but loses to per-editor CSS and `editor.setTheme()`.
- *
- *   setTheme({ accent: "#e11d48", radius: "8px" });
+ * beats the built-in defaults but loses to per-editor CSS and `editor.setup({ theme })`.
  */
-export function setTheme(tokens: ThemeTokens = {}): void {
+export function applyGlobalTokens(tokens: ThemeTokens): void {
   if (typeof document === "undefined") return;
   if (!globalRule) {
     const style = document.createElement("style");

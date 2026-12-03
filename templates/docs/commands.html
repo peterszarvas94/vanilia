@@ -32,7 +32,8 @@
   </table>
 </div>
 <h2 id="running">Running commands</h2>
-{{template "code" `editor.exec("h2");
+{{template "code" `const editor = document.querySelector("vanilia-editor");
+editor.exec("h2");
 editor.exec("makeLink", "https://example.com");
 editor.exec("signature"); // a custom button`}}
 <h2 id="shortcuts">Keyboard shortcuts</h2>

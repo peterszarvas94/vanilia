@@ -1,7 +1,7 @@
 /**
  * User-facing text: button labels, popovers, find & replace, status messages.
- * Override any of them globally with `setLabels()` or per editor with
- * `editor.setLabels()`.
+ * Override any of them for the page with `vanilia.setup({ labels })` or per editor
+ * with `editor.setup({ labels })`.
  */
 
 /** Values interpolated into a label (`{count}`, `{name}`, ...). */
@@ -110,8 +110,8 @@ export const LABEL_NAMES: readonly LabelName[] = Object.freeze(
 /** Looks up a label by name and fills in its `{placeholders}`. */
 export type Translate = (name: LabelName, vars?: LabelVars) => string;
 
-const globalLabels = new Map<string, Label>();
-const labelListeners = new Set<() => void>();
+/** Labels set with `vanilia.setup()`. */
+export const globalLabels = new Map<string, Label>();
 
 /** Write label overrides into `target`; `null` / `""` deletes an entry. */
 export function mergeLabels(target: Map<string, Label>, map: LabelMap): void {
@@ -122,25 +122,7 @@ export function mergeLabels(target: Map<string, Label>, map: LabelMap): void {
 }
 
 /**
- * Override labels for every <vanilia-editor> on the page (mounted editors update).
- *
- *   setLabels({ bold: "Félkövér", wordCount: "{count} szó" });
- */
-export function setLabels(map: LabelMap = {}): void {
-  mergeLabels(globalLabels, map);
-  for (const listener of labelListeners) listener();
-}
-
-/** Subscribe to global label changes; returns an unsubscribe function. */
-export function onLabelsChange(listener: () => void): () => void {
-  labelListeners.add(listener);
-  return () => {
-    labelListeners.delete(listener);
-  };
-}
-
-/**
- * Create a translator. Lookup order: `overrides`, global `setLabels()`, built-in English.
+ * Create a translator. Lookup order: `overrides`, `vanilia.setup()`, built-in English.
  * Unknown names come back unchanged.
  */
 export function createTranslator(overrides?: ReadonlyMap<string, Label>): Translate {
