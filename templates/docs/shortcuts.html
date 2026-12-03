@@ -28,35 +28,35 @@
   can be changed or removed.
 </p>
 <p>
-  <code>Mod</code> is <kbd>⌘</kbd> on macOS and <kbd>Ctrl</kbd> elsewhere. The list is exported as
-  <code>DEFAULT_SHORTCUTS</code>. Enter, Tab, Backspace and the other editing keys aren't shortcuts and can't be
+  <code>Mod</code> is <kbd>⌘</kbd> on macOS and <kbd>Ctrl</kbd> elsewhere. The list is
+  <code>vanilia.defaults.shortcuts</code>. Enter, Tab, Backspace and the other editing keys aren't shortcuts and can't be
   changed here.
 </p>
 
 <h2 id="javascript">From JavaScript</h2>
-{{template "code" `import { setShortcuts, deleteShortcuts, restoreDefaultShortcuts } from "vanilia-editor";
+{{template "code" `import vanilia from "vanilia-editor";
 
 // every editor on the page (mounted editors update too)
-setShortcuts({ bold: "Mod+Shift+B" });
-deleteShortcuts("find");
-restoreDefaultShortcuts("bold");
+vanilia.setup({ shortcuts: { bold: "Mod+Shift+B", find: [] } });
 
 // one editor
-editor.setShortcuts({ h2: "Mod+Alt+2", signature: "Mod+Alt+1" });
-editor.deleteShortcuts("underline", "strike");
-editor.restoreDefaultShortcuts("underline");
-editor.restoreDefaultShortcuts(); // restore all local overrides
+editor.setup({
+  shortcuts: {
+    h2: "Mod+Alt+2",
+    signature: "Mod+Alt+1",
+    underline: [], // remove
+    bold: null, // back to the page's shortcut
+  },
+});
 
-editor.getShortcuts(); // { bold: ["Mod+B"], italic: ["Mod+I"], ... }`}}
+editor.getShortcuts(); // { bold: ["Mod+Shift+B"], italic: ["Mod+I"], ... }`}}
 <p>
-  <code>setShortcuts(map)</code> assigns a key combination or an array of combinations.
-  Use <code>deleteShortcuts(...commands)</code> to remove shortcuts by command name and
-  <code>restoreDefaultShortcuts(...commands)</code> to restore them. Calling restore without names resets all
-  overrides at that scope. A per-editor restore falls back to the global settings, then the custom button's
-  shortcut or built-in defaults; a global restore resets the global settings only.
+  A shortcut is a key combination or an array of them. <code>[]</code> removes a command's shortcuts, and
+  <code>null</code> undoes that level's setting: an editor goes back to the page's shortcut, the page to the button's
+  own <code>shortcut</code> or the default. See <a href="{{.BasePath}}/docs/setup">Configuration</a>.
 </p>
 <p>
-  Lookup order: the editor's overrides, then <code>setShortcuts()</code>, then a custom button's own
+  Lookup order: the editor's own shortcuts, then <code>vanilia.setup()</code>, then a custom button's own
   <code>shortcut</code>, then the defaults. Any command can get a shortcut, including ones without a toolbar button
   (<code>h1</code>, <code>paragraph</code>, <code>alignCenter</code>, <code>clearFormatting</code>, <code>indent</code>,
   ...).
@@ -73,7 +73,7 @@ editor.getShortcuts(); // { bold: ["Mod+B"], italic: ["Mod+I"], ... }`}}
   combine <code>Alt</code> with digits or other modifiers rather than letters (<code>Mod+Alt+2</code> works everywhere).
 </p>
 <p>
-  <code>formatShortcut("Mod+Shift+X")</code> returns the platform's display form (<code>⇧⌘X</code> or
+  <code>vanilia.formatShortcut("Mod+Shift+X")</code> returns the platform's display form (<code>⇧⌘X</code> or
   <code>Ctrl+Shift+X</code>), for showing shortcuts in your own UI.
 </p>
 
@@ -81,7 +81,7 @@ editor.getShortcuts(); // { bold: ["Mod+B"], italic: ["Mod+I"], ... }`}}
 <p>
   Keys the browser would use to edit the content itself (<kbd>Ctrl</kbd>+<kbd>B</kbd>, <kbd>I</kbd>,
   <kbd>U</kbd>, <kbd>Z</kbd>, <kbd>Y</kbd>) are swallowed, so the browser doesn't apply its own formatting and the
-  undo history stays intact. Every other removed shortcut goes back to the browser: after <code>editor.deleteShortcuts("find")</code>,
+  undo history stays intact. Every other removed shortcut goes back to the browser: after <code>editor.setup({ shortcuts: { find: [] } })</code>,
   <kbd>Ctrl</kbd>+<kbd>F</kbd> opens the browser's find. The keydown event still bubbles out of the editor, so
   your page can handle a freed combination itself.
 </p>

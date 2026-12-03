@@ -6,27 +6,25 @@
 <pre class="output" id="shortcuts-output"></pre>
 
 <script type="module">
-  import { formatShortcut } from "vanilia-editor";
+  import vanilia from "vanilia-editor";
 
   await customElements.whenDefined("vanilia-editor");
   const editor = document.getElementById("shortcuts-editor");
 
-  editor.setShortcuts({
-    "strike": "Mod+Shift+S",
-    "paragraph": "Mod+Alt+0",
-    "h2": "Mod+Alt+2",
-    "h3": "Mod+Alt+3"
+  editor.setup({
+    shortcuts: {
+      strike: "Mod+Shift+S",
+      paragraph: "Mod+Alt+0",
+      h2: "Mod+Alt+2",
+      h3: "Mod+Alt+3",
+      // [] removes a command's shortcuts; null would restore them
+      underline: [],
+      find: [],
+    },
   });
-
-  // Remove shortcuts by command name
-  editor.deleteShortcuts("underline", "find");
-
-  // Restore one command, or call without names to restore all local overrides
-  // editor.restoreDefaultShortcuts("underline");
-  // editor.restoreDefaultShortcuts();
 
   // getShortcuts() lists what is in effect, formatted for this platform
   document.getElementById("shortcuts-output").textContent = Object.entries(editor.getShortcuts())
-    .map(([command, keys]) => `${command.padEnd(12)} ${keys.map(formatShortcut).join("  ")}`)
+    .map(([command, keys]) => `${command.padEnd(12)} ${keys.map(vanilia.formatShortcut).join("  ")}`)
     .join("\n");
 </script>

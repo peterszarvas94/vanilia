@@ -1,5 +1,6 @@
 import Squire from "squire-rte";
-import { icon, onIconsChange, setIcons, ICON_NAMES, type IconMap, type IconName } from "./icons.js";
+import { icon } from "./icons.js";
+import { applySetup, createLayer, onSetupChange, type VaniliaSetup } from "./setup.js";
 import { formatHTML, isSafeUrl, normalizeExportHTML, sanitizeToDOMFragment } from "./sanitizer.js";
 import {
   execCommand,
@@ -21,57 +22,30 @@ import {
   createFindReplaceExtension,
   type FindReplaceExtension,
 } from "./extensions/find-replace.js";
-import {
-  applyLabels,
-  createTranslator,
-  LABEL_NAMES,
-  mergeLabels,
-  onLabelsChange,
-  setLabels,
-  type Label,
-  type LabelMap,
-  type LabelName,
-} from "./labels.js";
+import { applyLabels, createTranslator } from "./labels.js";
 import {
   BUILTIN_BUTTONS,
   BUTTON_NAMES,
   BUTTONLESS_COMMANDS,
   DEFAULT_BUBBLE_MENU,
   DEFAULT_TOOLBAR,
-  defineButton,
-  getDefinedButtons,
-  onButtonsChange,
+  globalButtons,
   toItems,
-  undefineButton,
-  validateButton,
   type BuiltinButtonName,
-  type ToolbarButton,
+  type NamedButton,
   type ToolbarItem,
 } from "./toolbar.js";
 import {
   ariaShortcut,
   DEFAULT_SHORTCUTS,
   formatShortcut,
-  getGlobalShortcuts,
-  mergeShortcuts,
+  globalShortcuts,
   NATIVE_EDITING_KEYS,
-  onShortcutsChange,
-  setShortcuts,
-  deleteShortcuts,
-  restoreDefaultShortcuts,
   SQUIRE_DEFAULT_KEYS,
   squireKeys,
   type Shortcut,
-  type ShortcutMap,
 } from "./shortcuts.js";
-import {
-  applyTokens,
-  setTheme,
-  THEME_TOKENS,
-  type ColorScheme,
-  type ThemeToken,
-  type ThemeTokens,
-} from "./theme.js";
+import { applyTokens, type ColorScheme } from "./theme.js";
 
 /** Commands accepted by `editor.exec()`: formatting commands plus the link, image and find UIs. */
 export type EditorCommand = Command | "link" | "image" | "find";
@@ -135,72 +109,10 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     "mobile-fullscreen",
   ];
 
-  /** Override icons for every editor on the page (same as the `setIcons` export). */
-  static setIcons(map: IconMap): void {
-    setIcons(map);
-  }
-
-  /** Names of all overridable icons. */
-  static get iconNames(): readonly IconName[] {
-    return ICON_NAMES;
-  }
-
-  /** Override labels for every editor on the page (same as the `setLabels` export). */
-  static setLabels(map: LabelMap): void {
-    setLabels(map);
-  }
-
-  /** Names of all labels. */
-  static get labelNames(): readonly LabelName[] {
-    return LABEL_NAMES;
-  }
-
-  /** Register a custom button for every editor on the page (same as the `defineButton` export). */
-  static defineButton(button: ToolbarButton): void {
-    defineButton(button);
-  }
-
-  /** Remove a button registered with `defineButton()`. */
-  static undefineButton(name: string): void {
-    undefineButton(name);
-  }
-
-  /** Names of the built-in toolbar buttons. */
-  static get buttonNames(): readonly BuiltinButtonName[] {
-    return BUTTON_NAMES;
-  }
-
-  /** Override keyboard shortcuts for every editor on the page (same as the `setShortcuts` export). */
-  static setShortcuts(map: ShortcutMap): void {
-    setShortcuts(map);
-  }
-
-  /** Remove named shortcuts for every editor on the page. */
-  static deleteShortcuts(...commands: string[]): void {
-    deleteShortcuts(...commands);
-  }
-
-  /** Restore named global shortcuts, or all global overrides without names. */
-  static restoreDefaultShortcuts(...commands: string[]): void {
-    restoreDefaultShortcuts(...commands);
-  }
-
-  /** Set theme tokens for every editor on the page (same as the `setTheme` export). */
-  static setTheme(tokens: ThemeTokens): void {
-    setTheme(tokens);
-  }
-
-  /** Names of all theme tokens. */
-  static get themeTokens(): readonly ThemeToken[] {
-    return THEME_TOKENS;
-  }
-
-  #iconOverrides = new Map<string, string>();
-  #icon = (name: string, size?: number) => icon(name, size, this.#iconOverrides);
-  #labelOverrides = new Map<string, Label>();
-  #t = createTranslator(this.#labelOverrides);
-  #buttons = new Map<string, ToolbarButton>();
-  #shortcutOverrides = new Map<string, Shortcut[]>();
+  /** This editor's own setup; it wins over `vanilia.setup()` and the built-in defaults. */
+  #layer = createLayer();
+  #icon = (name: string, size?: number) => icon(name, size, this.#layer.icons);
+  #t = createTranslator(this.#layer.labels);
   #unsubscribers: (() => void)[] = [];
 
   #internals: ElementInternals;
@@ -449,10 +361,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       () => this.removeEventListener("click", onHostClick),
       () => this.removeEventListener("focusin", onFocusIn),
       () => this.removeEventListener("focusout", onFocusOut),
-      onIconsChange(() => this.#refreshIcons()),
-      onLabelsChange(() => this.#refreshLabels()),
-      onButtonsChange(() => this.#renderButtons()),
-      onShortcutsChange(() => this.#renderButtons()),
+      onSetupChange(() => this.#refreshSetup()),
     ];
     this.#bindShortcuts();
 
@@ -607,72 +516,20 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   }
 
   /**
-   * Override icons for this editor only. Pass `null` for a name to fall back
-   * to the global `setIcons()` registry / built-in icon.
+   * Configure this editor only: the same options as `vanilia.setup()`, and they win over
+   * it. Each call merges; `null` for a name restores the page's or the built-in value.
+   *
+   *   editor.setup({ labels: { bold: "Fett" }, theme: { accent: "#e11d48" } });
    */
-  setIcons(map: IconMap = {}): void {
-    for (const [name, markup] of Object.entries(map)) {
-      if (markup == null || markup === "") this.#iconOverrides.delete(name);
-      else this.#iconOverrides.set(name, String(markup));
-    }
-    this.#refreshIcons();
-  }
-
-  /**
-   * Override labels for this editor only. Pass `null` for a name to fall back to the
-   * global `setLabels()` registry / built-in English text.
-   */
-  setLabels(map: LabelMap = {}): void {
-    mergeLabels(this.#labelOverrides, map);
-    this.#refreshLabels();
-  }
-
-  /**
-   * Override keyboard shortcuts for this editor, by command or button name: a combination
-   * like `"Mod+Shift+B"`, or several combinations.
-   */
-  setShortcuts(map: ShortcutMap = {}): void {
-    mergeShortcuts(this.#shortcutOverrides, map);
-    this.#renderButtons();
-  }
-
-  /** Remove named shortcuts for this editor only. */
-  deleteShortcuts(...commands: string[]): void {
-    for (const name of commands) this.#shortcutOverrides.set(name, []);
-    this.#renderButtons();
-  }
-
-  /** Restore inherited shortcuts for named commands, or all local overrides without names. */
-  restoreDefaultShortcuts(...commands: string[]): void {
-    if (commands.length) {
-      for (const name of commands) this.#shortcutOverrides.delete(name);
-    } else this.#shortcutOverrides.clear();
-    this.#renderButtons();
+  setup(options: VaniliaSetup = {}): void {
+    const theme = applySetup(this.#layer, options);
+    if (theme) applyTokens(this.style, theme);
+    this.#refreshSetup();
   }
 
   /** The shortcuts in effect, by command or button name (`{ bold: ["Mod+B"], ... }`). */
   getShortcuts(): Record<string, Shortcut[]> {
     return Object.fromEntries(this.#effectiveShortcuts());
-  }
-
-  /** Set theme tokens on this editor (inline `--ve-*` properties). `null` removes one. */
-  setTheme(tokens: ThemeTokens = {}): void {
-    applyTokens(this.style, tokens);
-  }
-
-  /**
-   * Add a custom button to this editor. With the default layout it appears in a group
-   * at the end of the toolbar; with a custom `toolbar` layout, where its name appears.
-   * Adding a button with an existing name replaces it.
-   */
-  addButton(button: ToolbarButton): void {
-    this.#buttons.set(validateButton(button).name, button);
-    this.#renderButtons();
-  }
-
-  /** Remove a button added with `addButton()`. */
-  removeButton(name: string): void {
-    if (this.#buttons.delete(name)) this.#renderButtons();
   }
 
   insertImage(url: string, alt = ""): HTMLImageElement | null {
@@ -1297,6 +1154,12 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     return this.#surface?.getBoundingClientRect() || null;
   }
 
+  /** Re-render after a `setup()` call: icons, then labels (which re-render the buttons). */
+  #refreshSetup() {
+    this.#refreshIcons();
+    this.#refreshLabels();
+  }
+
   #refreshIcons() {
     if (!this.#root) return;
     for (const el of this.#root.querySelectorAll<HTMLElement>("[data-icon]")) {
@@ -1363,7 +1226,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   #toolbarItems(): ToolbarItem[] {
     const explicit = toItems(this.getAttribute("toolbar"));
     if (explicit) return explicit;
-    const custom = [...new Set([...getDefinedButtons().keys(), ...this.#buttons.keys()])];
+    const custom = [...new Set([...globalButtons.keys(), ...this.#layer.buttons.keys()])];
     return custom.length ? [...DEFAULT_TOOLBAR, "|", ...custom] : [...DEFAULT_TOOLBAR];
   }
 
@@ -1371,12 +1234,12 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     return toItems(this.getAttribute("bubble-menu")) ?? [...DEFAULT_BUBBLE_MENU];
   }
 
-  #customButton(name: string): ToolbarButton | undefined {
-    return this.#buttons.get(name) ?? getDefinedButtons().get(name);
+  #customButton(name: string): NamedButton | undefined {
+    return this.#layer.buttons.get(name) ?? globalButtons.get(name);
   }
 
   /** Call a custom button's optional hook; errors are logged instead of breaking the editor. */
-  #safeCall(button: ToolbarButton, hook: "isActive" | "isEnabled"): boolean | undefined {
+  #safeCall(button: NamedButton, hook: "isActive" | "isEnabled"): boolean | undefined {
     try {
       return button[hook]?.(this);
     } catch (err) {
@@ -1463,14 +1326,14 @@ export class VaniliaEditorElement extends BaseHTMLElement {
 
   /**
    * The shortcuts in effect, by command or button name. Lookup order: this editor's
-   * overrides, `setShortcuts()`, a custom button's own `shortcut`, the built-in defaults.
+   * setup, `vanilia.setup()`, a custom button's own `shortcut`, the built-in defaults.
    * Empty when the `shortcuts` attribute is `"none"`.
    */
   #effectiveShortcuts(): Map<string, Shortcut[]> {
     const result = new Map<string, Shortcut[]>();
     if (this.getAttribute("shortcuts") === "none") return result;
     for (const [name, keys] of Object.entries(DEFAULT_SHORTCUTS)) result.set(name, [...keys]);
-    const custom = new Map([...getDefinedButtons(), ...this.#buttons]);
+    const custom = new Map([...globalButtons, ...this.#layer.buttons]);
     for (const [name, button] of custom) {
       if (button.shortcut) {
         result.set(
@@ -1479,8 +1342,8 @@ export class VaniliaEditorElement extends BaseHTMLElement {
         );
       }
     }
-    for (const [name, keys] of getGlobalShortcuts()) result.set(name, [...keys]);
-    for (const [name, keys] of this.#shortcutOverrides) result.set(name, [...keys]);
+    for (const [name, keys] of globalShortcuts) result.set(name, [...keys]);
+    for (const [name, keys] of this.#layer.shortcuts) result.set(name, [...keys]);
     for (const [name, keys] of result) if (!keys.length) result.delete(name);
     return result;
   }

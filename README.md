@@ -12,8 +12,8 @@ A drop-in, framework-agnostic `<vanilia-editor>` Web Component powered by a pinn
   - 6 aspect-ratio drag handles (desktop & touch-scroll-locked mobile) + live pixel/percent dimension badge.
   - Floating native `popover="manual"` toolbar with `25%` / `50%` / `75%` / `100%` presets, Left / Center / Right alignment, inline Alt-text editor, and Delete.
   - Full Undo/Redo integration, drag-and-drop image upload, clipboard image paste, and file picker (`POST /api/upload`).
-- **Configurable Toolbar & Custom Buttons**: `toolbar` / `bubble-menu` layouts, `addButton()` / `defineButton()` with icons, shortcuts and active state.
-- **Labels, Icons & Themes**: translate every label (`setLabels`), replace any icon, and theme with `--ve-*` tokens, `theme="dark"` or typed `setTheme()`.
+- **Configurable Toolbar & Custom Buttons**: `toolbar` / `bubble-menu` layouts, custom buttons with icons, shortcuts and active state.
+- **One Setup API**: labels, icons, theme tokens, shortcuts and buttons through `vanilia.setup()` for the page and `editor.setup()` for one editor.
 - **Floating Selection Bubble Toolbar** ([`src/extensions/bubble-menu.ts`](./src/extensions/bubble-menu.ts)): Native Popover API + CSS Anchor Positioning.
 - **Non-Destructive Find & Replace** ([`src/extensions/find-replace.ts`](./src/extensions/find-replace.ts)): Native CSS Custom Highlight API (`CSS.highlights`).
 - **Defense-in-Depth Sanitization**: Client-side allowlist `<template>` sanitizer ([`src/sanitizer.ts`](./src/sanitizer.ts)) + server-side `bluemonday` allowlist sanitizer ([`cmd/server/utils.go`](./cmd/server/utils.go)).
@@ -51,10 +51,12 @@ No import map, no module, no build step: one stylesheet and one classic script, 
 
 <script>
   document.addEventListener("DOMContentLoaded", () => {
-    Vanilia.setLabels({ placeholder: "Write a reply..." });
+    Vanilia.setup({ labels: { placeholder: "Write a reply..." } });
   });
 </script>
 ```
+
+The inline script needs `DOMContentLoaded` because it runs while the page is parsed, before the deferred Vanilia script. A `<script defer>` or `<script type="module">` placed after the Vanilia script can call `Vanilia.setup()` and `editor.setup()` directly.
 
 ## ES module with an import map
 
@@ -73,9 +75,12 @@ The same editor as one ES module: [`dist/vanilia-editor.js`](./dist/vanilia-edit
   href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.css"
 />
 <script type="module">
-  import "vanilia-editor";
+  import vanilia from "vanilia-editor";
+  vanilia.setup({ labels: { placeholder: "Write a reply..." } });
 </script>
 ```
+
+Module scripts run after the page is parsed, so `vanilia.setup()` and `editor.setup()` work right away, with no `DOMContentLoaded` needed.
 
 With a bundler (Vite, esbuild, ...) no import map is needed: import the copied `vanilia-editor.js` and `vanilia-editor.css` directly.
 
@@ -83,11 +88,33 @@ With a bundler (Vite, esbuild, ...) no import map is needed: import the copied `
 
 - **Forms:** `<vanilia-editor>` is form-associated (`ElementInternals`), so `name`, `required`, `disabled`, `FormData`, and `form.reset()` work natively.
 - **Mobile fullscreen:** add `mobile-fullscreen` to open a touch-friendly dialog below 640px. The same editor keeps its selection, undo history, and form value. **Done** returns to the form; desktop editing stays inline.
-- **Events & API:** emits `input`, `change`, `editorupdate` and `ve:update`; `.value`, `.getHTML()`, `.setHTML(html)`, `.getText()`, `.insertHTML(html)`, `.insertText(text)`, `.exec(cmd)`, `.addButton(button)`, `.setLabels(map)`, `.setTheme(tokens)` and more ([full API](https://vanilia.peterszarvas.hu/docs/api)).
+- **Events & API:** emits `input`, `change`, `editorupdate` and `ve:update`; `.value`, `.getHTML()`, `.setHTML(html)`, `.getText()`, `.insertHTML(html)`, `.insertText(text)`, `.exec(cmd)`, `.setup(options)` and more ([full API](https://vanilia.peterszarvas.hu/docs/api)).
 - **Images:** works out of the box with no backend (falls back to inline `data:` URLs). For server uploads, set `upload-url="/api/upload"` (raw binary `POST` returning `{ "url": "..." }`) or assign `editor.onImageUpload = async (file) => url`.
 - **Rendered output:** add `class="ve-prose"` to any container rendering saved HTML to match the editor's typography and image alignment.
 
 ## Configuration
+
+### Setup
+
+Labels, icons, theme tokens, keyboard shortcuts and custom buttons all use one options object, at two levels. `vanilia.setup()` configures every editor on the page, and `editor.setup()` configures one editor and wins over it. Values resolve from the editor's setup, then the page's, then the built-in default. Calls merge, and `null` for a name undoes that level's setting.
+
+```js
+import vanilia from "vanilia-editor"; // window.Vanilia with the script tag
+
+vanilia.setup({
+  labels: { bold: "Fett", italic: "Kursiv" },
+  icons: { undo: "<svg>…</svg>" },
+  theme: { accent: "#e11d48", fontSans: "Inter, sans-serif" },
+  shortcuts: { strike: "Mod+Shift+S", find: [] }, // [] removes a shortcut
+});
+
+editor.setup({
+  labels: { bold: null }, // back to the page's label
+  theme: { accent: user.brandColor },
+});
+```
+
+The package's only runtime export is that `vanilia` object (`setup`, `defaults`, `names` and a few helpers); everything else is a TypeScript type. Details: [configuration docs](https://vanilia.peterszarvas.hu/docs/setup).
 
 ### Toolbar
 
@@ -100,18 +127,19 @@ Pick and order the buttons with `toolbar` (`|` separates groups), configure the 
 ></vanilia-editor>
 ```
 
-Add your own buttons to one editor with `editor.addButton()` or to every editor with `defineButton()`. They can be used in layouts, run with `editor.exec(name)`, and bind a keyboard shortcut:
+Add your own buttons under `buttons`, keyed by name. They can be used in layouts, run with `editor.exec(name)`, and bind a keyboard shortcut:
 
 ```js
-import { defineButton } from "vanilia-editor";
-
-defineButton({
-  name: "signature",
-  label: "Insert signature",
-  icon: "<svg>…</svg>", // or the name of an icon
-  shortcut: "Mod+Shift+S", // ⌘ on macOS, Ctrl elsewhere
-  run: (editor) => editor.insertHTML("<p>— Peter</p>"),
-  isActive: (editor) => false, // optional pressed state
+vanilia.setup({
+  buttons: {
+    signature: {
+      label: "Insert signature",
+      icon: "<svg>…</svg>", // or the name of an icon
+      shortcut: "Mod+Shift+S", // ⌘ on macOS, Ctrl elsewhere
+      run: (editor) => editor.insertHTML("<p>— Peter</p>"),
+      isActive: (editor) => false, // optional pressed state
+    },
+  },
 });
 ```
 
@@ -129,57 +157,11 @@ vanilia-editor {
 }
 ```
 
-Colors use `light-dark()` and follow the page's `color-scheme`; `theme="dark"` / `"light"` pins one editor. From JavaScript, `setTheme()` (every editor) and `editor.setTheme()` (one editor) write the same tokens with typed camelCase names:
-
-```js
-import { setTheme } from "vanilia-editor";
-setTheme({ accent: "#e11d48", fontSans: "Inter, sans-serif" });
-editor.setTheme({ accent: user.brandColor });
-```
+Colors use `light-dark()` and follow the page's `color-scheme`; `theme="dark"` / `"light"` pins one editor. From JavaScript, the `theme` option of `setup()` writes the same tokens with typed camelCase names (`accentSoft` is `--ve-accent-soft`).
 
 Tokens: `--ve-accent`, `--ve-accent-contrast`, `--ve-accent-soft`, `--ve-accent-ring`, `--ve-accent-border`, `--ve-accent-hover`, `--ve-danger`, `--ve-danger-soft`, `--ve-bg`, `--ve-surface-bg`, `--ve-chrome-bg`, `--ve-popover-bg`, `--ve-border`, `--ve-border-strong`, `--ve-text`, `--ve-text-muted`, `--ve-hover-bg`, `--ve-code-bg`, `--ve-shadow`, `--ve-radius`, `--ve-radius-sm`, `--ve-min-height`, `--ve-max-height`, `--ve-padding-x`, `--ve-padding-y`, `--ve-font-size`, `--ve-line-height`, `--ve-font-sans`, `--ve-font-mono`, `--ve-highlight-bg`, `--ve-highlight-active-bg`, `--ve-highlight-active-text`, `--ve-icon-size`, `--ve-icon-size-sm`, `--ve-icon-stroke`, and for the content (in the editor and `.ve-prose`) `--ve-h1-size`, `--ve-h2-size`, `--ve-h3-size`, `--ve-h1-weight`, `--ve-h2-weight`, `--ve-h3-weight`, `--ve-block-gap`, `--ve-list-indent`, `--ve-item-gap`, `--ve-link-color`. The stable classes for direct styling (`.ve-toolbar`, `.ve-btn`, `.ve-surface`, …) are listed in the [styling docs](https://vanilia.peterszarvas.hu/docs/styling#classes).
 
-### Icons
-
-Configure icons, labels and shortcuts through their JavaScript methods. Child `<template>` elements are only for initial document content.
-
-The built-in icons are inlined Lucide-compatible SVGs. Resize them with `--ve-icon-size` / `--ve-icon-size-sm` / `--ve-icon-stroke`, or replace any of them with your own markup:
-
-```js
-import { setIcons } from "vanilia-editor";
-setIcons({ undo: "<svg>…</svg>", redo: null }); // every editor; null restores a default
-editor.setIcons({ italic: '<i class="ph ph-text-italic"></i>' }); // one editor
-```
-
-### Labels and translation
-
-Every text the editor shows (tooltips, popovers, find & replace, word count, status and validation messages) is a named label. Override them in JavaScript, per editor or for the whole page:
-
-```js
-import { setLabels } from "vanilia-editor";
-setLabels({ bold: "Fett", italic: "Kursiv" });
-editor.setLabels({ wordCount: ({ count }) => `${count} ${count === 1 ? "Wort" : "Wörter"}` });
-```
-
-### Keyboard shortcuts
-
-Every shortcut maps keys to a command or custom button, and all of them can be changed, added or removed: per editor with `editor.setShortcuts()`, for the whole page with `setShortcuts()`, or all at once with `shortcuts="none"`. Tooltips follow along.
-
-```js
-import { setShortcuts, deleteShortcuts, restoreDefaultShortcuts } from "vanilia-editor";
-setShortcuts({ strike: "Mod+Shift+S", h2: "Mod+Alt+2" });
-deleteShortcuts("find");
-restoreDefaultShortcuts("find");
-
-editor.deleteShortcuts("underline");
-editor.restoreDefaultShortcuts("underline");
-editor.restoreDefaultShortcuts(); // restore all local overrides
-editor.getShortcuts(); // { bold: ["Mod+B"], ... }
-```
-
-Defaults and syntax: [keyboard shortcuts docs](https://vanilia.peterszarvas.hu/docs/shortcuts).
-
-The full JavaScript API (properties, methods, static members and module exports) is documented at [vanilia.peterszarvas.hu/docs/api](https://vanilia.peterszarvas.hu/docs/api).
+Names and defaults: [labels](https://vanilia.peterszarvas.hu/docs/labels), [icons](https://vanilia.peterszarvas.hu/docs/icons) and [keyboard shortcuts](https://vanilia.peterszarvas.hu/docs/shortcuts). The full JavaScript API is at [vanilia.peterszarvas.hu/docs/api](https://vanilia.peterszarvas.hu/docs/api).
 
 ## Credits
 

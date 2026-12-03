@@ -1,6 +1,7 @@
 /**
  * Keyboard shortcuts: command name to key combinations. Override or remove any of
- * them globally with `setShortcuts()` or per editor with `editor.setShortcuts()`.
+ * them for the page with `vanilia.setup({ shortcuts })` or per editor with
+ * `editor.setup({ shortcuts })`.
  * Use `shortcuts="none"` to turn them all off.
  *
  * Syntax: modifiers and a key joined with `+`, e.g. `"Mod+Shift+X"`. `Mod` is ⌘ on
@@ -8,14 +9,23 @@
  * key is a letter, a digit, or a `KeyboardEvent.key` name such as `[`, `Enter` or `F2`.
  */
 
+import type { Command } from "./extensions/formatting.js";
+
 /** A key combination like `"Mod+Shift+X"`. */
 export type Shortcut = string;
 
+/** A command that can have a shortcut: the `exec()` commands plus the link, image and find UIs. */
+export type ShortcutName = Command | "link" | "image" | "find";
+
+type ShortcutValue = Shortcut | readonly Shortcut[] | null | undefined;
+
 /**
  * Shortcut overrides by command or custom button name: one combination or several.
- * Use deleteShortcuts() and restoreDefaultShortcuts() to remove or reset commands.
+ * `[]` removes a command's shortcuts; `null` restores the inherited ones. Built-in
+ * names autocomplete; other names are for custom buttons.
  */
-export type ShortcutMap = Record<string, Shortcut | readonly Shortcut[]>;
+export type ShortcutMap = Partial<Record<ShortcutName, ShortcutValue>> &
+  Record<string, ShortcutValue>;
 
 /** The built-in shortcuts. */
 export const DEFAULT_SHORTCUTS: Readonly<Record<string, readonly Shortcut[]>> = Object.freeze({
@@ -36,61 +46,39 @@ export const DEFAULT_SHORTCUTS: Readonly<Record<string, readonly Shortcut[]>> = 
   redo: ["Mod+Shift+Z", "Mod+Y"],
 });
 
-const globalShortcuts = new Map<string, Shortcut[]>();
-const shortcutListeners = new Set<() => void>();
+/** Shortcuts set with `vanilia.setup()`. */
+export const globalShortcuts = new Map<string, Shortcut[]>();
 
-/** Write shortcut combinations into `target`. */
-export function mergeShortcuts(target: Map<string, Shortcut[]>, map: ShortcutMap): void {
-  const entries: [string, Shortcut[]][] = [];
+/** A validated shortcut map: combinations to set, or `null` to delete the override. */
+export type ShortcutEntries = [name: string, keys: Shortcut[] | null][];
+
+/** Validate a shortcut map; throws before anything is written. */
+export function parseShortcuts(map: ShortcutMap): ShortcutEntries {
+  const entries: ShortcutEntries = [];
   for (const [name, value] of Object.entries(map)) {
+    if (value == null) {
+      entries.push([name, null]);
+      continue;
+    }
     if (
       typeof value !== "string" &&
       (!Array.isArray(value) || !value.every((key) => typeof key === "string"))
     ) {
       throw new TypeError(
-        "Use deleteShortcuts() or restoreDefaultShortcuts() to remove or reset shortcuts.",
+        `Shortcut "${name}" must be a key combination, an array of them, [] or null.`,
       );
     }
     entries.push([name, (typeof value === "string" ? [value] : [...value]).filter(Boolean)]);
   }
-  for (const [name, keys] of entries) target.set(name, keys);
+  return entries;
 }
 
-/**
- * Override shortcuts for every <vanilia-editor> on the page (mounted editors update).
- *
- *   setShortcuts({ bold: "Mod+Shift+B", h2: "Mod+Alt+2" });
- */
-export function setShortcuts(map: ShortcutMap = {}): void {
-  mergeShortcuts(globalShortcuts, map);
-  for (const listener of shortcutListeners) listener();
-}
-
-/** Remove named shortcuts for every editor on the page. */
-export function deleteShortcuts(...commands: string[]): void {
-  for (const name of commands) globalShortcuts.set(name, []);
-  for (const listener of shortcutListeners) listener();
-}
-
-/** Restore named global overrides, or all overrides when called without names. */
-export function restoreDefaultShortcuts(...commands: string[]): void {
-  if (commands.length) {
-    for (const name of commands) globalShortcuts.delete(name);
-  } else globalShortcuts.clear();
-  for (const listener of shortcutListeners) listener();
-}
-
-/** Global overrides set with `setShortcuts()`. */
-export function getGlobalShortcuts(): ReadonlyMap<string, readonly Shortcut[]> {
-  return globalShortcuts;
-}
-
-/** Subscribe to `setShortcuts()`; returns an unsubscribe function. */
-export function onShortcutsChange(listener: () => void): () => void {
-  shortcutListeners.add(listener);
-  return () => {
-    shortcutListeners.delete(listener);
-  };
+/** Write validated shortcut entries into `target`. */
+export function mergeShortcuts(target: Map<string, Shortcut[]>, entries: ShortcutEntries): void {
+  for (const [name, keys] of entries) {
+    if (keys) target.set(name, keys);
+    else target.delete(name);
+  }
 }
 
 const IS_MAC =

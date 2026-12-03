@@ -6,16 +6,17 @@
 </p>
 
 <h2 id="javascript">JavaScript setup</h2>
-{{template "code" `import { setLabels } from "vanilia-editor";
+{{template "code" `import vanilia from "vanilia-editor";
 
 // every editor on the page (mounted editors update too)
-setLabels({ bold: "Fett", italic: "Kursiv" });
+vanilia.setup({ labels: { bold: "Fett", italic: "Kursiv" } });
 
-// one editor; null restores a default
-editor.setLabels({ placeholder: "Antwort schreiben...", bold: null });`}}
+// one editor; null goes back to the page's label
+editor.setup({ labels: { placeholder: "Antwort schreiben...", bold: null } });`}}
 <p>
-  Lookup order: the editor's own labels, then <code>setLabels()</code>, then English. The
-  <code>placeholder</code> attribute wins over the <code>placeholder</code> label.
+  Lookup order: the editor's own labels, then <code>vanilia.setup()</code>, then English. The
+  <code>placeholder</code> attribute wins over the <code>placeholder</code> label. See
+  <a href="{{.BasePath}}/docs/setup">Configuration</a>.
 </p>
 
 <h2 id="placeholders">Placeholders and plurals</h2>
@@ -26,13 +27,15 @@ editor.setLabels({ placeholder: "Antwort schreiben...", bold: null });`}}
 {{template "code" `const plural = new Intl.PluralRules("pl");
 const forms = { one: "słowo", few: "słowa", many: "słów", other: "słowa" };
 
-editor.setLabels({
-  wordCount: ({ count }) => count + " " + forms[plural.select(count)],
-  imageCount: "{count} obr.",
+editor.setup({
+  labels: {
+    wordCount: ({ count }) => count + " " + forms[plural.select(count)],
+    imageCount: "{count} obr.",
+  },
 });`}}
 
 <h2 id="names">Label names</h2>
-<p>The full list with the English defaults is exported as <code>DEFAULT_LABELS</code>; <code>LABEL_NAMES</code> lists the names.</p>
+<p>The full list with the English defaults is <code>vanilia.defaults.labels</code>; <code>vanilia.names.labels</code> lists the names.</p>
 <div class="table-wrap">
   <table>
     <thead><tr><th>Where</th><th>Names</th></tr></thead>
@@ -48,7 +51,7 @@ editor.setLabels({
   </table>
 </div>
 <p>
-  Custom buttons bring their own <code>label</code>; to translate one, add it again with the translated label.
+  Custom buttons bring their own <code>label</code>; to translate one, set it again with the translated label.
   See the <a href="{{.BasePath}}/examples/labels">translated editor example</a>.
 </p>
 {{end}}
