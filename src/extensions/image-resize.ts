@@ -108,6 +108,8 @@ export function createImageResizeExtension({
   let selectedImg: HTMLImageElement | null = null;
   let dragState: DragState | null = null;
   let altEditing = false;
+  let destroyed = false;
+  let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
   // Selection box & handles (inside overlayHost, outside contenteditable)
   const box = document.createElement("div");
@@ -297,7 +299,7 @@ export function createImageResizeExtension({
   }
 
   function selectImage(img: HTMLImageElement) {
-    if (!isEditable() || !img || !surface.contains(img)) return;
+    if (destroyed || !isEditable() || !img || !surface.contains(img)) return;
     selectedImg = img;
     altEditing = false;
     box.hidden = false;
@@ -541,11 +543,17 @@ export function createImageResizeExtension({
 
   // Image upload / paste / drag-and-drop
   async function insertImageFile(file: File): Promise<HTMLImageElement | null> {
-    if (!isEditable() || !file || !file.type.startsWith("image/")) return null;
+    if (destroyed || !isEditable() || !file || !file.type.startsWith("image/")) return null;
+    clearTimeout(statusTimer);
     onStatus?.(t("uploading", { name: file.name || "image" }));
     try {
       const uploader = getUploadHandler?.();
       const src = uploader ? await uploader(file) : await fileToDataUrl(file);
+      if (destroyed) return null;
+      if (!isEditable()) {
+        onStatus?.("");
+        return null;
+      }
       if (!src || !isSafeUrl(src, "image")) {
         throw new Error("Image URL rejected by sanitizer");
       }
@@ -560,14 +568,16 @@ export function createImageResizeExtension({
       }
       return img;
     } catch (err) {
+      if (destroyed) return null;
       onStatus?.((err instanceof Error && err.message) || t("uploadFailed"));
-      setTimeout(() => onStatus?.(""), 3000);
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => onStatus?.(""), 3000);
       return null;
     }
   }
 
   function insertImageUrl(url: string, alt = ""): HTMLImageElement | null {
-    if (!isEditable() || !isSafeUrl(url, "image")) return null;
+    if (destroyed || !isEditable() || !isSafeUrl(url, "image")) return null;
     const img = squire.insertImage(url.trim(), {
       alt: alt.trim(),
       style: "width: 75%; height: auto;",
@@ -666,6 +676,10 @@ export function createImageResizeExtension({
     insertImageUrl,
     getSelectedImage: () => selectedImg,
     destroy() {
+      destroyed = true;
+      clearTimeout(statusTimer);
+      onStatus?.("");
+      surface.classList.remove("ve-drag-over");
       deselect();
       ro.disconnect();
       surface.removeEventListener("click", onSurfaceClick);

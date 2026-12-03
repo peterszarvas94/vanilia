@@ -27,10 +27,10 @@ export type BuiltinButtonName =
   | "alignRight"
   | "link"
   | "image"
+  | "find"
   | "clearFormatting"
   | "undo"
-  | "redo"
-  | "find";
+  | "redo";
 
 /** One toolbar entry: a button name, or `"|"` for a separator between groups. */
 // `string & {}` keeps editor autocompletion for the built-in names while allowing custom ones
@@ -69,40 +69,42 @@ interface BuiltinButton {
   label: LabelName;
 }
 
-export const BUILTIN_BUTTONS: Readonly<Record<BuiltinButtonName, BuiltinButton>> = Object.freeze({
-  bold: { icon: "bold", label: "bold" },
-  italic: { icon: "italic", label: "italic" },
-  underline: { icon: "underline", label: "underline" },
-  strike: { icon: "strike", label: "strike" },
-  code: { icon: "code", label: "code" },
-  paragraph: { icon: "paragraph", label: "paragraph" },
-  h1: { icon: "h1", label: "h1" },
-  h2: { icon: "h2", label: "h2" },
-  h3: { icon: "h3", label: "h3" },
-  bulletList: { icon: "bulletList", label: "bulletList" },
-  orderedList: { icon: "orderedList", label: "orderedList" },
-  blockquote: { icon: "quote", label: "blockquote" },
-  hr: { icon: "hr", label: "hr" },
-  alignLeft: { icon: "alignLeft", label: "alignLeft" },
-  alignCenter: { icon: "alignCenter", label: "alignCenter" },
-  alignRight: { icon: "alignRight", label: "alignRight" },
-  link: { icon: "link", label: "link" },
-  image: { icon: "image", label: "image" },
-  clearFormatting: { icon: "clear", label: "clearFormatting" },
-  undo: { icon: "undo", label: "undo" },
-  redo: { icon: "redo", label: "redo" },
-  find: { icon: "search", label: "find" },
-});
+type PluginButtonName = "link" | "image" | "find";
+type CoreButtonName = Exclude<BuiltinButtonName, PluginButtonName>;
+
+export const BUILTIN_BUTTONS: Readonly<Partial<Record<BuiltinButtonName, BuiltinButton>>> =
+  Object.freeze({
+    bold: { icon: "bold", label: "bold" },
+    italic: { icon: "italic", label: "italic" },
+    underline: { icon: "underline", label: "underline" },
+    strike: { icon: "strike", label: "strike" },
+    code: { icon: "code", label: "code" },
+    paragraph: { icon: "paragraph", label: "paragraph" },
+    h1: { icon: "h1", label: "h1" },
+    h2: { icon: "h2", label: "h2" },
+    h3: { icon: "h3", label: "h3" },
+    bulletList: { icon: "bulletList", label: "bulletList" },
+    orderedList: { icon: "orderedList", label: "orderedList" },
+    blockquote: { icon: "quote", label: "blockquote" },
+    hr: { icon: "hr", label: "hr" },
+    alignLeft: { icon: "alignLeft", label: "alignLeft" },
+    alignCenter: { icon: "alignCenter", label: "alignCenter" },
+    alignRight: { icon: "alignRight", label: "alignRight" },
+    clearFormatting: { icon: "clear", label: "clearFormatting" },
+    undo: { icon: "undo", label: "undo" },
+    redo: { icon: "redo", label: "redo" },
+  });
 
 /** Names of all built-in toolbar buttons. */
-export const BUTTON_NAMES: readonly BuiltinButtonName[] = Object.freeze(
-  Object.keys(BUILTIN_BUTTONS) as BuiltinButtonName[],
-);
+export const BUTTON_NAMES: readonly BuiltinButtonName[] = Object.freeze([
+  ...(Object.keys(BUILTIN_BUTTONS) as CoreButtonName[]),
+  "link",
+  "image",
+  "find",
+]);
 
 /** Built-in commands without a button (they run with `exec()` and shortcuts). */
 export const BUTTONLESS_COMMANDS: readonly string[] = Object.freeze([
-  "makeLink",
-  "removeLink",
   "subscript",
   "superscript",
   "indent",
@@ -162,7 +164,12 @@ export function parseButtons(map: ButtonMap): ButtonEntries {
       throw new TypeError("Toolbar button names are made of letters, digits, _ or -");
     }
     if (button == null) return [name, null];
-    if (name in BUILTIN_BUTTONS || BUTTONLESS_COMMANDS.includes(name)) {
+    if (
+      BUTTON_NAMES.includes(name as BuiltinButtonName) ||
+      BUTTONLESS_COMMANDS.includes(name) ||
+      name === "makeLink" ||
+      name === "removeLink"
+    ) {
       throw new TypeError(`"${name}" is a built-in command`);
     }
     if (typeof button.run !== "function") {

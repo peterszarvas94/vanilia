@@ -82,7 +82,7 @@
   }
 
   @media (width < 640px) and (pointer: coarse) {
-    vanilia-editor[mobile-fullscreen] {
+    vanilia-editor:has(> .ve-mobile-preview) {
       & > .ve-root {
         display: none;
       }

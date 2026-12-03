@@ -1,0 +1,58 @@
+{{define "doc/plugins"}}
+<p>Enable or disable editor features with <code>setup()</code> or the <code>plugins</code> attribute.</p>
+
+<h2 id="built-in">Built-in plugins</h2>
+<ul>
+  <li><code>image</code>: insert, upload and resize images.</li>
+  <li><code>link</code>: insert and edit links.</li>
+  <li><code>find</code>: find and replace text.</li>
+  <li><code>bubbleMenu</code>: show formatting controls on selection.</li>
+  <li><code>mobileFullscreen</code>: open fullscreen on narrow touchscreens. Opt in with <code>mobile-fullscreen</code> or plugin configuration.</li>
+</ul>
+{{template "code" `vanilia.setup({ plugins: { find: false } });
+editor.setup({ plugins: { find: true, image: false } });
+editor.setup({ plugins: { find: null } }); // Inherit the page setting again`}}
+{{template "code" `<vanilia-editor plugins="-image -find"></vanilia-editor>
+<vanilia-editor plugins="none link"></vanilia-editor>`}}
+<p>
+  The attribute wins over editor setup, then page setup, then built-in defaults. Use a name to enable it,
+  prefix it with <code>-</code> to disable it, or use <code>none</code> to enable only explicitly listed names.
+  Disabling a plugin leaves the mounted document intact. Its rules no longer apply when HTML is
+  imported, pasted, or loaded again after a reconnect.
+</p>
+
+<h2 id="custom">Custom plugins</h2>
+{{template "code" `import vanilia from "vanilia-editor";
+
+vanilia.definePlugin({
+  name: "signature",
+  buttons: {
+    signature: {
+      label: "Insert signature",
+      text: "Signature",
+      run: (editor) => editor.insertText("— Alex"),
+    },
+  },
+  setup({ editor, setMetric, signal }) {
+    const update = () => setMetric("characters", String(editor.getText().length) + " characters");
+    editor.addEventListener("ve:update", update, { signal });
+    update();
+    return { api: { count: () => editor.getText().length } };
+  },
+});
+
+vanilia.setup({ plugins: { signature: true } });
+const editor = document.querySelector("vanilia-editor");
+console.log(editor.getPlugin("signature")?.count());`}}
+<p>
+  <code>setup(ctx)</code> runs once per activation on each editor. Return <code>{ api, destroy }</code>
+  to expose methods and clean up when the plugin is disabled or the editor disconnects.
+  List active plugins with <code>editor.getPlugins()</code>. In TypeScript, extend
+  <code>VaniliaPluginMap</code> to type a custom plugin's API.
+</p>
+<p>
+  Plugins can contribute buttons, commands, shortcuts, labels, icons and sanitizer rules.
+  Sanitizer extensions are limited to passive formatting elements, supported text layout properties
+  and <code>data-ve-content-*</code> metadata. Keep your server sanitizer in sync if you store this HTML.
+</p>
+{{end}}
