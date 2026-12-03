@@ -76,39 +76,26 @@ export type IconMap = Partial<Record<IconName, string | null | undefined>> &
 /** Names of all built-in icons (each can be overridden). */
 export const ICON_NAMES: readonly IconName[] = Object.freeze(Object.keys(SVG_PATHS) as IconName[]);
 
-const globalIcons = new Map<string, string>();
-const iconListeners = new Set<() => void>();
+/** Icons set with `vanilia.setup()`. */
+export const globalIcons = new Map<string, string>();
 
 /**
- * Override built-in icons for every <vanilia-editor> on the page.
- * Values are trusted markup strings (inline SVG, icon-font <i>, <img>, ...).
- * Pass `null` / `undefined` for a name to restore its built-in icon.
- *
- *   setIcons({ bold: '<svg viewBox="0 0 256 256">...</svg>' });
+ * Write icon overrides into `target`. Values are trusted markup strings (inline SVG,
+ * icon-font <i>, <img>, ...); `null` / `""` deletes an entry.
  */
-export function setIcons(map: IconMap = {}): void {
+export function mergeIcons(target: Map<string, string>, map: IconMap): void {
   for (const [name, markup] of Object.entries(map)) {
-    if (markup == null || markup === "") globalIcons.delete(name);
-    else globalIcons.set(name, String(markup));
+    if (markup == null || markup === "") target.delete(name);
+    else target.set(name, String(markup));
   }
-  for (const listener of iconListeners) listener();
-}
-
-/** Subscribe to global icon changes; returns an unsubscribe function. */
-export function onIconsChange(listener: () => void): () => void {
-  iconListeners.add(listener);
-  return () => {
-    iconListeners.delete(listener);
-  };
 }
 
 /** Renders an icon by name and pixel size as trusted markup. */
 export type IconRenderer = (name: string, size?: number) => string;
 
 /**
- * Render an icon as markup. Lookup order: per-editor `overrides` (Map),
- * global `setIcons()` registry, built-in Lucide-compatible SVG.
- * Every icon carries `data-icon` / `data-size` so editors can re-render it in place.
+ * The markup of an icon, as the editor renders it: from `overrides`, then `vanilia.setup()`,
+ * then the built-in SVG. `size` is in pixels.
  */
 export function icon(name: string, size = 16, overrides?: ReadonlyMap<string, string>): string {
   const custom = overrides?.get(name) ?? globalIcons.get(name);

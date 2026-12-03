@@ -1,0 +1,93 @@
+{{define "doc/setup"}}
+<p>
+  Labels, icons, theme tokens, shortcuts and custom buttons are all configured the same way, at two levels: for every
+  editor on the page with <code>vanilia.setup()</code>, and for one editor with <code>editor.setup()</code>.
+</p>
+{{template "code" `import vanilia from "vanilia-editor";
+
+// Every editor on the page, including ones already mounted
+vanilia.setup({
+  labels: { bold: "Fett", italic: "Kursiv" },
+  icons: { undo: "<svg>...</svg>" },
+  theme: { accent: "#e11d48" },
+  shortcuts: { strike: "Mod+Shift+S", find: [] },
+  buttons: {
+    signature: { label: "Insert signature", run: (editor) => editor.insertHTML("<p>— Peter</p>") },
+  },
+});
+
+// One editor: same options, and they win over vanilia.setup()
+const editor = document.querySelector("vanilia-editor");
+editor.setup({ labels: { bold: "Dick" }, theme: { accent: "#0ea5e9" } });`}}
+<p>
+  With the <a href="{{.BasePath}}/docs/install#script-tag">script tag</a>, the same object is <code>window.Vanilia</code>:
+  <code>Vanilia.setup({ ... })</code>.
+</p>
+
+<h2 id="when">When to call it</h2>
+<p>
+  <code>vanilia.setup()</code> works at any time: editors that start later use it, and editors already on the page
+  update. <code>editor.setup()</code> also works before or after the editor starts, but the method only exists once
+  the Vanilia script has run and defined <code>&lt;vanilia-editor&gt;</code>. Until then the tag is a plain element.
+  You never have to wait for the editor to finish starting.
+</p>
+<p>What you need to wait for depends on how your code and the Vanilia file load:</p>
+<ul>
+  <li>
+    <strong>Module script</strong> (<code>&lt;script type="module"&gt;</code> that imports <code>vanilia-editor</code>):
+    nothing. Module scripts run after the page is parsed, and the import has defined the element, so
+    <code>vanilia.setup()</code> and <code>editor.setup()</code> work right away.
+  </li>
+  <li>
+    <strong>Inline script, Vanilia loaded with <code>defer</code></strong>: wait for <code>DOMContentLoaded</code>.
+    Inline scripts run while the page is still being parsed, before deferred scripts, so
+    <code>window.Vanilia</code> doesn't exist yet.
+  </li>
+  <li>
+    <strong>Deferred or module script after the Vanilia script</strong>: nothing. These run after the page is
+    parsed, in order, so Vanilia has already run.
+  </li>
+  <li>
+    <strong>Inline script, Vanilia loaded without <code>defer</code></strong>: <code>Vanilia.setup()</code> works
+    right away. <code>editor.setup()</code> works on editors that come before your script in the page; for the
+    others, wait for <code>DOMContentLoaded</code>.
+  </li>
+  <li>
+    <strong>Code that may run before Vanilia</strong>, like a bundle that loads separately:
+    <code>await customElements.whenDefined("vanilia-editor")</code> before calling <code>editor.setup()</code>.
+  </li>
+</ul>
+{{template "code" `<script src="https://cdn.jsdelivr.net/npm/vanilia-editor@VERSION/dist/vanilia-editor.iife.js" defer></script>
+<script>
+  // Inline: runs before the deferred script, so wait
+  document.addEventListener("DOMContentLoaded", () => {
+    Vanilia.setup({ labels: { bold: "Fett" } });
+    document.querySelector("vanilia-editor").setup({ theme: { accent: "#e11d48" } });
+  });
+</script>`}}
+
+<h2 id="precedence">Precedence</h2>
+<p>
+  Each value comes from the editor's own <code>editor.setup()</code>, then <code>vanilia.setup()</code>, then the
+  built-in default.
+</p>
+
+<h2 id="options">Options</h2>
+<p>Every option is a map by name. Calls merge, so later calls only change the names they mention.</p>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Option</th><th>Values</th></tr></thead>
+    <tbody>
+      <tr><td><code>labels</code></td><td>Text, or a function for plurals. See <a href="{{.BasePath}}/docs/labels">Labels &amp; translation</a>.</td></tr>
+      <tr><td><code>icons</code></td><td>Trusted markup. New names add icons for custom buttons. See <a href="{{.BasePath}}/docs/icons">Icons</a>.</td></tr>
+      <tr><td><code>theme</code></td><td><code>--ve-*</code> tokens in camelCase. See <a href="{{.BasePath}}/docs/styling#javascript">Styling</a>.</td></tr>
+      <tr><td><code>shortcuts</code></td><td>A key combination or an array of them; <code>[]</code> removes them. See <a href="{{.BasePath}}/docs/shortcuts">Keyboard shortcuts</a>.</td></tr>
+      <tr><td><code>buttons</code></td><td>Custom buttons. See <a href="{{.BasePath}}/docs/toolbar#custom-buttons">Toolbar</a>.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>
+  <code>null</code> for a name undoes that level's setting: <code>editor.setup({ labels: { bold: null } })</code> goes
+  back to the page's label, and <code>vanilia.setup({ labels: { bold: null } })</code> to the built-in one.
+</p>
+{{end}}

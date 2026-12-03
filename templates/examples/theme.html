@@ -35,10 +35,10 @@
   controls.onclick = (e) => {
     const button = e.target.closest("button");
     if (button?.dataset.theme) editor.theme = button.dataset.theme;
-    if (button?.hasAttribute("data-reset")) editor.setTheme({ accent: null });
+    if (button?.hasAttribute("data-reset")) editor.setup({ theme: { accent: null } });
   };
-  // setTheme() writes typed --ve-* properties: accent is --ve-accent
+  // The theme option writes typed --ve-* properties: accent is --ve-accent
   controls.querySelector("[data-accent]").oninput = (e) => {
-    editor.setTheme({ accent: e.target.value });
+    editor.setup({ theme: { accent: e.target.value } });
   };
 </script>

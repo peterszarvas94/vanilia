@@ -15,8 +15,11 @@ func TestPagesRender(t *testing.T) {
 	pages := map[string]string{
 		"/":                   "A rich text editor",
 		"/docs/install":       `<h2 id="script-tag">Script tag</h2>`,
-		"/docs/labels":        `setLabels()`,
-		"/docs/exports":       `defineButton(button)`,
+		"/docs/labels":        `vanilia.setup()`,
+		"/docs/exports":       `<code>vanilia.<wbr>setup(<wbr>options?: VaniliaSetup): void</code>`,
+		"/docs/element":       `<tr id="attr-toolbar">`,
+		"/docs/events":        `<tr id="event-ve:update">`,
+		"/docs/setup":         `<h2 id="precedence">Precedence</h2>`,
 		"/examples/basic":     `id="basic"`,
 		"/examples/toolbar":   `<h2 id="code">Code</h2>`,
 		"/examples/labels":    `id=&#34;labels-editor&#34;`,
@@ -26,7 +29,7 @@ func TestPagesRender(t *testing.T) {
 		"/demos/datastar":     `data-panel="code"`,
 		"/demos/htmx":         `import "htmx.org";`,
 		"/demos/alpine":       `import "alpine";`,
-		"/docs/shortcuts":     `setShortcuts(map)`,
+		"/docs/shortcuts":     `editor.getShortcuts()`,
 		"/docs/squire":        `class="badge badge--squire"`,
 		"/docs/sanitize":      `bluemonday.NewPolicy()`,
 		"/docs/browsers":      `aria-current="page">Browser support`,
@@ -51,6 +54,8 @@ func TestSectionIndexesRedirect(t *testing.T) {
 
 	for path, want := range map[string]string{
 		"/docs":                "/docs/install",
+		"/docs/attributes":     "/docs/element#attributes",
+		"/docs/api":            "/docs/element#properties",
 		"/examples":            "/examples/basic",
 		"/examples/datastar":   "/demos/datastar",
 		"/examples/htmx":       "/demos/htmx",

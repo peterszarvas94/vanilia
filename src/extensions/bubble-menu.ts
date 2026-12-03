@@ -47,6 +47,7 @@ export interface BubbleMenuExtension {
 /** Commands that open a popover or panel: the menu closes instead of following the selection. */
 const OPENS_UI = new Set(["link", "image", "find"]);
 
+/** The selection menu, for a bare Squire instance: a popover anchored to the selected text. Returns `{ refresh, destroy, ... }`. */
 export function createBubbleMenuExtension({
   squire,
   surface,

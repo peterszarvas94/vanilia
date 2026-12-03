@@ -1,63 +1,69 @@
-export {
+/**
+ * Importing this module registers <vanilia-editor>. The only runtime export is the
+ * `vanilia` object (`window.Vanilia` in the classic script); everything else is a type.
+ *
+ *   import vanilia from "vanilia-editor";
+ *   vanilia.setup({ labels: { bold: "Fett" } }); // every editor on the page
+ *   editor.setup({ labels: { bold: "Dick" } });  // one editor; wins over vanilia.setup()
+ */
+import { VaniliaEditorElement } from "./vanilia-editor.js";
+import { setup } from "./setup.js";
+import { icon, ICON_NAMES } from "./icons.js";
+import { createTranslator, DEFAULT_LABELS, LABEL_NAMES } from "./labels.js";
+import { BUTTON_NAMES, DEFAULT_BUBBLE_MENU, DEFAULT_TOOLBAR } from "./toolbar.js";
+import { DEFAULT_SHORTCUTS, formatShortcut } from "./shortcuts.js";
+import { THEME_TOKENS, tokenVar } from "./theme.js";
+import { formatHTML, isSafeUrl, normalizeExportHTML, sanitizeToDOMFragment } from "./sanitizer.js";
+import { createImageResizeExtension } from "./extensions/image-resize.js";
+import { createBubbleMenuExtension } from "./extensions/bubble-menu.js";
+import { createFindReplaceExtension } from "./extensions/find-replace.js";
+
+const vanilia = Object.freeze({
+  setup,
+  /** The element class, for `instanceof` checks and subclassing. */
   VaniliaEditorElement,
-  type EditorActiveState,
-  type EditorCommand,
-  type ToolbarLayout,
-  type VaniliaEditorDetail,
-} from "./vanilia-editor.js";
-export {
+  /** The built-in defaults. */
+  defaults: Object.freeze({
+    labels: DEFAULT_LABELS,
+    shortcuts: DEFAULT_SHORTCUTS,
+    toolbar: DEFAULT_TOOLBAR,
+    bubbleMenu: DEFAULT_BUBBLE_MENU,
+  }),
+  /** Names of the built-in labels, icons, toolbar buttons and theme tokens. */
+  names: Object.freeze({
+    labels: LABEL_NAMES,
+    icons: ICON_NAMES,
+    buttons: BUTTON_NAMES,
+    themeTokens: THEME_TOKENS,
+  }),
   icon,
-  setIcons,
-  ICON_NAMES,
-  type IconMap,
-  type IconName,
-  type IconRenderer,
-} from "./icons.js";
-export {
-  setLabels,
   createTranslator,
-  DEFAULT_LABELS,
-  LABEL_NAMES,
-  type Label,
-  type LabelMap,
-  type LabelName,
-  type LabelVars,
-  type Translate,
-} from "./labels.js";
-export {
-  defineButton,
-  undefineButton,
-  BUTTON_NAMES,
-  DEFAULT_TOOLBAR,
-  DEFAULT_BUBBLE_MENU,
-  type BuiltinButtonName,
-  type ToolbarButton,
-  type ToolbarItem,
-} from "./toolbar.js";
-export {
-  setShortcuts,
-  deleteShortcuts,
-  restoreDefaultShortcuts,
   formatShortcut,
-  DEFAULT_SHORTCUTS,
-  type Shortcut,
-  type ShortcutMap,
-} from "./shortcuts.js";
-export {
-  setTheme,
   tokenVar,
-  THEME_TOKENS,
-  type ColorScheme,
-  type ThemeToken,
-  type ThemeTokens,
-} from "./theme.js";
-export { sanitizeToDOMFragment, normalizeExportHTML, formatHTML, isSafeUrl } from "./sanitizer.js";
+  formatHTML,
+  isSafeUrl,
+  sanitizeToDOMFragment,
+  normalizeExportHTML,
+  createImageResizeExtension,
+  createBubbleMenuExtension,
+  createFindReplaceExtension,
+});
+
+export default vanilia;
+
+export type {
+  VaniliaEditorElement,
+  EditorActiveState,
+  EditorCommand,
+  ToolbarLayout,
+  VaniliaEditorDetail,
+} from "./vanilia-editor.js";
+export type { VaniliaSetup } from "./setup.js";
+export type { IconMap, IconName, IconRenderer } from "./icons.js";
+export type { Label, LabelMap, LabelName, LabelVars, Translate } from "./labels.js";
+export type { BuiltinButtonName, ButtonMap, ToolbarButton, ToolbarItem } from "./toolbar.js";
+export type { Shortcut, ShortcutMap, ShortcutName } from "./shortcuts.js";
+export type { ColorScheme, ThemeToken, ThemeTokens } from "./theme.js";
 export type { FormatName } from "./extensions/formatting.js";
 export type { HeadingLevel } from "./extensions/headings.js";
-export {
-  createImageResizeExtension,
-  type ImageAlign,
-  type UploadHandler,
-} from "./extensions/image-resize.js";
-export { createBubbleMenuExtension } from "./extensions/bubble-menu.js";
-export { createFindReplaceExtension } from "./extensions/find-replace.js";
+export type { ImageAlign, UploadHandler } from "./extensions/image-resize.js";

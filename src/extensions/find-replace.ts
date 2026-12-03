@@ -36,6 +36,7 @@ export interface FindReplaceExtension {
   destroy(): void;
 }
 
+/** Find & replace with CSS highlights, for a bare Squire instance. Returns `{ open, close, toggle, destroy, ... }`. */
 export function createFindReplaceExtension({
   surface,
   barSlot,

@@ -1,4 +1,107 @@
 /*! Vanilia | includes Squire, MIT License, Copyright (c) 2011-2023 Neil Jenkins */
+/**
+ * User-facing text: button labels, popovers, find & replace, status messages.
+ * Override any of them for the page with `vanilia.setup({ labels })` or per editor
+ * with `editor.setup({ labels })`.
+ */
+/** Values interpolated into a label (`{count}`, `{name}`, ...). */
+type LabelVars = Record<string, string | number>;
+/** A label: a string with `{placeholders}`, or a function for plurals and grammar. */
+type Label = string | ((vars: LabelVars) => string);
+/** Built-in English labels. */
+declare const DEFAULT_LABELS: Readonly<{
+  bold: string;
+  italic: string;
+  underline: string;
+  strike: string;
+  code: string;
+  paragraph: string;
+  h1: string;
+  h2: string;
+  h3: string;
+  bulletList: string;
+  orderedList: string;
+  blockquote: string;
+  hr: string;
+  alignLeft: string;
+  alignCenter: string;
+  alignRight: string;
+  link: string;
+  image: string;
+  clearFormatting: string;
+  undo: string;
+  redo: string;
+  find: string;
+  toolbar: string;
+  bubbleMenu: string;
+  editor: string;
+  edit: string;
+  done: string;
+  placeholder: string;
+  linkUrl: string;
+  linkUrlPlaceholder: string;
+  removeLink: string;
+  cancel: string;
+  apply: string;
+  chooseImageFile: string;
+  orPasteUrl: string;
+  imageUrl: string;
+  imageUrlPlaceholder: string;
+  altText: string;
+  altTextPlaceholder: string;
+  insert: string;
+  imageOptions: string;
+  imageWidth: string;
+  imageAlignment: string;
+  widthPreset: string;
+  resizeImage: string;
+  imageSize: string;
+  editAlt: string;
+  altButton: string;
+  altInputPlaceholder: string;
+  saveAlt: string;
+  deleteImage: string;
+  findPlaceholder: string;
+  findLabel: string;
+  previousMatch: string;
+  nextMatch: string;
+  replacePlaceholder: string;
+  replaceLabel: string;
+  replace: string;
+  replaceAll: string;
+  close: string;
+  matchCount: string;
+  wordCount: Label;
+  imageCount: Label;
+  uploading: string;
+  uploadFailed: string;
+  valueMissing: string;
+}>;
+/** Name of a built-in label. */
+type LabelName = keyof typeof DEFAULT_LABELS;
+/** Label overrides. `null` or `""` restores the built-in text. */
+type LabelMap = Partial<Record<LabelName, Label | null | undefined>>;
+/** Looks up a label by name and fills in its `{placeholders}`. */
+type Translate = (name: LabelName, vars?: LabelVars) => string;
+/**
+ * A label lookup, `(name, vars?) => string`: from `overrides`, then `vanilia.setup()`, then
+ * English. Unknown names come back unchanged.
+ */
+declare function createTranslator(overrides?: ReadonlyMap<string, Label>): Translate;
+/** Name of a built-in icon. */
+type IconName = "bold" | "italic" | "underline" | "strike" | "paragraph" | "h1" | "h2" | "h3" | "bulletList" | "orderedList" | "quote" | "code" | "hr" | "link" | "unlink" | "image" | "alignLeft" | "alignCenter" | "alignRight" | "undo" | "redo" | "clear" | "search" | "trash" | "check" | "x" | "upload" | "moon" | "sun" | "copy" | "text";
+/**
+ * Icon overrides: icon name to trusted markup. `null` or `""` restores the built-in icon.
+ * Names other than the built-in ones register new icons for custom toolbar buttons.
+ */
+type IconMap = Partial<Record<IconName, string | null | undefined>> & Record<string, string | null | undefined>;
+/** Renders an icon by name and pixel size as trusted markup. */
+type IconRenderer = (name: string, size?: number) => string;
+/**
+ * The markup of an icon, as the editor renders it: from `overrides`, then `vanilia.setup()`,
+ * then the built-in SVG. `size` is in pixels.
+ */
+declare function icon(name: string, size?: number, overrides?: ReadonlyMap<string, string>): string;
 declare class ImageResizer {
   private _editor;
   private _root;
@@ -199,31 +302,6 @@ declare class Squire {
   _removeFormatting(root: DocumentFragment | Element, clean: DocumentFragment | Element): DocumentFragment | Element;
   removeAllFormatting(range?: Range): Squire;
 }
-/** Name of a built-in icon. */
-type IconName = "bold" | "italic" | "underline" | "strike" | "paragraph" | "h1" | "h2" | "h3" | "bulletList" | "orderedList" | "quote" | "code" | "hr" | "link" | "unlink" | "image" | "alignLeft" | "alignCenter" | "alignRight" | "undo" | "redo" | "clear" | "search" | "trash" | "check" | "x" | "upload" | "moon" | "sun" | "copy" | "text";
-/**
- * Icon overrides: icon name to trusted markup. `null` or `""` restores the built-in icon.
- * Names other than the built-in ones register new icons for custom toolbar buttons.
- */
-type IconMap = Partial<Record<IconName, string | null | undefined>> & Record<string, string | null | undefined>;
-/** Names of all built-in icons (each can be overridden). */
-export declare const ICON_NAMES: readonly IconName[];
-/**
- * Override built-in icons for every <vanilia-editor> on the page.
- * Values are trusted markup strings (inline SVG, icon-font <i>, <img>, ...).
- * Pass `null` / `undefined` for a name to restore its built-in icon.
- *
- *   setIcons({ bold: '<svg viewBox="0 0 256 256">...</svg>' });
- */
-export declare function setIcons(map?: IconMap): void;
-/** Renders an icon by name and pixel size as trusted markup. */
-type IconRenderer = (name: string, size?: number) => string;
-/**
- * Render an icon as markup. Lookup order: per-editor `overrides` (Map),
- * global `setIcons()` registry, built-in Lucide-compatible SVG.
- * Every icon carries `data-icon` / `data-size` so editors can re-render it in place.
- */
-export declare function icon(name: string, size?: number, overrides?: ReadonlyMap<string, string>): string;
 type HeadingLevel = 1 | 2 | 3;
 /**
  * TipTap-inspired command & active-state adapter on top of Squire.
@@ -250,103 +328,52 @@ interface ActiveState {
   h2: boolean;
   h3: boolean;
 }
+/** A key combination like `"Mod+Shift+X"`. */
+type Shortcut = string;
+/** A command that can have a shortcut: the `exec()` commands plus the link, image and find UIs. */
+type ShortcutName = Command | "link" | "image" | "find";
+type ShortcutValue = Shortcut | readonly Shortcut[] | null | undefined;
 /**
- * User-facing text: button labels, popovers, find & replace, status messages.
- * Override any of them globally with `setLabels()` or per editor with
- * `editor.setLabels()`.
+ * Shortcut overrides by command or custom button name: one combination or several.
+ * `[]` removes a command's shortcuts; `null` restores the inherited ones. Built-in
+ * names autocomplete; other names are for custom buttons.
  */
-/** Values interpolated into a label (`{count}`, `{name}`, ...). */
-type LabelVars = Record<string, string | number>;
-/** A label: a string with `{placeholders}`, or a function for plurals and grammar. */
-type Label = string | ((vars: LabelVars) => string);
-/** Built-in English labels. */
-export declare const DEFAULT_LABELS: Readonly<{
-  bold: string;
-  italic: string;
-  underline: string;
-  strike: string;
-  code: string;
-  paragraph: string;
-  h1: string;
-  h2: string;
-  h3: string;
-  bulletList: string;
-  orderedList: string;
-  blockquote: string;
-  hr: string;
-  alignLeft: string;
-  alignCenter: string;
-  alignRight: string;
-  link: string;
-  image: string;
-  clearFormatting: string;
-  undo: string;
-  redo: string;
-  find: string;
-  toolbar: string;
-  bubbleMenu: string;
-  editor: string;
-  edit: string;
-  done: string;
-  placeholder: string;
-  linkUrl: string;
-  linkUrlPlaceholder: string;
-  removeLink: string;
-  cancel: string;
-  apply: string;
-  chooseImageFile: string;
-  orPasteUrl: string;
-  imageUrl: string;
-  imageUrlPlaceholder: string;
-  altText: string;
-  altTextPlaceholder: string;
-  insert: string;
-  imageOptions: string;
-  imageWidth: string;
-  imageAlignment: string;
-  widthPreset: string;
-  resizeImage: string;
-  imageSize: string;
-  editAlt: string;
-  altButton: string;
-  altInputPlaceholder: string;
-  saveAlt: string;
-  deleteImage: string;
-  findPlaceholder: string;
-  findLabel: string;
-  previousMatch: string;
-  nextMatch: string;
-  replacePlaceholder: string;
-  replaceLabel: string;
-  replace: string;
-  replaceAll: string;
-  close: string;
-  matchCount: string;
-  wordCount: Label;
-  imageCount: Label;
-  uploading: string;
-  uploadFailed: string;
-  valueMissing: string;
-}>;
-/** Name of a built-in label. */
-type LabelName = keyof typeof DEFAULT_LABELS;
-/** Label overrides. `null` or `""` restores the built-in text. */
-type LabelMap = Partial<Record<LabelName, Label | null | undefined>>;
-/** Names of all built-in labels. */
-export declare const LABEL_NAMES: readonly LabelName[];
-/** Looks up a label by name and fills in its `{placeholders}`. */
-type Translate = (name: LabelName, vars?: LabelVars) => string;
+type ShortcutMap = Partial<Record<ShortcutName, ShortcutValue>> & Record<string, ShortcutValue>;
+/** Format a shortcut for the current platform: `⇧⌘X` on macOS, `Ctrl+Shift+X` elsewhere. */
+declare function formatShortcut(shortcut: Shortcut): string;
 /**
- * Override labels for every <vanilia-editor> on the page (mounted editors update).
- *
- *   setLabels({ bold: "Félkövér", wordCount: "{count} szó" });
+ * Typed access to the `--ve-*` CSS custom properties. CSS stays the source of
+ * truth: `vanilia.setup({ theme })` and `editor.setup({ theme })` only write those properties.
  */
-export declare function setLabels(map?: LabelMap): void;
+/** Theme tokens, camelCased: `accentContrast` is `--ve-accent-contrast`. */
+declare const THEME_TOKENS: readonly ["accent", "accentContrast", "accentSoft", "accentRing", "accentBorder", "accentHover", "danger", "dangerSoft", "bg", "surfaceBg", "chromeBg", "popoverBg", "hoverBg", "codeBg", "shadow", "border", "borderStrong", "text", "textMuted", "radius", "radiusSm", "minHeight", "maxHeight", "paddingX", "paddingY", "fontSize", "lineHeight", "fontSans", "fontMono", "highlightBg", "highlightActiveBg", "highlightActiveText", "iconSize", "iconSizeSm", "iconStroke", "h1Size", "h2Size", "h3Size", "h1Weight", "h2Weight", "h3Weight", "blockGap", "listIndent", "itemGap", "linkColor"];
+/** Name of a theme token. */
+type ThemeToken = (typeof THEME_TOKENS)[number];
+/** Token values (any CSS value). `null` or `""` removes an override. */
+type ThemeTokens = Partial<Record<ThemeToken, string | number | null | undefined>>;
+/** Color scheme for the `theme` attribute. */
+type ColorScheme = "light" | "dark" | "auto";
+/** The CSS custom property of a token: `tokenVar("accentSoft")` is `"--ve-accent-soft"`. */
+declare function tokenVar(token: ThemeToken): string;
+/** Options for `vanilia.setup()` and `editor.setup()`. Every key is optional and merges. */
+interface VaniliaSetup {
+  /** Label text by name. `null` restores the inherited label. */
+  labels?: LabelMap;
+  /** Icon markup by name; new names add icons for custom buttons. `null` restores one. */
+  icons?: IconMap;
+  /** `--ve-*` theme tokens, camelCased. `null` removes one. */
+  theme?: ThemeTokens;
+  /** Key combinations by command or button name. `[]` removes them, `null` restores them. */
+  shortcuts?: ShortcutMap;
+  /** Custom toolbar buttons by name. `null` removes one. */
+  buttons?: ButtonMap;
+}
 /**
- * Create a translator. Lookup order: `overrides`, global `setLabels()`, built-in English.
- * Unknown names come back unchanged.
+ * Labels, icons, theme tokens, shortcuts and custom buttons for every editor on the page,
+ * including ones already mounted. An editor's own `editor.setup()` wins over it; each call
+ * merges. See [Configuration](/docs/setup).
  */
-export declare function createTranslator(overrides?: ReadonlyMap<string, Label>): Translate;
+declare function setup(options?: VaniliaSetup): void;
 type ImageAlign = "left" | "center" | "right";
 /** Uploads an image file and resolves to its public URL. */
 type UploadHandler = (file: File) => Promise<string>;
@@ -384,101 +411,8 @@ interface ImageResizeExtension {
   getSelectedImage(): HTMLImageElement | null;
   destroy(): void;
 }
-export declare function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon, t, isEditable, canInsertImages, withInternalFocus }: ImageResizeOptions): ImageResizeExtension;
-/** Names of the built-in toolbar buttons. Each runs the command of the same name. */
-type BuiltinButtonName = "bold" | "italic" | "underline" | "strike" | "code" | "paragraph" | "h1" | "h2" | "h3" | "bulletList" | "orderedList" | "blockquote" | "hr" | "alignLeft" | "alignCenter" | "alignRight" | "link" | "image" | "clearFormatting" | "undo" | "redo" | "find";
-/** One toolbar entry: a button name, or `"|"` for a separator between groups. */
-type ToolbarItem = BuiltinButtonName | "|" | (string & {});
-/** A custom toolbar button. */
-interface ToolbarButton {
-  /** Unique name. Use it in `toolbar` / `bubble-menu` layouts and with `editor.exec(name)`. */
-  name: string;
-  /** Tooltip and accessible name. */
-  label: string;
-  /**
-   * Icon: the name of a built-in icon or one registered with `setIcons()`,
-   * or trusted markup (anything containing `<`, e.g. an inline `<svg>`).
-   */
-  icon?: string;
-  /** Visible text, shown after the icon (or alone when there is no icon). */
-  text?: string;
-  /**
-   * Default keyboard shortcut(s), e.g. `"Mod+Shift+S"` (`Mod` is ⌘ on macOS, Ctrl elsewhere).
-   * Shown in the tooltip; `setShortcuts()` / `editor.setShortcuts()` can override it by name.
-   */
-  shortcut?: string | readonly string[];
-  /** Runs on click and on `editor.exec(name)`. */
-  run(editor: VaniliaEditorElement): void;
-  /** Pressed state, re-checked whenever the selection or content changes. */
-  isActive?(editor: VaniliaEditorElement): boolean;
-  /** Return `false` to disable the button (re-checked like `isActive`). */
-  isEnabled?(editor: VaniliaEditorElement): boolean;
-}
-/** Names of all built-in toolbar buttons. */
-export declare const BUTTON_NAMES: readonly BuiltinButtonName[];
-/** The default toolbar layout. */
-export declare const DEFAULT_TOOLBAR: readonly ToolbarItem[];
-/** The default selection (bubble) menu layout. */
-export declare const DEFAULT_BUBBLE_MENU: readonly ToolbarItem[];
-/**
- * Register a custom button for every <vanilia-editor> on the page. Editors with
- * the default layout show it in a group at the end of the toolbar; editors with a
- * custom `toolbar` layout show it where its name appears.
- */
-export declare function defineButton(button: ToolbarButton): void;
-/** Remove a button registered with `defineButton()`. */
-export declare function undefineButton(name: string): void;
-/**
- * Keyboard shortcuts: command name to key combinations. Override or remove any of
- * them globally with `setShortcuts()` or per editor with `editor.setShortcuts()`.
- * Use `shortcuts="none"` to turn them all off.
- *
- * Syntax: modifiers and a key joined with `+`, e.g. `"Mod+Shift+X"`. `Mod` is ⌘ on
- * macOS and Ctrl elsewhere; `Ctrl`, `Meta`, `Alt` and `Shift` are also accepted. The
- * key is a letter, a digit, or a `KeyboardEvent.key` name such as `[`, `Enter` or `F2`.
- */
-/** A key combination like `"Mod+Shift+X"`. */
-type Shortcut = string;
-/**
- * Shortcut overrides by command or custom button name: one combination or several.
- * Use deleteShortcuts() and restoreDefaultShortcuts() to remove or reset commands.
- */
-type ShortcutMap = Record<string, Shortcut | readonly Shortcut[]>;
-/** The built-in shortcuts. */
-export declare const DEFAULT_SHORTCUTS: Readonly<Record<string, readonly Shortcut[]>>;
-/**
- * Override shortcuts for every <vanilia-editor> on the page (mounted editors update).
- *
- *   setShortcuts({ bold: "Mod+Shift+B", h2: "Mod+Alt+2" });
- */
-export declare function setShortcuts(map?: ShortcutMap): void;
-/** Remove named shortcuts for every editor on the page. */
-export declare function deleteShortcuts(...commands: string[]): void;
-/** Restore named global overrides, or all overrides when called without names. */
-export declare function restoreDefaultShortcuts(...commands: string[]): void;
-/** Format a shortcut for the current platform: `⇧⌘X` on macOS, `Ctrl+Shift+X` elsewhere. */
-export declare function formatShortcut(shortcut: Shortcut): string;
-/**
- * Typed access to the `--ve-*` CSS custom properties. CSS stays the source of
- * truth: `setTheme()` and `editor.setTheme()` only write those properties.
- */
-/** Theme tokens, camelCased: `accentContrast` is `--ve-accent-contrast`. */
-export declare const THEME_TOKENS: readonly ["accent", "accentContrast", "accentSoft", "accentRing", "accentBorder", "accentHover", "danger", "dangerSoft", "bg", "surfaceBg", "chromeBg", "popoverBg", "hoverBg", "codeBg", "shadow", "border", "borderStrong", "text", "textMuted", "radius", "radiusSm", "minHeight", "maxHeight", "paddingX", "paddingY", "fontSize", "lineHeight", "fontSans", "fontMono", "highlightBg", "highlightActiveBg", "highlightActiveText", "iconSize", "iconSizeSm", "iconStroke", "h1Size", "h2Size", "h3Size", "h1Weight", "h2Weight", "h3Weight", "blockGap", "listIndent", "itemGap", "linkColor"];
-/** Name of a theme token. */
-type ThemeToken = (typeof THEME_TOKENS)[number];
-/** Token values (any CSS value). `null` or `""` removes an override. */
-type ThemeTokens = Partial<Record<ThemeToken, string | number | null | undefined>>;
-/** Color scheme for the `theme` attribute. */
-type ColorScheme = "light" | "dark" | "auto";
-/** The CSS custom property of a token: `tokenVar("accentSoft")` is `"--ve-accent-soft"`. */
-export declare function tokenVar(token: ThemeToken): string;
-/**
- * Set tokens for every editor on the page. Writes one unlayered `:root` rule, so it
- * beats the built-in defaults but loses to per-editor CSS and `editor.setTheme()`.
- *
- *   setTheme({ accent: "#e11d48", radius: "8px" });
- */
-export declare function setTheme(tokens?: ThemeTokens): void;
+/** Image resize handles, alignment, alt text and uploads, for a bare Squire instance. Returns `{ insertImageUrl, selectImage, destroy, ... }`. */
+declare function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon, t, isEditable, canInsertImages, withInternalFocus }: ImageResizeOptions): ImageResizeExtension;
 /** Commands accepted by `editor.exec()`: formatting commands plus the link, image and find UIs. */
 type EditorCommand = Command | "link" | "image" | "find";
 /** A toolbar layout: a string like `"bold italic | link"`, or an array of items. */
@@ -499,133 +433,216 @@ interface VaniliaEditorDetail {
   canUndo: boolean;
   canRedo: boolean;
 }
-/**
- * <vanilia-editor> — Form-Associated Custom Element (ElementInternals)
- * powered by vendored Fastmail Squire + modular modern Web/CSS API extensions.
- */
 declare const BaseHTMLElement: typeof HTMLElement;
-export declare class VaniliaEditorElement extends BaseHTMLElement {
+/**
+ * A rich text editor that works as a form field, built on Squire.
+ *
+ * @tag vanilia-editor
+ *
+ * @attr {string} value - Initial HTML, like a native input's default value. An alternative to a child `<template>`; it only replaces the content while the user hasn't edited it.
+ * @attr {string} placeholder - Text shown while the editor is empty. Wins over the `placeholder` label.
+ * @attr {string} upload-url - Endpoint that receives image uploads as a raw binary `POST` and returns `{ "url": "..." }`. Without it, images are inlined as `data:` URLs. See [Image uploads](/docs/uploads).
+ * @attr {"none"} shortcuts - `"none"` turns off every keyboard shortcut, built-in and custom. See [Keyboard shortcuts](/docs/shortcuts).
+ * @attr {string} toolbar
+ * @attr {string} bubble-menu
+ * @attr {"light" | "dark" | "auto"} theme
+ * @attr {boolean} mobile-fullscreen - On touch screens narrower than 640px, shows a read-only preview that opens the same editor fullscreen. Desktop editing stays inline.
+ *
+ * @fires {Event} input - The content changed.
+ * @fires {Event} change - The editor lost focus after its content changed.
+ * @fires {CustomEvent<VaniliaEditorDetail>} ve:update - The content or the selection state changed. `detail` has the HTML, text, word and image counts, the active formats and undo state. See [Events](/docs/events).
+ * @fires {CustomEvent<VaniliaEditorDetail>} editorupdate - The same event as `ve:update`, under a name that attribute-based frameworks (Datastar, Alpine.js) can use.
+ *
+ * @cssprop --ve-accent - Accent color: active buttons, focus rings and primary buttons. The soft, ring, border and hover shades derive from it.
+ * @cssprop --ve-accent-contrast - Text on primary buttons.
+ * @cssprop --ve-accent-soft - Background of active buttons.
+ * @cssprop --ve-accent-ring - Focus ring.
+ * @cssprop --ve-accent-border - Border of active buttons.
+ * @cssprop --ve-accent-hover - Primary buttons on hover.
+ * @cssprop --ve-danger - Destructive actions and errors.
+ * @cssprop --ve-danger-soft - Destructive buttons on hover.
+ * @cssprop --ve-bg - Background of the editor frame, inputs and the fullscreen editor.
+ * @cssprop --ve-surface-bg - Background of the editing area.
+ * @cssprop --ve-chrome-bg - Background of the toolbar, find bar and footer.
+ * @cssprop --ve-popover-bg - Background of popovers and the selection menu.
+ * @cssprop --ve-border - Borders.
+ * @cssprop --ve-border-strong - Borders of inputs, the upload button and horizontal rules.
+ * @cssprop --ve-text - Text color.
+ * @cssprop --ve-text-muted - Secondary text: placeholder, footer, hints.
+ * @cssprop --ve-hover-bg - Buttons on hover.
+ * @cssprop --ve-code-bg - Background of inline code and code blocks.
+ * @cssprop --ve-shadow - Shadow of popovers and the selection menu.
+ * @cssprop --ve-radius - Corner radius of the editor.
+ * @cssprop --ve-radius-sm - Corner radius of buttons, inputs and code blocks.
+ * @cssprop --ve-min-height - Minimum height of the editing area.
+ * @cssprop --ve-max-height - Maximum height of the editing area; it scrolls beyond this.
+ * @cssprop --ve-padding-x - Horizontal padding of the editing area.
+ * @cssprop --ve-padding-y - Vertical padding of the editing area.
+ * @cssprop --ve-font-size - Text size.
+ * @cssprop --ve-line-height - Line height.
+ * @cssprop --ve-font-sans - Text font.
+ * @cssprop --ve-font-mono - Code font.
+ * @cssprop --ve-highlight-bg - Find & replace matches.
+ * @cssprop --ve-highlight-active-bg - The current find & replace match.
+ * @cssprop --ve-highlight-active-text - Text of the current match.
+ * @cssprop --ve-icon-size - Toolbar icon size.
+ * @cssprop --ve-icon-size-sm - Icon size of small buttons, like the selection menu.
+ * @cssprop --ve-icon-stroke - Icon stroke width.
+ * @cssprop --ve-h1-size - Heading 1 size, in the editor and `.ve-prose`.
+ * @cssprop --ve-h2-size - Heading 2 size.
+ * @cssprop --ve-h3-size - Heading 3 size.
+ * @cssprop --ve-h1-weight - Heading 1 weight.
+ * @cssprop --ve-h2-weight - Heading 2 weight.
+ * @cssprop --ve-h3-weight - Heading 3 weight.
+ * @cssprop --ve-block-gap - Space between blocks.
+ * @cssprop --ve-list-indent - List indentation.
+ * @cssprop --ve-item-gap - Space between list items.
+ * @cssprop --ve-link-color - Link color.
+ */
+declare class VaniliaEditorElement extends BaseHTMLElement {
   #private;
+  /** @internal */
   static formAssociated: boolean;
   static observedAttributes: string[];
-  /** Override icons for every editor on the page (same as the `setIcons` export). */
-  static setIcons(map: IconMap): void;
-  /** Names of all overridable icons. */
-  static get iconNames(): readonly IconName[];
-  /** Override labels for every editor on the page (same as the `setLabels` export). */
-  static setLabels(map: LabelMap): void;
-  /** Names of all labels. */
-  static get labelNames(): readonly LabelName[];
-  /** Register a custom button for every editor on the page (same as the `defineButton` export). */
-  static defineButton(button: ToolbarButton): void;
-  /** Remove a button registered with `defineButton()`. */
-  static undefineButton(name: string): void;
-  /** Names of the built-in toolbar buttons. */
-  static get buttonNames(): readonly BuiltinButtonName[];
-  /** Override keyboard shortcuts for every editor on the page (same as the `setShortcuts` export). */
-  static setShortcuts(map: ShortcutMap): void;
-  /** Remove named shortcuts for every editor on the page. */
-  static deleteShortcuts(...commands: string[]): void;
-  /** Restore named global shortcuts, or all global overrides without names. */
-  static restoreDefaultShortcuts(...commands: string[]): void;
-  /** Set theme tokens for every editor on the page (same as the `setTheme` export). */
-  static setTheme(tokens: ThemeTokens): void;
-  /** Names of all theme tokens. */
-  static get themeTokens(): readonly ThemeToken[];
   constructor();
-  /** Optional JS hook: `(file: File) => Promise<string>` returning an image URL */
+  /** Upload hook, `async (file) => url`. Wins over `upload-url`. See [Image uploads](/docs/uploads). */
   get onImageUpload(): UploadHandler | null;
   set onImageUpload(fn: UploadHandler | null);
+  /** The content as HTML. Writing the current value again does nothing, so two-way bindings keep the caret. */
   get value(): string;
   set value(html: string | null | undefined);
   /**
-   * Toolbar layout, reflected to the `toolbar` attribute. Reads back the layout in use;
-   * set a string (`"bold italic | link"`), an array, `"none"`, or `null` for the default.
+   * The toolbar layout. Reads back the items in use, with `"|"` between groups. Set a string like `"bold italic | link"`, an array, `"none"`, or `null` for the default. See [Toolbar](/docs/toolbar).
+   * @attr toolbar
+   * @reflect
    */
   get toolbar(): ToolbarItem[];
   set toolbar(layout: ToolbarLayout | null | undefined);
-  /** Selection (bubble) menu layout, reflected to the `bubble-menu` attribute. Same values as `toolbar`. */
+  /**
+   * The layout of the menu over selected text. Same values as `toolbar`; `"none"` turns it off.
+   * @attr bubble-menu
+   * @reflect
+   */
   get bubbleMenu(): ToolbarItem[];
   set bubbleMenu(layout: ToolbarLayout | null | undefined);
-  /** Color scheme, reflected to the `theme` attribute: `"light"`, `"dark"` or `"auto"` (follow the page). */
+  /**
+   * `"light"` or `"dark"` pins the color scheme; `"auto"` follows the page's `color-scheme`.
+   * @attr theme
+   * @reflect
+   * @default "auto"
+   */
   get theme(): ColorScheme;
   set theme(scheme: ColorScheme | null | undefined);
-  /** The underlying Squire instance (advanced; `null` until the editor is connected). */
+  /**
+   * The underlying [Squire](https://github.com/fastmail/Squire#api) instance, for anything the API doesn't cover. `null` until the editor is connected.
+   * @squire
+   */
   get squire(): Squire | null;
+  /** The form the editor belongs to. */
   get form(): HTMLFormElement | null;
+  /**
+   * Form field name.
+   * @attr name
+   * @reflect
+   */
   get name(): string;
   set name(value: string);
+  /**
+   * Turns editing off and leaves the editor out of form submission.
+   * @attr disabled
+   * @reflect
+   * @default false
+   */
   get disabled(): boolean;
   set disabled(value: boolean);
+  /**
+   * Fails form validation while the editor has no text or image.
+   * @attr required
+   * @reflect
+   * @default false
+   */
   get required(): boolean;
   set required(value: boolean);
+  /**
+   * Turns editing off but keeps the editor focusable, selectable and in form submission.
+   * @attr readonly
+   * @reflect
+   * @default false
+   */
   get readOnly(): boolean;
   set readOnly(value: boolean);
+  /** The form control type, `"vanilia-editor"`. */
   get type(): string;
+  /** The `<label>` elements of the editor. */
   get labels(): NodeList;
+  /** Whether the editor takes part in form validation. */
   get willValidate(): boolean;
+  /** The validity state, like a native field's. */
   get validity(): ValidityState;
+  /** The message shown when the editor is invalid. */
   get validationMessage(): string;
+  /** Mark the editor invalid with a message, or valid again with `""`. */
   setCustomValidity(message: string): void;
+  /** Whether the editor is valid. Fires `invalid` when it isn't. */
   checkValidity(): boolean;
+  /** Like `checkValidity()`, and shows the message to the user. */
   reportValidity(): boolean;
+  /** @internal */
   connectedCallback(): void;
+  /** @internal */
   disconnectedCallback(): void;
+  /** @internal */
   attributeChangedCallback(name: string, oldVal: string | null, newVal: string | null): void;
+  /** @internal */
   formDisabledCallback(disabled: boolean): void;
+  /** @internal */
   formResetCallback(): void;
+  /** @internal */
   formStateRestoreCallback(state: unknown): void;
+  /** The content as clean HTML, `""` when empty. */
   getHTML(): string;
+  /** The content as HTML, indented for display. */
   getFormattedHTML(): string;
+  /** The content as plain text. */
   getText(): string;
+  /** Replace the content. `silent: true` skips the `input` event. */
   setHTML(html: string, { silent }?: {
     silent?: boolean;
   }): void;
-  /**
-   * Run a command, or the custom button of that name. `arg` is the URL for `makeLink`.
-   */
+  /** Run a [command](/docs/commands), or the custom button of that name. `arg` is the URL for `makeLink`. */
   exec(command: EditorCommand | (string & {}), arg?: string): void;
+  /** Whether a format is active at the selection. `"heading"` takes an optional `{ level: 2 }`. */
   isActive(name: FormatName, attrs?: {
     level?: HeadingLevel;
   }): boolean;
-  /**
-   * Override icons for this editor only. Pass `null` for a name to fall back
-   * to the global `setIcons()` registry / built-in icon.
-   */
-  setIcons(map?: IconMap): void;
-  /**
-   * Override labels for this editor only. Pass `null` for a name to fall back to the
-   * global `setLabels()` registry / built-in English text.
-   */
-  setLabels(map?: LabelMap): void;
-  /**
-   * Override keyboard shortcuts for this editor, by command or button name: a combination
-   * like `"Mod+Shift+B"`, or several combinations.
-   */
-  setShortcuts(map?: ShortcutMap): void;
-  /** Remove named shortcuts for this editor only. */
-  deleteShortcuts(...commands: string[]): void;
-  /** Restore inherited shortcuts for named commands, or all local overrides without names. */
-  restoreDefaultShortcuts(...commands: string[]): void;
-  /** The shortcuts in effect, by command or button name (`{ bold: ["Mod+B"], ... }`). */
+  /** Labels, icons, theme tokens, shortcuts and custom buttons for this editor. Same options as `vanilia.setup()`, and they win over it; each call merges. See [Configuration](/docs/setup). */
+  setup(options?: VaniliaSetup): void;
+  /** The shortcuts in effect, by command or button name: `{ bold: ["Mod+B"], ... }`. */
   getShortcuts(): Record<string, Shortcut[]>;
-  /** Set theme tokens on this editor (inline `--ve-*` properties). `null` removes one. */
-  setTheme(tokens?: ThemeTokens): void;
   /**
-   * Add a custom button to this editor. With the default layout it appears in a group
-   * at the end of the toolbar; with a custom `toolbar` layout, where its name appears.
-   * Adding a button with an existing name replaces it.
+   * Insert an image at the cursor. Returns the `<img>`, or `null` for an unsafe URL.
+   * @squire
    */
-  addButton(button: ToolbarButton): void;
-  /** Remove a button added with `addButton()`. */
-  removeButton(name: string): void;
   insertImage(url: string, alt?: string): HTMLImageElement | null;
-  /** Insert HTML at the cursor (sanitized like pasted content), replacing the selection. */
+  /**
+   * Insert HTML at the cursor, replacing the selection. Sanitized like pasted content.
+   * @squire
+   */
   insertHTML(html: string): void;
-  /** Insert plain text at the cursor, replacing the selection. */
+  /**
+   * Insert plain text at the cursor, replacing the selection.
+   * @squire
+   */
   insertText(text: string): void;
-  /** The selected text (`""` when the selection is collapsed). */
+  /**
+   * The selected text, `""` when nothing is selected.
+   * @squire
+   */
   getSelectedText(): string;
+  /**
+   * Focus the editing area.
+   * @squire
+   */
   focus(options?: FocusOptions): void;
 }
 declare global {
@@ -637,21 +654,52 @@ declare global {
     "ve:update": CustomEvent<VaniliaEditorDetail>;
   }
 }
+/** Names of the built-in toolbar buttons. Each runs the command of the same name. */
+type BuiltinButtonName = "bold" | "italic" | "underline" | "strike" | "code" | "paragraph" | "h1" | "h2" | "h3" | "bulletList" | "orderedList" | "blockquote" | "hr" | "alignLeft" | "alignCenter" | "alignRight" | "link" | "image" | "clearFormatting" | "undo" | "redo" | "find";
+/** One toolbar entry: a button name, or `"|"` for a separator between groups. */
+type ToolbarItem = BuiltinButtonName | "|" | (string & {});
+/**
+ * A custom toolbar button, set under its name in `setup({ buttons })`. Use the name in
+ * `toolbar` / `bubble-menu` layouts and with `editor.exec(name)`.
+ */
+interface ToolbarButton {
+  /** Tooltip and accessible name. */
+  label: string;
+  /**
+   * Icon: the name of a built-in icon or one set with `setup({ icons })`,
+   * or trusted markup (anything containing `<`, e.g. an inline `<svg>`).
+   */
+  icon?: string;
+  /** Visible text, shown after the icon (or alone when there is no icon). */
+  text?: string;
+  /**
+   * Default keyboard shortcut(s), e.g. `"Mod+Shift+S"` (`Mod` is ⌘ on macOS, Ctrl elsewhere).
+   * Shown in the tooltip; `setup({ shortcuts })` can override it by name.
+   */
+  shortcut?: string | readonly string[];
+  /** Runs on click and on `editor.exec(name)`. */
+  run(editor: VaniliaEditorElement): void;
+  /** Pressed state, re-checked whenever the selection or content changes. */
+  isActive?(editor: VaniliaEditorElement): boolean;
+  /** Return `false` to disable the button (re-checked like `isActive`). */
+  isEnabled?(editor: VaniliaEditorElement): boolean;
+}
+/** Custom buttons by name. `null` removes a button set at the same level. */
+type ButtonMap = Record<string, ToolbarButton | null | undefined>;
 /** Whether a URL is safe to keep in an `href` (`"link"`) or `src` (`"image"`). */
-export declare function isSafeUrl(url: unknown, kind?: "link" | "image"): boolean;
+declare function isSafeUrl(url: unknown, kind?: "link" | "image"): boolean;
 /**
- * Squire-compatible `sanitizeToDOMFragment(html, editor)` callback.
- * Uses an inert <template> (never executes scripts or loads remote images while parsing).
+ * Sanitize HTML into a fragment, as the editor does with pasted content. Parsing never runs
+ * scripts or loads images. Also works as Squire's `sanitizeToDOMFragment` option.
  */
-export declare function sanitizeToDOMFragment(html: string, editor?: Squire): DocumentFragment;
+declare function sanitizeToDOMFragment(html: string, editor?: Squire): DocumentFragment;
 /**
- * Clean exported HTML (normalizes Squire's <b>/<i> -> <strong>/<em> and strips empty artifacts).
+ * Clean HTML the way `getHTML()` does: `<b>` and `<i>` become `<strong>` and `<em>`, and
+ * editor-only attributes are removed.
  */
-export declare function normalizeExportHTML(rawHtml: string): string;
-/**
- * Lightweight zero-dependency HTML pretty printer for live preview inspection.
- */
-export declare function formatHTML(html: string): string;
+declare function normalizeExportHTML(rawHtml: string): string;
+/** Indent HTML for display, as `getFormattedHTML()` does. */
+declare function formatHTML(html: string): string;
 interface BubbleMenuOptions {
   squire: Squire;
   /** The editable element the selection must be inside. */
@@ -684,7 +732,8 @@ interface BubbleMenuExtension {
   refresh(): void;
   destroy(): void;
 }
-export declare function createBubbleMenuExtension({ squire, surface, overlayHost, editorToolbar, onCommand, onOpenLink, isImageSelected, renderIcon, label, renderButtons, runCommand, syncButtons }: BubbleMenuOptions): BubbleMenuExtension;
+/** The selection menu, for a bare Squire instance: a popover anchored to the selected text. Returns `{ refresh, destroy, ... }`. */
+declare function createBubbleMenuExtension({ squire, surface, overlayHost, editorToolbar, onCommand, onOpenLink, isImageSelected, renderIcon, label, renderButtons, runCommand, syncButtons }: BubbleMenuOptions): BubbleMenuExtension;
 interface FindReplaceOptions {
   /** The editable element to search in. */
   surface: HTMLElement;
@@ -708,5 +757,103 @@ interface FindReplaceExtension {
   syncEditable(): void;
   destroy(): void;
 }
-export declare function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon, t, isEditable, withInternalFocus }: FindReplaceOptions): FindReplaceExtension;
-export type { BuiltinButtonName, ColorScheme, EditorActiveState, EditorCommand, FormatName, HeadingLevel, IconMap, IconName, IconRenderer, ImageAlign, Label, LabelMap, LabelName, LabelVars, Shortcut, ShortcutMap, ThemeToken, ThemeTokens, ToolbarButton, ToolbarItem, ToolbarLayout, Translate, UploadHandler, VaniliaEditorDetail };
+/** Find & replace with CSS highlights, for a bare Squire instance. Returns `{ open, close, toggle, destroy, ... }`. */
+declare function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon, t, isEditable, withInternalFocus }: FindReplaceOptions): FindReplaceExtension;
+declare const vanilia: Readonly<{
+  setup: typeof setup;
+  /** The element class, for `instanceof` checks and subclassing. */
+  VaniliaEditorElement: typeof VaniliaEditorElement;
+  /** The built-in defaults. */
+  defaults: Readonly<{
+    labels: Readonly<{
+      bold: string;
+      italic: string;
+      underline: string;
+      strike: string;
+      code: string;
+      paragraph: string;
+      h1: string;
+      h2: string;
+      h3: string;
+      bulletList: string;
+      orderedList: string;
+      blockquote: string;
+      hr: string;
+      alignLeft: string;
+      alignCenter: string;
+      alignRight: string;
+      link: string;
+      image: string;
+      clearFormatting: string;
+      undo: string;
+      redo: string;
+      find: string;
+      toolbar: string;
+      bubbleMenu: string;
+      editor: string;
+      edit: string;
+      done: string;
+      placeholder: string;
+      linkUrl: string;
+      linkUrlPlaceholder: string;
+      removeLink: string;
+      cancel: string;
+      apply: string;
+      chooseImageFile: string;
+      orPasteUrl: string;
+      imageUrl: string;
+      imageUrlPlaceholder: string;
+      altText: string;
+      altTextPlaceholder: string;
+      insert: string;
+      imageOptions: string;
+      imageWidth: string;
+      imageAlignment: string;
+      widthPreset: string;
+      resizeImage: string;
+      imageSize: string;
+      editAlt: string;
+      altButton: string;
+      altInputPlaceholder: string;
+      saveAlt: string;
+      deleteImage: string;
+      findPlaceholder: string;
+      findLabel: string;
+      previousMatch: string;
+      nextMatch: string;
+      replacePlaceholder: string;
+      replaceLabel: string;
+      replace: string;
+      replaceAll: string;
+      close: string;
+      matchCount: string;
+      wordCount: Label;
+      imageCount: Label;
+      uploading: string;
+      uploadFailed: string;
+      valueMissing: string;
+    }>;
+    shortcuts: Readonly<Record<string, readonly string[]>>;
+    toolbar: readonly ToolbarItem[];
+    bubbleMenu: readonly ToolbarItem[];
+  }>;
+  /** Names of the built-in labels, icons, toolbar buttons and theme tokens. */
+  names: Readonly<{
+    labels: readonly ("alignCenter" | "alignLeft" | "alignRight" | "altButton" | "altInputPlaceholder" | "altText" | "altTextPlaceholder" | "apply" | "blockquote" | "bold" | "bubbleMenu" | "bulletList" | "cancel" | "chooseImageFile" | "clearFormatting" | "close" | "code" | "deleteImage" | "done" | "edit" | "editAlt" | "editor" | "find" | "findLabel" | "findPlaceholder" | "h1" | "h2" | "h3" | "hr" | "image" | "imageAlignment" | "imageCount" | "imageOptions" | "imageSize" | "imageUrl" | "imageUrlPlaceholder" | "imageWidth" | "insert" | "italic" | "link" | "linkUrl" | "linkUrlPlaceholder" | "matchCount" | "nextMatch" | "orPasteUrl" | "orderedList" | "paragraph" | "placeholder" | "previousMatch" | "redo" | "removeLink" | "replace" | "replaceAll" | "replaceLabel" | "replacePlaceholder" | "resizeImage" | "saveAlt" | "strike" | "toolbar" | "underline" | "undo" | "uploadFailed" | "uploading" | "valueMissing" | "widthPreset" | "wordCount")[];
+    icons: readonly IconName[];
+    buttons: readonly BuiltinButtonName[];
+    themeTokens: readonly ["accent", "accentContrast", "accentSoft", "accentRing", "accentBorder", "accentHover", "danger", "dangerSoft", "bg", "surfaceBg", "chromeBg", "popoverBg", "hoverBg", "codeBg", "shadow", "border", "borderStrong", "text", "textMuted", "radius", "radiusSm", "minHeight", "maxHeight", "paddingX", "paddingY", "fontSize", "lineHeight", "fontSans", "fontMono", "highlightBg", "highlightActiveBg", "highlightActiveText", "iconSize", "iconSizeSm", "iconStroke", "h1Size", "h2Size", "h3Size", "h1Weight", "h2Weight", "h3Weight", "blockGap", "listIndent", "itemGap", "linkColor"];
+  }>;
+  icon: typeof icon;
+  createTranslator: typeof createTranslator;
+  formatShortcut: typeof formatShortcut;
+  tokenVar: typeof tokenVar;
+  formatHTML: typeof formatHTML;
+  isSafeUrl: typeof isSafeUrl;
+  sanitizeToDOMFragment: typeof sanitizeToDOMFragment;
+  normalizeExportHTML: typeof normalizeExportHTML;
+  createImageResizeExtension: typeof createImageResizeExtension;
+  createBubbleMenuExtension: typeof createBubbleMenuExtension;
+  createFindReplaceExtension: typeof createFindReplaceExtension;
+}>;
+export { type BuiltinButtonName, type ButtonMap, type ColorScheme, type EditorActiveState, type EditorCommand, type FormatName, type HeadingLevel, type IconMap, type IconName, type IconRenderer, type ImageAlign, type Label, type LabelMap, type LabelName, type LabelVars, type Shortcut, type ShortcutMap, type ShortcutName, type ThemeToken, type ThemeTokens, type ToolbarButton, type ToolbarItem, type ToolbarLayout, type Translate, type UploadHandler, type VaniliaEditorDetail, type VaniliaEditorElement, type VaniliaSetup, vanilia as default };

@@ -20,22 +20,28 @@ type doc struct {
 var docIndex = []doc{
 	{Group: "Getting started", Slug: "install", Title: "Installation"},
 	{Group: "Getting started", Slug: "usage", Title: "Usage"},
-	{Group: "Getting started", Slug: "squire", Title: "Squire & Vanilia", IncludesSquire: true},
+	{Group: "Getting started", Slug: "setup", Title: "Configuration"},
 	{Group: "Getting started", Slug: "forms", Title: "Forms"},
 	{Group: "Getting started", Slug: "typescript", Title: "TypeScript"},
-	{Group: "Reference", Slug: "attributes", Title: "Attributes"},
-	{Group: "Reference", Slug: "api", Title: "Properties & methods", IncludesSquire: true},
-	{Group: "Reference", Slug: "exports", Title: "Module exports"},
-	{Group: "Reference", Slug: "commands", Title: "Commands", IncludesSquire: true},
-	{Group: "Reference", Slug: "events", Title: "Events"},
+	{Group: "Getting started", Slug: "squire", Title: "Squire & Vanilia", IncludesSquire: true},
 	{Group: "Guides", Slug: "toolbar", Title: "Toolbar"},
 	{Group: "Guides", Slug: "styling", Title: "Styling & themes"},
 	{Group: "Guides", Slug: "icons", Title: "Icons"},
 	{Group: "Guides", Slug: "labels", Title: "Labels & translation"},
 	{Group: "Guides", Slug: "shortcuts", Title: "Keyboard shortcuts", IncludesSquire: true},
+	{Group: "Guides", Slug: "events", Title: "Events"},
 	{Group: "Guides", Slug: "uploads", Title: "Image uploads"},
 	{Group: "Guides", Slug: "sanitize", Title: "Sanitizing on the server"},
 	{Group: "Guides", Slug: "browsers", Title: "Browser support"},
+	{Group: "Reference", Slug: "element", Title: "<vanilia-editor>", IncludesSquire: true},
+	{Group: "Reference", Slug: "exports", Title: "The vanilia object"},
+	{Group: "Reference", Slug: "commands", Title: "Commands", IncludesSquire: true},
+}
+
+// movedDocs are old docs pages and where their content lives now.
+var movedDocs = map[string]string{
+	"attributes": "element#attributes",
+	"api":        "element#properties",
 }
 
 // navItem is one sidebar link.
@@ -94,6 +100,9 @@ func docsHandler(basePath string) echo.HandlerFunc {
 	}
 	return func(c echo.Context) error {
 		d, ok := bySlug[c.Param("slug")]
+		if to, moved := movedDocs[c.Param("slug")]; moved {
+			return c.Redirect(http.StatusFound, basePath+"/docs/"+to)
+		}
 		if !ok {
 			return echo.NewHTTPError(http.StatusNotFound)
 		}

@@ -1,0 +1,1138 @@
+{
+  "schemaVersion": "1.0.0",
+  "readme": "",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "dist/vanilia-editor.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "A rich text editor that works as a form field, built on Squire.",
+          "name": "VaniliaEditorElement",
+          "cssProperties": [
+            {
+              "description": "Accent color: active buttons, focus rings and primary buttons. The soft, ring, border and hover shades derive from it.",
+              "name": "--ve-accent",
+              "default": "oklch(0.58 0.19 258)"
+            },
+            {
+              "description": "Text on primary buttons.",
+              "name": "--ve-accent-contrast",
+              "default": "#ffffff"
+            },
+            {
+              "description": "Background of active buttons.",
+              "name": "--ve-accent-soft",
+              "default": "oklch(from var(--ve-accent) l c h / 0.14)"
+            },
+            {
+              "description": "Focus ring.",
+              "name": "--ve-accent-ring",
+              "default": "oklch(from var(--ve-accent) l c h / 0.35)"
+            },
+            {
+              "description": "Border of active buttons.",
+              "name": "--ve-accent-border",
+              "default": "oklch(from var(--ve-accent) l c h / 0.25)"
+            },
+            {
+              "description": "Primary buttons on hover.",
+              "name": "--ve-accent-hover",
+              "default": "oklch(from var(--ve-accent) calc(l - 0.06) c h)"
+            },
+            {
+              "description": "Destructive actions and errors.",
+              "name": "--ve-danger",
+              "default": "oklch(0.58 0.21 25)"
+            },
+            {
+              "description": "Destructive buttons on hover.",
+              "name": "--ve-danger-soft",
+              "default": "oklch(from var(--ve-danger) l c h / 0.13)"
+            },
+            {
+              "description": "Background of the editor frame, inputs and the fullscreen editor.",
+              "name": "--ve-bg",
+              "default": "light-dark(#ffffff, #14161a)"
+            },
+            {
+              "description": "Background of the editing area.",
+              "name": "--ve-surface-bg",
+              "default": "light-dark(#ffffff, #14161a)"
+            },
+            {
+              "description": "Background of the toolbar, find bar and footer.",
+              "name": "--ve-chrome-bg",
+              "default": "light-dark(#f7f8fa, #1b1e24)"
+            },
+            {
+              "description": "Background of popovers and the selection menu.",
+              "name": "--ve-popover-bg",
+              "default": "light-dark(#ffffff, #1e222a)"
+            },
+            {
+              "description": "Borders.",
+              "name": "--ve-border",
+              "default": "light-dark(#e2e5ec, #2c313c)"
+            },
+            {
+              "description": "Borders of inputs, the upload button and horizontal rules.",
+              "name": "--ve-border-strong",
+              "default": "light-dark(#cbd2df, #3c4352)"
+            },
+            {
+              "description": "Text color.",
+              "name": "--ve-text",
+              "default": "light-dark(#171a21, #eceff4)"
+            },
+            {
+              "description": "Secondary text: placeholder, footer, hints.",
+              "name": "--ve-text-muted",
+              "default": "light-dark(#5c6577, #97a1b3)"
+            },
+            {
+              "description": "Buttons on hover.",
+              "name": "--ve-hover-bg",
+              "default": "light-dark(#eaedf3, #272c36)"
+            },
+            {
+              "description": "Background of inline code and code blocks.",
+              "name": "--ve-code-bg",
+              "default": "light-dark(#f2f4f8, #20242d)"
+            },
+            {
+              "description": "Shadow of popovers and the selection menu.",
+              "name": "--ve-shadow",
+              "default": "light-dark( 0 10px 30px -10px rgb(15 23 42 / 0.18), 0 12px 34px -8px rgb(0 0 0 / 0.55) )"
+            },
+            {
+              "description": "Corner radius of the editor.",
+              "name": "--ve-radius",
+              "default": "12px"
+            },
+            {
+              "description": "Corner radius of buttons, inputs and code blocks.",
+              "name": "--ve-radius-sm",
+              "default": "7px"
+            },
+            {
+              "description": "Minimum height of the editing area.",
+              "name": "--ve-min-height",
+              "default": "280px"
+            },
+            {
+              "description": "Maximum height of the editing area; it scrolls beyond this.",
+              "name": "--ve-max-height",
+              "default": "none"
+            },
+            {
+              "description": "Horizontal padding of the editing area.",
+              "name": "--ve-padding-x",
+              "default": "20px"
+            },
+            {
+              "description": "Vertical padding of the editing area.",
+              "name": "--ve-padding-y",
+              "default": "18px"
+            },
+            {
+              "description": "Text size.",
+              "name": "--ve-font-size",
+              "default": "15px"
+            },
+            {
+              "description": "Line height.",
+              "name": "--ve-line-height",
+              "default": "1.65"
+            },
+            {
+              "description": "Text font.",
+              "name": "--ve-font-sans",
+              "default": "system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif"
+            },
+            {
+              "description": "Code font.",
+              "name": "--ve-font-mono",
+              "default": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+            },
+            {
+              "description": "Find & replace matches.",
+              "name": "--ve-highlight-bg",
+              "default": "oklch(0.88 0.16 95 / 0.55)"
+            },
+            {
+              "description": "The current find & replace match.",
+              "name": "--ve-highlight-active-bg",
+              "default": "oklch(0.75 0.2 55 / 0.8)"
+            },
+            {
+              "description": "Text of the current match.",
+              "name": "--ve-highlight-active-text",
+              "default": "#111111"
+            },
+            {
+              "description": "Toolbar icon size.",
+              "name": "--ve-icon-size",
+              "default": "16px"
+            },
+            {
+              "description": "Icon size of small buttons, like the selection menu.",
+              "name": "--ve-icon-size-sm",
+              "default": "14px"
+            },
+            {
+              "description": "Icon stroke width.",
+              "name": "--ve-icon-stroke",
+              "default": "2"
+            },
+            {
+              "description": "Heading 1 size, in the editor and `.ve-prose`.",
+              "name": "--ve-h1-size",
+              "default": "1.85em"
+            },
+            {
+              "description": "Heading 2 size.",
+              "name": "--ve-h2-size",
+              "default": "1.45em"
+            },
+            {
+              "description": "Heading 3 size.",
+              "name": "--ve-h3-size",
+              "default": "1.18em"
+            },
+            {
+              "description": "Heading 1 weight.",
+              "name": "--ve-h1-weight",
+              "default": "750"
+            },
+            {
+              "description": "Heading 2 weight.",
+              "name": "--ve-h2-weight",
+              "default": "700"
+            },
+            {
+              "description": "Heading 3 weight.",
+              "name": "--ve-h3-weight",
+              "default": "650"
+            },
+            {
+              "description": "Space between blocks.",
+              "name": "--ve-block-gap",
+              "default": "0.65em"
+            },
+            {
+              "description": "List indentation.",
+              "name": "--ve-list-indent",
+              "default": "1.6em"
+            },
+            {
+              "description": "Space between list items.",
+              "name": "--ve-item-gap",
+              "default": "0.25em"
+            },
+            {
+              "description": "Link color.",
+              "name": "--ve-link-color",
+              "default": "var(--ve-accent)"
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "onImageUpload",
+              "type": {
+                "text": "UploadHandler | null"
+              },
+              "description": "Upload hook, `async (file) => url`. Wins over `upload-url`. See [Image uploads](https://vanilia.peterszarvas.hu/docs/uploads)."
+            },
+            {
+              "kind": "field",
+              "name": "value",
+              "type": {
+                "text": "string"
+              },
+              "description": "The content as HTML. Writing the current value again does nothing, so two-way bindings keep the caret."
+            },
+            {
+              "kind": "field",
+              "name": "toolbar",
+              "type": {
+                "text": "ToolbarItem[]"
+              },
+              "description": "The toolbar layout. Reads back the items in use, with `\"|\"` between groups. Set a string like `\"bold italic | link\"`, an array, `\"none\"`, or `null` for the default. See [Toolbar](https://vanilia.peterszarvas.hu/docs/toolbar).",
+              "reflects": true,
+              "attribute": "toolbar"
+            },
+            {
+              "kind": "field",
+              "name": "bubbleMenu",
+              "type": {
+                "text": "ToolbarItem[]"
+              },
+              "description": "The layout of the menu over selected text. Same values as `toolbar`; `\"none\"` turns it off.",
+              "reflects": true,
+              "attribute": "bubble-menu"
+            },
+            {
+              "kind": "field",
+              "name": "theme",
+              "type": {
+                "text": "ColorScheme"
+              },
+              "description": "`\"light\"` or `\"dark\"` pins the color scheme; `\"auto\"` follows the page's `color-scheme`.",
+              "reflects": true,
+              "default": "\"auto\"",
+              "attribute": "theme"
+            },
+            {
+              "kind": "field",
+              "name": "squire",
+              "type": {
+                "text": "Squire | null"
+              },
+              "description": "The underlying [Squire](https://github.com/fastmail/Squire#api) instance, for anything the API doesn't cover. `null` until the editor is connected.",
+              "readonly": true,
+              "squire": true
+            },
+            {
+              "kind": "field",
+              "name": "form",
+              "type": {
+                "text": "HTMLFormElement | null"
+              },
+              "description": "The form the editor belongs to.",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "name",
+              "type": {
+                "text": "string"
+              },
+              "description": "Form field name.",
+              "reflects": true,
+              "attribute": "name"
+            },
+            {
+              "kind": "field",
+              "name": "disabled",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Turns editing off and leaves the editor out of form submission.",
+              "reflects": true,
+              "default": "false",
+              "attribute": "disabled"
+            },
+            {
+              "kind": "field",
+              "name": "required",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Fails form validation while the editor has no text or image.",
+              "reflects": true,
+              "default": "false",
+              "attribute": "required"
+            },
+            {
+              "kind": "field",
+              "name": "readOnly",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Turns editing off but keeps the editor focusable, selectable and in form submission.",
+              "reflects": true,
+              "default": "false",
+              "attribute": "readonly"
+            },
+            {
+              "kind": "field",
+              "name": "type",
+              "type": {
+                "text": "string"
+              },
+              "description": "The form control type, `\"vanilia-editor\"`.",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "labels",
+              "type": {
+                "text": "NodeList"
+              },
+              "description": "The `<label>` elements of the editor.",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "willValidate",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Whether the editor takes part in form validation.",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "validity",
+              "type": {
+                "text": "ValidityState"
+              },
+              "description": "The validity state, like a native field's.",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "validationMessage",
+              "type": {
+                "text": "string"
+              },
+              "description": "The message shown when the editor is invalid.",
+              "readonly": true
+            },
+            {
+              "kind": "method",
+              "name": "setCustomValidity",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "message",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ],
+              "description": "Mark the editor invalid with a message, or valid again with `\"\"`."
+            },
+            {
+              "kind": "method",
+              "name": "checkValidity",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "description": "Whether the editor is valid. Fires `invalid` when it isn't."
+            },
+            {
+              "kind": "method",
+              "name": "reportValidity",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "description": "Like `checkValidity()`, and shows the message to the user."
+            },
+            {
+              "kind": "method",
+              "name": "getHTML",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "description": "The content as clean HTML, `\"\"` when empty."
+            },
+            {
+              "kind": "method",
+              "name": "getFormattedHTML",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "description": "The content as HTML, indented for display."
+            },
+            {
+              "kind": "method",
+              "name": "getText",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "description": "The content as plain text."
+            },
+            {
+              "kind": "method",
+              "name": "setHTML",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "html",
+                  "type": {
+                    "text": "string"
+                  }
+                },
+                {
+                  "name": "options",
+                  "default": "{}",
+                  "type": {
+                    "text": "{ silent?: boolean }"
+                  },
+                  "optional": true
+                }
+              ],
+              "description": "Replace the content. `silent: true` skips the `input` event."
+            },
+            {
+              "kind": "method",
+              "name": "exec",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "command",
+                  "type": {
+                    "text": "EditorCommand | (string & {})"
+                  }
+                },
+                {
+                  "name": "arg",
+                  "optional": true,
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ],
+              "description": "Run a [command](https://vanilia.peterszarvas.hu/docs/commands), or the custom button of that name. `arg` is the URL for `makeLink`."
+            },
+            {
+              "kind": "method",
+              "name": "isActive",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "name",
+                  "type": {
+                    "text": "FormatName"
+                  }
+                },
+                {
+                  "name": "attrs",
+                  "optional": true,
+                  "type": {
+                    "text": "{ level?: HeadingLevel }"
+                  }
+                }
+              ],
+              "description": "Whether a format is active at the selection. `\"heading\"` takes an optional `{ level: 2 }`."
+            },
+            {
+              "kind": "method",
+              "name": "setup",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "options",
+                  "default": "{}",
+                  "type": {
+                    "text": "VaniliaSetup"
+                  },
+                  "optional": true
+                }
+              ],
+              "description": "Labels, icons, theme tokens, shortcuts and custom buttons for this editor. Same options as `vanilia.setup()`, and they win over it; each call merges. See [Configuration](https://vanilia.peterszarvas.hu/docs/setup)."
+            },
+            {
+              "kind": "method",
+              "name": "getShortcuts",
+              "return": {
+                "type": {
+                  "text": "Record<string, Shortcut[]>"
+                }
+              },
+              "description": "The shortcuts in effect, by command or button name: `{ bold: [\"Mod+B\"], ... }`."
+            },
+            {
+              "kind": "method",
+              "name": "insertImage",
+              "return": {
+                "type": {
+                  "text": "HTMLImageElement | null"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "url",
+                  "type": {
+                    "text": "string"
+                  }
+                },
+                {
+                  "name": "alt",
+                  "default": "\"\"",
+                  "optional": true,
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ],
+              "description": "Insert an image at the cursor. Returns the `<img>`, or `null` for an unsafe URL.",
+              "squire": true
+            },
+            {
+              "kind": "method",
+              "name": "insertHTML",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "html",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ],
+              "description": "Insert HTML at the cursor, replacing the selection. Sanitized like pasted content.",
+              "squire": true
+            },
+            {
+              "kind": "method",
+              "name": "insertText",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "text",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ],
+              "description": "Insert plain text at the cursor, replacing the selection.",
+              "squire": true
+            },
+            {
+              "kind": "method",
+              "name": "getSelectedText",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "description": "The selected text, `\"\"` when nothing is selected.",
+              "squire": true
+            },
+            {
+              "kind": "method",
+              "name": "focus",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "options",
+                  "optional": true,
+                  "type": {
+                    "text": "FocusOptions"
+                  }
+                }
+              ],
+              "description": "Focus the editing area.",
+              "squire": true
+            }
+          ],
+          "events": [
+            {
+              "name": "change",
+              "type": {
+                "text": "Event"
+              },
+              "description": "The editor lost focus after its content changed."
+            },
+            {
+              "name": "ve:update",
+              "type": {
+                "text": "CustomEvent<VaniliaEditorDetail>"
+              },
+              "description": "The content or the selection state changed. `detail` has the HTML, text, word and image counts, the active formats and undo state. See [Events](https://vanilia.peterszarvas.hu/docs/events)."
+            },
+            {
+              "name": "editorupdate",
+              "type": {
+                "text": "CustomEvent<VaniliaEditorDetail>"
+              },
+              "description": "The same event as `ve:update`, under a name that attribute-based frameworks (Datastar, Alpine.js) can use."
+            },
+            {
+              "name": "input",
+              "type": {
+                "text": "Event"
+              },
+              "description": "The content changed."
+            }
+          ],
+          "attributes": [
+            {
+              "name": "placeholder",
+              "type": {
+                "text": "string"
+              },
+              "description": "Text shown while the editor is empty. Wins over the `placeholder` label."
+            },
+            {
+              "name": "disabled",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Turns editing off and leaves the editor out of form submission.",
+              "default": "false",
+              "fieldName": "disabled"
+            },
+            {
+              "name": "readonly",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Turns editing off but keeps the editor focusable, selectable and in form submission.",
+              "default": "false",
+              "fieldName": "readOnly"
+            },
+            {
+              "name": "required",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Fails form validation while the editor has no text or image.",
+              "default": "false",
+              "fieldName": "required"
+            },
+            {
+              "name": "value",
+              "type": {
+                "text": "string"
+              },
+              "description": "Initial HTML, like a native input's default value. An alternative to a child `<template>`; it only replaces the content while the user hasn't edited it."
+            },
+            {
+              "name": "upload-url",
+              "type": {
+                "text": "string"
+              },
+              "description": "Endpoint that receives image uploads as a raw binary `POST` and returns `{ \"url\": \"...\" }`. Without it, images are inlined as `data:` URLs. See [Image uploads](https://vanilia.peterszarvas.hu/docs/uploads)."
+            },
+            {
+              "name": "toolbar",
+              "type": {
+                "text": "string"
+              },
+              "description": "The toolbar layout. Reads back the items in use, with `\"|\"` between groups. Set a string like `\"bold italic | link\"`, an array, `\"none\"`, or `null` for the default. See [Toolbar](https://vanilia.peterszarvas.hu/docs/toolbar).",
+              "fieldName": "toolbar"
+            },
+            {
+              "name": "bubble-menu",
+              "type": {
+                "text": "string"
+              },
+              "description": "The layout of the menu over selected text. Same values as `toolbar`; `\"none\"` turns it off.",
+              "fieldName": "bubbleMenu"
+            },
+            {
+              "name": "shortcuts",
+              "type": {
+                "text": "\"none\""
+              },
+              "description": "`\"none\"` turns off every keyboard shortcut, built-in and custom. See [Keyboard shortcuts](https://vanilia.peterszarvas.hu/docs/shortcuts)."
+            },
+            {
+              "name": "mobile-fullscreen",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "On touch screens narrower than 640px, shows a read-only preview that opens the same editor fullscreen. Desktop editing stays inline."
+            },
+            {
+              "name": "theme",
+              "type": {
+                "text": "\"light\" | \"dark\" | \"auto\""
+              },
+              "description": "`\"light\"` or `\"dark\"` pins the color scheme; `\"auto\"` follows the page's `color-scheme`.",
+              "default": "\"auto\"",
+              "fieldName": "theme"
+            },
+            {
+              "name": "name",
+              "type": {
+                "text": "string"
+              },
+              "description": "Form field name.",
+              "fieldName": "name"
+            }
+          ],
+          "superclass": {
+            "name": "BaseHTMLElement",
+            "module": "src/vanilia-editor.ts"
+          },
+          "tagName": "vanilia-editor",
+          "customElement": true
+        },
+        {
+          "kind": "variable",
+          "name": "vanilia",
+          "description": "The package's one export (`window.Vanilia` in the classic script)."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.setup",
+          "return": {
+            "type": {
+              "text": "void"
+            }
+          },
+          "parameters": [
+            {
+              "name": "options",
+              "default": "{}",
+              "type": {
+                "text": "VaniliaSetup"
+              },
+              "optional": true
+            }
+          ],
+          "description": "Labels, icons, theme tokens, shortcuts and custom buttons for every editor on the page, including ones already mounted. An editor's own `editor.setup()` wins over it; each call merges. See [Configuration](https://vanilia.peterszarvas.hu/docs/setup)."
+        },
+        {
+          "kind": "variable",
+          "name": "vanilia.VaniliaEditorElement",
+          "description": "The element class, for `instanceof` checks and subclassing."
+        },
+        {
+          "kind": "variable",
+          "name": "vanilia.defaults.labels",
+          "description": "Built-in English labels."
+        },
+        {
+          "kind": "variable",
+          "name": "vanilia.defaults.shortcuts",
+          "type": {
+            "text": "Readonly<Record<string, readonly Shortcut[]>>"
+          },
+          "description": "The built-in shortcuts."
+        },
+        {
+          "kind": "variable",
+          "name": "vanilia.defaults.toolbar",
+          "type": {
+            "text": "readonly ToolbarItem[]"
+          },
+          "description": "The default toolbar layout."
+        },
+        {
+          "kind": "variable",
+          "name": "vanilia.defaults.bubbleMenu",
+          "type": {
+            "text": "readonly ToolbarItem[]"
+          },
+          "description": "The default selection (bubble) menu layout."
+        },
+        {
+          "kind": "variable",
+          "name": "vanilia.names.labels",
+          "type": {
+            "text": "readonly LabelName[]"
+          },
+          "description": "Names of all built-in labels."
+        },
+        {
+          "kind": "variable",
+          "name": "vanilia.names.icons",
+          "type": {
+            "text": "readonly IconName[]"
+          },
+          "description": "Names of all built-in icons (each can be overridden)."
+        },
+        {
+          "kind": "variable",
+          "name": "vanilia.names.buttons",
+          "type": {
+            "text": "readonly BuiltinButtonName[]"
+          },
+          "description": "Names of all built-in toolbar buttons."
+        },
+        {
+          "kind": "variable",
+          "name": "vanilia.names.themeTokens",
+          "description": "Theme tokens, camelCased: `accentContrast` is `--ve-accent-contrast`."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.icon",
+          "return": {
+            "type": {
+              "text": "string"
+            }
+          },
+          "parameters": [
+            {
+              "name": "name",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "name": "size",
+              "default": "16",
+              "optional": true,
+              "type": {
+                "text": "number"
+              }
+            },
+            {
+              "name": "overrides",
+              "optional": true,
+              "type": {
+                "text": "ReadonlyMap<string, string>"
+              }
+            }
+          ],
+          "description": "The markup of an icon, as the editor renders it: from `overrides`, then `vanilia.setup()`, then the built-in SVG. `size` is in pixels."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.createTranslator",
+          "return": {
+            "type": {
+              "text": "Translate"
+            }
+          },
+          "parameters": [
+            {
+              "name": "overrides",
+              "optional": true,
+              "type": {
+                "text": "ReadonlyMap<string, Label>"
+              }
+            }
+          ],
+          "description": "A label lookup, `(name, vars?) => string`: from `overrides`, then `vanilia.setup()`, then English. Unknown names come back unchanged."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.formatShortcut",
+          "return": {
+            "type": {
+              "text": "string"
+            }
+          },
+          "parameters": [
+            {
+              "name": "shortcut",
+              "type": {
+                "text": "Shortcut"
+              }
+            }
+          ],
+          "description": "Format a shortcut for the current platform: `⇧⌘X` on macOS, `Ctrl+Shift+X` elsewhere."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.tokenVar",
+          "return": {
+            "type": {
+              "text": "string"
+            }
+          },
+          "parameters": [
+            {
+              "name": "token",
+              "type": {
+                "text": "ThemeToken"
+              }
+            }
+          ],
+          "description": "The CSS custom property of a token: `tokenVar(\"accentSoft\")` is `\"--ve-accent-soft\"`."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.formatHTML",
+          "return": {
+            "type": {
+              "text": "string"
+            }
+          },
+          "parameters": [
+            {
+              "name": "html",
+              "type": {
+                "text": "string"
+              }
+            }
+          ],
+          "description": "Indent HTML for display, as `getFormattedHTML()` does."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.isSafeUrl",
+          "return": {
+            "type": {
+              "text": "boolean"
+            }
+          },
+          "parameters": [
+            {
+              "name": "url",
+              "type": {
+                "text": "unknown"
+              }
+            },
+            {
+              "name": "kind",
+              "default": "\"link\"",
+              "type": {
+                "text": "\"link\" | \"image\""
+              },
+              "optional": true
+            }
+          ],
+          "description": "Whether a URL is safe to keep in an `href` (`\"link\"`) or `src` (`\"image\"`)."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.sanitizeToDOMFragment",
+          "return": {
+            "type": {
+              "text": "DocumentFragment"
+            }
+          },
+          "parameters": [
+            {
+              "name": "html",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "name": "editor",
+              "optional": true,
+              "type": {
+                "text": "Squire"
+              }
+            }
+          ],
+          "description": "Sanitize HTML into a fragment, as the editor does with pasted content. Parsing never runs scripts or loads images. Also works as Squire's `sanitizeToDOMFragment` option."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.normalizeExportHTML",
+          "return": {
+            "type": {
+              "text": "string"
+            }
+          },
+          "parameters": [
+            {
+              "name": "rawHtml",
+              "type": {
+                "text": "string"
+              }
+            }
+          ],
+          "description": "Clean HTML the way `getHTML()` does: `<b>` and `<i>` become `<strong>` and `<em>`, and editor-only attributes are removed."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.createImageResizeExtension",
+          "return": {
+            "type": {
+              "text": "ImageResizeExtension"
+            }
+          },
+          "parameters": [
+            {
+              "name": "options",
+              "type": {
+                "text": "ImageResizeOptions"
+              }
+            }
+          ],
+          "description": "Image resize handles, alignment, alt text and uploads, for a bare Squire instance. Returns `{ insertImageUrl, selectImage, destroy, ... }`."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.createBubbleMenuExtension",
+          "return": {
+            "type": {
+              "text": "BubbleMenuExtension"
+            }
+          },
+          "parameters": [
+            {
+              "name": "options",
+              "type": {
+                "text": "BubbleMenuOptions"
+              }
+            }
+          ],
+          "description": "The selection menu, for a bare Squire instance: a popover anchored to the selected text. Returns `{ refresh, destroy, ... }`."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.createFindReplaceExtension",
+          "return": {
+            "type": {
+              "text": "FindReplaceExtension"
+            }
+          },
+          "parameters": [
+            {
+              "name": "options",
+              "type": {
+                "text": "FindReplaceOptions"
+              }
+            }
+          ],
+          "description": "Find & replace with CSS highlights, for a bare Squire instance. Returns `{ open, close, toggle, destroy, ... }`."
+        }
+      ],
+      "exports": [
+        {
+          "kind": "custom-element-definition",
+          "name": "vanilia-editor",
+          "declaration": {
+            "name": "VaniliaEditorElement",
+            "module": "dist/vanilia-editor.js"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "default",
+          "declaration": {
+            "name": "vanilia",
+            "module": "dist/vanilia-editor.js"
+          }
+        }
+      ]
+    }
+  ]
+}

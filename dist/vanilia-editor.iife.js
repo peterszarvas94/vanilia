@@ -1,6 +1,5 @@
 /*! Vanilia | includes Squire, MIT License, Copyright (c) 2011-2023 Neil Jenkins */
-var Vanilia = (function(exports) {
-	Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+var Vanilia = (function() {
 	// node_modules/squire-rte/dist/squire-raw.mjs
 	var SHOW_ELEMENT = 1;
 	var SHOW_TEXT = 4;
@@ -3559,36 +3558,541 @@ var Vanilia = (function(exports) {
 	};
 	/** Names of all built-in icons (each can be overridden). */
 	const ICON_NAMES = Object.freeze(Object.keys(SVG_PATHS));
+	/** Icons set with `vanilia.setup()`. */
 	const globalIcons = /* @__PURE__ */ new Map();
-	const iconListeners = /* @__PURE__ */ new Set();
 	/**
-	* Override built-in icons for every <vanilia-editor> on the page.
-	* Values are trusted markup strings (inline SVG, icon-font <i>, <img>, ...).
-	* Pass `null` / `undefined` for a name to restore its built-in icon.
-	*
-	*   setIcons({ bold: '<svg viewBox="0 0 256 256">...</svg>' });
+	* Write icon overrides into `target`. Values are trusted markup strings (inline SVG,
+	* icon-font <i>, <img>, ...); `null` / `""` deletes an entry.
 	*/
-	function setIcons(map = {}) {
-		for (const [name, markup] of Object.entries(map)) if (markup == null || markup === "") globalIcons.delete(name);
-		else globalIcons.set(name, String(markup));
-		for (const listener of iconListeners) listener();
-	}
-	/** Subscribe to global icon changes; returns an unsubscribe function. */
-	function onIconsChange(listener) {
-		iconListeners.add(listener);
-		return () => {
-			iconListeners.delete(listener);
-		};
+	function mergeIcons(target, map) {
+		for (const [name, markup] of Object.entries(map)) if (markup == null || markup === "") target.delete(name);
+		else target.set(name, String(markup));
 	}
 	/**
-	* Render an icon as markup. Lookup order: per-editor `overrides` (Map),
-	* global `setIcons()` registry, built-in Lucide-compatible SVG.
-	* Every icon carries `data-icon` / `data-size` so editors can re-render it in place.
+	* The markup of an icon, as the editor renders it: from `overrides`, then `vanilia.setup()`,
+	* then the built-in SVG. `size` is in pixels.
 	*/
 	function icon(name, size = 16, overrides) {
 		const custom = overrides?.get(name) ?? globalIcons.get(name);
 		if (custom != null) return `<span class="ve-icon ve-icon--custom" data-icon="${name}" data-size="${size}" aria-hidden="true">${custom}</span>`;
 		return `<svg class="ve-icon" data-icon="${name}" data-size="${size}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${name in SVG_PATHS ? SVG_PATHS[name] : ""}</svg>`;
+	}
+	// src/labels.ts
+	const plural = (one, other) => (vars) => Number(vars.count) === 1 ? `${vars.count} ${one}` : `${vars.count} ${other}`;
+	/** Built-in English labels. */
+	const DEFAULT_LABELS = Object.freeze({
+		bold: "Bold",
+		italic: "Italic",
+		underline: "Underline",
+		strike: "Strikethrough",
+		code: "Code",
+		paragraph: "Paragraph",
+		h1: "Heading 1",
+		h2: "Heading 2",
+		h3: "Heading 3",
+		bulletList: "Bullet list",
+		orderedList: "Numbered list",
+		blockquote: "Quote",
+		hr: "Horizontal rule",
+		alignLeft: "Align left",
+		alignCenter: "Align center",
+		alignRight: "Align right",
+		link: "Link",
+		image: "Image",
+		clearFormatting: "Clear formatting",
+		undo: "Undo",
+		redo: "Redo",
+		find: "Find and replace",
+		toolbar: "Formatting toolbar",
+		bubbleMenu: "Text formatting",
+		editor: "Rich text editor",
+		edit: "Edit",
+		done: "Done",
+		placeholder: "Start writing, paste an image, or drop a photo here...",
+		linkUrl: "Link URL",
+		linkUrlPlaceholder: "https://example.com",
+		removeLink: "Remove",
+		cancel: "Cancel",
+		apply: "Apply",
+		chooseImageFile: "Choose image file...",
+		orPasteUrl: "or paste URL",
+		imageUrl: "Image URL",
+		imageUrlPlaceholder: "https://...",
+		altText: "Alt text (optional)",
+		altTextPlaceholder: "Describe the image",
+		insert: "Insert",
+		imageOptions: "Image options",
+		imageWidth: "Image width",
+		imageAlignment: "Image alignment",
+		widthPreset: "Width {width}",
+		resizeImage: "Resize image ({handle})",
+		imageSize: "{width} × {height} px · {percent}%",
+		editAlt: "Edit alt text",
+		altButton: "Alt",
+		altInputPlaceholder: "Describe this image...",
+		saveAlt: "Save alt text",
+		deleteImage: "Delete image",
+		findPlaceholder: "Find in document...",
+		findLabel: "Find text",
+		previousMatch: "Previous match",
+		nextMatch: "Next match",
+		replacePlaceholder: "Replace with...",
+		replaceLabel: "Replace text",
+		replace: "Replace",
+		replaceAll: "All",
+		close: "Close",
+		matchCount: "{current} / {total}",
+		wordCount: plural("word", "words"),
+		imageCount: plural("image", "images"),
+		uploading: "Uploading {name}...",
+		uploadFailed: "Image upload failed",
+		valueMissing: "Please fill out this field."
+	});
+	/** Names of all built-in labels. */
+	const LABEL_NAMES = Object.freeze(Object.keys(DEFAULT_LABELS));
+	/** Labels set with `vanilia.setup()`. */
+	const globalLabels = /* @__PURE__ */ new Map();
+	/** Write label overrides into `target`; `null` / `""` deletes an entry. */
+	function mergeLabels(target, map) {
+		for (const [name, value] of Object.entries(map)) if (value == null || value === "") target.delete(name);
+		else target.set(name, typeof value === "function" ? value : String(value));
+	}
+	/**
+	* A label lookup, `(name, vars?) => string`: from `overrides`, then `vanilia.setup()`, then
+	* English. Unknown names come back unchanged.
+	*/
+	function createTranslator(overrides) {
+		return (name, vars = {}) => {
+			const label = overrides?.get(name) ?? globalLabels.get(name) ?? DEFAULT_LABELS[name];
+			if (label === void 0) return name;
+			if (typeof label === "function") return label(vars);
+			return label.replace(/\{(\w+)\}/g, (match, key) => key in vars ? String(vars[key]) : match);
+		};
+	}
+	/** English translator used when an extension is created without one. */
+	const defaultTranslate = createTranslator();
+	const LABEL_ATTRS = [
+		["data-ve-text", null],
+		["data-ve-title", "title"],
+		["data-ve-placeholder", "placeholder"],
+		["data-ve-aria-label", "aria-label"]
+	];
+	/**
+	* Fill in text marked with label hooks under `root`:
+	* `data-ve-text="cancel"` sets the text, `data-ve-title`, `data-ve-placeholder` and
+	* `data-ve-aria-label` set those attributes. Re-run it after a label change.
+	*/
+	function applyLabels(root, t) {
+		for (const [hook, attr] of LABEL_ATTRS) for (const el of root.querySelectorAll(`[${hook}]`)) {
+			const text = t(el.getAttribute(hook));
+			if (attr) el.setAttribute(attr, text);
+			else el.textContent = text;
+		}
+	}
+	// src/shortcuts.ts
+	/** The built-in shortcuts. */
+	const DEFAULT_SHORTCUTS = Object.freeze({
+		bold: ["Mod+B"],
+		italic: ["Mod+I"],
+		underline: ["Mod+U"],
+		strike: ["Mod+Shift+X", "Mod+Shift+7"],
+		code: ["Mod+D"],
+		subscript: ["Mod+Shift+5"],
+		superscript: ["Mod+Shift+6"],
+		bulletList: ["Mod+Shift+8"],
+		orderedList: ["Mod+Shift+9"],
+		outdent: ["Mod+["],
+		indent: ["Mod+]"],
+		link: ["Mod+K"],
+		find: ["Mod+F"],
+		undo: ["Mod+Z"],
+		redo: ["Mod+Shift+Z", "Mod+Y"]
+	});
+	/** Shortcuts set with `vanilia.setup()`. */
+	const globalShortcuts = /* @__PURE__ */ new Map();
+	/** Validate a shortcut map; throws before anything is written. */
+	function parseShortcuts(map) {
+		const entries = [];
+		for (const [name, value] of Object.entries(map)) {
+			if (value == null) {
+				entries.push([name, null]);
+				continue;
+			}
+			if (typeof value !== "string" && (!Array.isArray(value) || !value.every((key) => typeof key === "string"))) throw new TypeError(`Shortcut "${name}" must be a key combination, an array of them, [] or null.`);
+			entries.push([name, (typeof value === "string" ? [value] : [...value]).filter(Boolean)]);
+		}
+		return entries;
+	}
+	/** Write validated shortcut entries into `target`. */
+	function mergeShortcuts(target, entries) {
+		for (const [name, keys] of entries) if (keys) target.set(name, keys);
+		else target.delete(name);
+	}
+	const IS_MAC = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform || "");
+	const MODIFIER_ORDER = [
+		"Alt",
+		"Ctrl",
+		"Meta",
+		"Shift"
+	];
+	/** Split `"Mod+Shift+X"` into platform modifiers and the key. `+` alone is a valid key. */
+	function parse(shortcut) {
+		const parts = shortcut.trim().split(/\+(?!$)/);
+		const key = parts.pop() ?? "";
+		return {
+			mods: new Set(parts.map((p) => {
+				const m = p.trim();
+				if (m === "Mod") return IS_MAC ? "Meta" : "Ctrl";
+				if (m === "Cmd" || m === "Command") return "Meta";
+				if (m === "Control") return "Ctrl";
+				if (m === "Option") return "Alt";
+				return m;
+			})),
+			key
+		};
+	}
+	/**
+	* Squire key-handler names for a shortcut, e.g. `["Ctrl-Shift-x", "Ctrl-Shift-X"]`:
+	* modifiers in Squire's order, and both letter cases (Shift may or may not upper-case it).
+	*/
+	function squireKeys(shortcut) {
+		const { mods, key } = parse(shortcut);
+		const prefix = MODIFIER_ORDER.filter((m) => mods.has(m)).map((m) => `${m}-`).join("");
+		const variants = key.length === 1 ? [key.toLowerCase(), key.toUpperCase()] : [key];
+		return [...new Set(variants)].map((k) => prefix + k);
+	}
+	/** Format a shortcut for the current platform: `⇧⌘X` on macOS, `Ctrl+Shift+X` elsewhere. */
+	function formatShortcut(shortcut) {
+		const { mods, key } = parse(shortcut);
+		const label = key.length === 1 ? key.toUpperCase() : key;
+		if (IS_MAC) {
+			const symbols = {
+				Ctrl: "⌃",
+				Alt: "⌥",
+				Shift: "⇧",
+				Meta: "⌘"
+			};
+			return [
+				"Ctrl",
+				"Alt",
+				"Shift",
+				"Meta"
+			].filter((m) => mods.has(m)).map((m) => symbols[m]).join("").concat(label);
+		}
+		return [...[
+			"Ctrl",
+			"Meta",
+			"Alt",
+			"Shift"
+		].filter((m) => mods.has(m)), label].join("+");
+	}
+	/** `aria-keyshortcuts` value for a shortcut, e.g. `"Control+Shift+X"`. */
+	function ariaShortcut(shortcut) {
+		const { mods, key } = parse(shortcut);
+		const names = {
+			Ctrl: "Control",
+			Meta: "Meta",
+			Alt: "Alt",
+			Shift: "Shift"
+		};
+		const label = key.length === 1 ? key.toUpperCase() : key;
+		return [...MODIFIER_ORDER.filter((m) => mods.has(m)).map((m) => names[m]), label].join("+");
+	}
+	/**
+	* Squire's own default key handlers that a removed or remapped shortcut must not fall back
+	* to. Keys the browser would also format natively (bold, italic, underline, undo, redo) are
+	* blocked; the others fall through to the browser (e.g. Ctrl+F opens the browser's find).
+	*/
+	const SQUIRE_DEFAULT_KEYS = Object.freeze(Object.values(DEFAULT_SHORTCUTS).flat());
+	/** Keys whose browser default would edit the content itself. */
+	const NATIVE_EDITING_KEYS = new Set([
+		"Mod+B",
+		"Mod+I",
+		"Mod+U",
+		"Mod+Z",
+		"Mod+Y",
+		"Mod+Shift+Z"
+	].flatMap(squireKeys));
+	// src/theme.ts
+	/**
+	* Typed access to the `--ve-*` CSS custom properties. CSS stays the source of
+	* truth: `vanilia.setup({ theme })` and `editor.setup({ theme })` only write those properties.
+	*/
+	/** Theme tokens, camelCased: `accentContrast` is `--ve-accent-contrast`. */
+	const THEME_TOKENS = Object.freeze([
+		"accent",
+		"accentContrast",
+		"accentSoft",
+		"accentRing",
+		"accentBorder",
+		"accentHover",
+		"danger",
+		"dangerSoft",
+		"bg",
+		"surfaceBg",
+		"chromeBg",
+		"popoverBg",
+		"hoverBg",
+		"codeBg",
+		"shadow",
+		"border",
+		"borderStrong",
+		"text",
+		"textMuted",
+		"radius",
+		"radiusSm",
+		"minHeight",
+		"maxHeight",
+		"paddingX",
+		"paddingY",
+		"fontSize",
+		"lineHeight",
+		"fontSans",
+		"fontMono",
+		"highlightBg",
+		"highlightActiveBg",
+		"highlightActiveText",
+		"iconSize",
+		"iconSizeSm",
+		"iconStroke",
+		"h1Size",
+		"h2Size",
+		"h3Size",
+		"h1Weight",
+		"h2Weight",
+		"h3Weight",
+		"blockGap",
+		"listIndent",
+		"itemGap",
+		"linkColor"
+	]);
+	const TOKEN_SET = new Set(THEME_TOKENS);
+	/** The CSS custom property of a token: `tokenVar("accentSoft")` is `"--ve-accent-soft"`. */
+	function tokenVar(token) {
+		return `--ve-${token.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+	}
+	/** Set or remove token properties on an element's inline style. */
+	function applyTokens(style, tokens) {
+		for (const [token, value] of Object.entries(tokens)) {
+			if (!TOKEN_SET.has(token)) {
+				console.warn(`[vanilia-editor] unknown theme token "${token}"`);
+				continue;
+			}
+			const prop = tokenVar(token);
+			if (value == null || value === "") style.removeProperty(prop);
+			else style.setProperty(prop, String(value));
+		}
+	}
+	let globalRule = null;
+	/**
+	* Set tokens for every editor on the page. Writes one unlayered `:root` rule, so it
+	* beats the built-in defaults but loses to per-editor CSS and `editor.setup({ theme })`.
+	*/
+	function applyGlobalTokens(tokens) {
+		if (typeof document === "undefined") return;
+		if (!globalRule) {
+			const style = document.createElement("style");
+			style.dataset.vaniliaTheme = "";
+			style.textContent = ":root {}";
+			document.head.append(style);
+			globalRule = style.sheet.cssRules[0];
+		}
+		applyTokens(globalRule.style, tokens);
+	}
+	// src/toolbar.ts
+	const BUILTIN_BUTTONS = Object.freeze({
+		bold: {
+			icon: "bold",
+			label: "bold"
+		},
+		italic: {
+			icon: "italic",
+			label: "italic"
+		},
+		underline: {
+			icon: "underline",
+			label: "underline"
+		},
+		strike: {
+			icon: "strike",
+			label: "strike"
+		},
+		code: {
+			icon: "code",
+			label: "code"
+		},
+		paragraph: {
+			icon: "paragraph",
+			label: "paragraph"
+		},
+		h1: {
+			icon: "h1",
+			label: "h1"
+		},
+		h2: {
+			icon: "h2",
+			label: "h2"
+		},
+		h3: {
+			icon: "h3",
+			label: "h3"
+		},
+		bulletList: {
+			icon: "bulletList",
+			label: "bulletList"
+		},
+		orderedList: {
+			icon: "orderedList",
+			label: "orderedList"
+		},
+		blockquote: {
+			icon: "quote",
+			label: "blockquote"
+		},
+		hr: {
+			icon: "hr",
+			label: "hr"
+		},
+		alignLeft: {
+			icon: "alignLeft",
+			label: "alignLeft"
+		},
+		alignCenter: {
+			icon: "alignCenter",
+			label: "alignCenter"
+		},
+		alignRight: {
+			icon: "alignRight",
+			label: "alignRight"
+		},
+		link: {
+			icon: "link",
+			label: "link"
+		},
+		image: {
+			icon: "image",
+			label: "image"
+		},
+		clearFormatting: {
+			icon: "clear",
+			label: "clearFormatting"
+		},
+		undo: {
+			icon: "undo",
+			label: "undo"
+		},
+		redo: {
+			icon: "redo",
+			label: "redo"
+		},
+		find: {
+			icon: "search",
+			label: "find"
+		}
+	});
+	/** Names of all built-in toolbar buttons. */
+	const BUTTON_NAMES = Object.freeze(Object.keys(BUILTIN_BUTTONS));
+	/** Built-in commands without a button (they run with `exec()` and shortcuts). */
+	const BUTTONLESS_COMMANDS = Object.freeze([
+		"makeLink",
+		"removeLink",
+		"subscript",
+		"superscript",
+		"indent",
+		"outdent"
+	]);
+	/** The default toolbar layout. */
+	const DEFAULT_TOOLBAR = Object.freeze(parseItems("bold italic underline strike code | paragraph h1 h2 h3 | bulletList orderedList blockquote hr | alignLeft alignCenter alignRight | link image clearFormatting | undo redo find"));
+	/** The default selection (bubble) menu layout. */
+	const DEFAULT_BUBBLE_MENU = Object.freeze(parseItems("bold italic underline strike code | link"));
+	/** Split a layout string (`"bold italic | link"`, commas allowed) into items. */
+	function parseItems(layout) {
+		return layout.replace(/\|/g, " | ").split(/[\s,]+/).filter(Boolean);
+	}
+	/** Normalize a layout given as a string or an array. `null` means the default layout. */
+	function toItems(layout) {
+		if (layout == null) return null;
+		if (typeof layout === "string") {
+			const trimmed = layout.trim();
+			if (trimmed === "" || trimmed === "default") return null;
+			if (trimmed === "none") return [];
+			return parseItems(trimmed);
+		}
+		return layout.flatMap((item) => parseItems(String(item)));
+	}
+	/** Buttons set with `vanilia.setup()`. */
+	const globalButtons = /* @__PURE__ */ new Map();
+	/** Validate a button map; throws before anything is written. */
+	function parseButtons(map) {
+		return Object.entries(map).map(([name, button]) => {
+			if (!/^[\w-]+$/.test(name)) throw new TypeError("Toolbar button names are made of letters, digits, _ or -");
+			if (button == null) return [name, null];
+			if (name in BUILTIN_BUTTONS || BUTTONLESS_COMMANDS.includes(name)) throw new TypeError(`"${name}" is a built-in command`);
+			if (typeof button.run !== "function") throw new TypeError(`Toolbar button "${name}" needs a run() function`);
+			return [name, {
+				...button,
+				name
+			}];
+		});
+	}
+	/** Write validated button entries into `target`. */
+	function mergeButtons(target, entries) {
+		for (const [name, button] of entries) if (button) target.set(name, button);
+		else target.delete(name);
+	}
+	// src/setup.ts
+	/**
+	* One configuration shape for the whole page (`vanilia.setup()`) and for one editor
+	* (`editor.setup()`). Each value resolves from the editor's own setup, then the page
+	* setup, then the built-in default. In every map, `null` restores the inherited value.
+	*/
+	/** Create an empty setup layer. */
+	function createLayer() {
+		return {
+			labels: /* @__PURE__ */ new Map(),
+			icons: /* @__PURE__ */ new Map(),
+			shortcuts: /* @__PURE__ */ new Map(),
+			buttons: /* @__PURE__ */ new Map()
+		};
+	}
+	/** The page's setup layer. */
+	const globalLayer = {
+		labels: globalLabels,
+		icons: globalIcons,
+		shortcuts: globalShortcuts,
+		buttons: globalButtons
+	};
+	/**
+	* Validate `options`, then write them into `layer`. Throws (writing nothing) when a
+	* button or shortcut is invalid. Returns the theme tokens to apply.
+	*/
+	function applySetup(layer, options = {}) {
+		if (!options || typeof options !== "object") throw new TypeError("setup() takes an options object");
+		const shortcuts = options.shortcuts ? parseShortcuts(options.shortcuts) : [];
+		const buttons = options.buttons ? parseButtons(options.buttons) : [];
+		if (options.labels) mergeLabels(layer.labels, options.labels);
+		if (options.icons) mergeIcons(layer.icons, options.icons);
+		mergeShortcuts(layer.shortcuts, shortcuts);
+		mergeButtons(layer.buttons, buttons);
+		return options.theme;
+	}
+	const listeners = /* @__PURE__ */ new Set();
+	/** Subscribe to `vanilia.setup()` calls; returns an unsubscribe function. */
+	function onSetupChange(listener) {
+		listeners.add(listener);
+		return () => {
+			listeners.delete(listener);
+		};
+	}
+	/**
+	* Labels, icons, theme tokens, shortcuts and custom buttons for every editor on the page,
+	* including ones already mounted. An editor's own `editor.setup()` wins over it; each call
+	* merges. See [Configuration](/docs/setup).
+	*/
+	function setup(options = {}) {
+		const theme = applySetup(globalLayer, options);
+		if (theme) applyGlobalTokens(theme);
+		for (const listener of listeners) listener();
 	}
 	// src/sanitizer.ts
 	const ALLOWED_TAGS = /* @__PURE__ */ new Set([
@@ -3776,8 +4280,8 @@ var Vanilia = (function(exports) {
 		return el;
 	}
 	/**
-	* Squire-compatible `sanitizeToDOMFragment(html, editor)` callback.
-	* Uses an inert <template> (never executes scripts or loads remote images while parsing).
+	* Sanitize HTML into a fragment, as the editor does with pasted content. Parsing never runs
+	* scripts or loads images. Also works as Squire's `sanitizeToDOMFragment` option.
 	*/
 	function sanitizeToDOMFragment(html, editor) {
 		const doc = editor?.getRoot().ownerDocument ?? document;
@@ -3791,7 +4295,8 @@ var Vanilia = (function(exports) {
 		return out;
 	}
 	/**
-	* Clean exported HTML (normalizes Squire's <b>/<i> -> <strong>/<em> and strips empty artifacts).
+	* Clean HTML the way `getHTML()` does: `<b>` and `<i>` become `<strong>` and `<em>`, and
+	* editor-only attributes are removed.
 	*/
 	function normalizeExportHTML(rawHtml) {
 		const tpl = document.createElement("template");
@@ -3807,9 +4312,7 @@ var Vanilia = (function(exports) {
 		for (const img of Array.from(tpl.content.querySelectorAll("img"))) img.removeAttribute("tabindex");
 		return tpl.innerHTML.trim();
 	}
-	/**
-	* Lightweight zero-dependency HTML pretty printer for live preview inspection.
-	*/
+	/** Indent HTML for display, as `getFormattedHTML()` does. */
 	function formatHTML(html) {
 		if (!html) return "";
 		const containerTags = /^(ul|ol|blockquote|table|thead|tbody|tfoot|tr|figure)$/i;
@@ -4027,134 +4530,6 @@ var Vanilia = (function(exports) {
 			case "removeLink": squire.removeLink();
 		}
 	}
-	// src/labels.ts
-	const plural = (one, other) => (vars) => Number(vars.count) === 1 ? `${vars.count} ${one}` : `${vars.count} ${other}`;
-	/** Built-in English labels. */
-	const DEFAULT_LABELS = Object.freeze({
-		bold: "Bold",
-		italic: "Italic",
-		underline: "Underline",
-		strike: "Strikethrough",
-		code: "Code",
-		paragraph: "Paragraph",
-		h1: "Heading 1",
-		h2: "Heading 2",
-		h3: "Heading 3",
-		bulletList: "Bullet list",
-		orderedList: "Numbered list",
-		blockquote: "Quote",
-		hr: "Horizontal rule",
-		alignLeft: "Align left",
-		alignCenter: "Align center",
-		alignRight: "Align right",
-		link: "Link",
-		image: "Image",
-		clearFormatting: "Clear formatting",
-		undo: "Undo",
-		redo: "Redo",
-		find: "Find and replace",
-		toolbar: "Formatting toolbar",
-		bubbleMenu: "Text formatting",
-		editor: "Rich text editor",
-		edit: "Edit",
-		done: "Done",
-		placeholder: "Start writing, paste an image, or drop a photo here...",
-		linkUrl: "Link URL",
-		linkUrlPlaceholder: "https://example.com",
-		removeLink: "Remove",
-		cancel: "Cancel",
-		apply: "Apply",
-		chooseImageFile: "Choose image file...",
-		orPasteUrl: "or paste URL",
-		imageUrl: "Image URL",
-		imageUrlPlaceholder: "https://...",
-		altText: "Alt text (optional)",
-		altTextPlaceholder: "Describe the image",
-		insert: "Insert",
-		imageOptions: "Image options",
-		imageWidth: "Image width",
-		imageAlignment: "Image alignment",
-		widthPreset: "Width {width}",
-		resizeImage: "Resize image ({handle})",
-		imageSize: "{width} × {height} px · {percent}%",
-		editAlt: "Edit alt text",
-		altButton: "Alt",
-		altInputPlaceholder: "Describe this image...",
-		saveAlt: "Save alt text",
-		deleteImage: "Delete image",
-		findPlaceholder: "Find in document...",
-		findLabel: "Find text",
-		previousMatch: "Previous match",
-		nextMatch: "Next match",
-		replacePlaceholder: "Replace with...",
-		replaceLabel: "Replace text",
-		replace: "Replace",
-		replaceAll: "All",
-		close: "Close",
-		matchCount: "{current} / {total}",
-		wordCount: plural("word", "words"),
-		imageCount: plural("image", "images"),
-		uploading: "Uploading {name}...",
-		uploadFailed: "Image upload failed",
-		valueMissing: "Please fill out this field."
-	});
-	/** Names of all built-in labels. */
-	const LABEL_NAMES = Object.freeze(Object.keys(DEFAULT_LABELS));
-	const globalLabels = /* @__PURE__ */ new Map();
-	const labelListeners = /* @__PURE__ */ new Set();
-	/** Write label overrides into `target`; `null` / `""` deletes an entry. */
-	function mergeLabels(target, map) {
-		for (const [name, value] of Object.entries(map)) if (value == null || value === "") target.delete(name);
-		else target.set(name, typeof value === "function" ? value : String(value));
-	}
-	/**
-	* Override labels for every <vanilia-editor> on the page (mounted editors update).
-	*
-	*   setLabels({ bold: "Félkövér", wordCount: "{count} szó" });
-	*/
-	function setLabels(map = {}) {
-		mergeLabels(globalLabels, map);
-		for (const listener of labelListeners) listener();
-	}
-	/** Subscribe to global label changes; returns an unsubscribe function. */
-	function onLabelsChange(listener) {
-		labelListeners.add(listener);
-		return () => {
-			labelListeners.delete(listener);
-		};
-	}
-	/**
-	* Create a translator. Lookup order: `overrides`, global `setLabels()`, built-in English.
-	* Unknown names come back unchanged.
-	*/
-	function createTranslator(overrides) {
-		return (name, vars = {}) => {
-			const label = overrides?.get(name) ?? globalLabels.get(name) ?? DEFAULT_LABELS[name];
-			if (label === void 0) return name;
-			if (typeof label === "function") return label(vars);
-			return label.replace(/\{(\w+)\}/g, (match, key) => key in vars ? String(vars[key]) : match);
-		};
-	}
-	/** English translator used when an extension is created without one. */
-	const defaultTranslate = createTranslator();
-	const LABEL_ATTRS = [
-		["data-ve-text", null],
-		["data-ve-title", "title"],
-		["data-ve-placeholder", "placeholder"],
-		["data-ve-aria-label", "aria-label"]
-	];
-	/**
-	* Fill in text marked with label hooks under `root`:
-	* `data-ve-text="cancel"` sets the text, `data-ve-title`, `data-ve-placeholder` and
-	* `data-ve-aria-label` set those attributes. Re-run it after a label change.
-	*/
-	function applyLabels(root, t) {
-		for (const [hook, attr] of LABEL_ATTRS) for (const el of root.querySelectorAll(`[${hook}]`)) {
-			const text = t(el.getAttribute(hook));
-			if (attr) el.setAttribute(attr, text);
-			else el.textContent = text;
-		}
-	}
 	// src/extensions/image-resize.ts
 	/**
 	* Custom TipTap-style Image Resize, Alignment, Alt-Text & Upload extension for Squire.
@@ -4203,6 +4578,7 @@ var Vanilia = (function(exports) {
 			reader.readAsDataURL(file);
 		});
 	}
+	/** Image resize handles, alignment, alt text and uploads, for a bare Squire instance. Returns `{ insertImageUrl, selectImage, destroy, ... }`. */
 	function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon = icon, t = defaultTranslate, isEditable = () => true, canInsertImages = () => true, withInternalFocus = (fn) => fn() }) {
 		if (squire._imageResizer && typeof squire._imageResizer.destroy === "function") squire._imageResizer.destroy();
 		let selectedImg = null;
@@ -4701,6 +5077,7 @@ var Vanilia = (function(exports) {
 		"image",
 		"find"
 	]);
+	/** The selection menu, for a bare Squire instance: a popover anchored to the selected text. Returns `{ refresh, destroy, ... }`. */
 	function createBubbleMenuExtension({ squire, surface, overlayHost, editorToolbar, onCommand, onOpenLink, isImageSelected, renderIcon = icon, label = "Text formatting", renderButtons, runCommand, syncButtons }) {
 		const anchorName = `--ve-sel-anchor-${++anchorCounter}`;
 		const anchor = document.createElement("div");
@@ -5109,6 +5486,7 @@ var Vanilia = (function(exports) {
 	* Highlights matches directly in the browser paint layer without mutating `contenteditable`.
 	*/
 	const SUPPORTS_HIGHLIGHTS = typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
+	/** Find & replace with CSS highlights, for a bare Squire instance. Returns `{ open, close, toggle, destroy, ... }`. */
 	function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon = icon, t = defaultTranslate, isEditable = () => true, withInternalFocus = (fn) => fn() }) {
 		const bar = document.createElement("div");
 		bar.className = "ve-find-bar";
@@ -5306,393 +5684,6 @@ var Vanilia = (function(exports) {
 			}
 		};
 	}
-	// src/toolbar.ts
-	const BUILTIN_BUTTONS = Object.freeze({
-		bold: {
-			icon: "bold",
-			label: "bold"
-		},
-		italic: {
-			icon: "italic",
-			label: "italic"
-		},
-		underline: {
-			icon: "underline",
-			label: "underline"
-		},
-		strike: {
-			icon: "strike",
-			label: "strike"
-		},
-		code: {
-			icon: "code",
-			label: "code"
-		},
-		paragraph: {
-			icon: "paragraph",
-			label: "paragraph"
-		},
-		h1: {
-			icon: "h1",
-			label: "h1"
-		},
-		h2: {
-			icon: "h2",
-			label: "h2"
-		},
-		h3: {
-			icon: "h3",
-			label: "h3"
-		},
-		bulletList: {
-			icon: "bulletList",
-			label: "bulletList"
-		},
-		orderedList: {
-			icon: "orderedList",
-			label: "orderedList"
-		},
-		blockquote: {
-			icon: "quote",
-			label: "blockquote"
-		},
-		hr: {
-			icon: "hr",
-			label: "hr"
-		},
-		alignLeft: {
-			icon: "alignLeft",
-			label: "alignLeft"
-		},
-		alignCenter: {
-			icon: "alignCenter",
-			label: "alignCenter"
-		},
-		alignRight: {
-			icon: "alignRight",
-			label: "alignRight"
-		},
-		link: {
-			icon: "link",
-			label: "link"
-		},
-		image: {
-			icon: "image",
-			label: "image"
-		},
-		clearFormatting: {
-			icon: "clear",
-			label: "clearFormatting"
-		},
-		undo: {
-			icon: "undo",
-			label: "undo"
-		},
-		redo: {
-			icon: "redo",
-			label: "redo"
-		},
-		find: {
-			icon: "search",
-			label: "find"
-		}
-	});
-	/** Names of all built-in toolbar buttons. */
-	const BUTTON_NAMES = Object.freeze(Object.keys(BUILTIN_BUTTONS));
-	/** Built-in commands without a button (they run with `exec()` and shortcuts). */
-	const BUTTONLESS_COMMANDS = Object.freeze([
-		"makeLink",
-		"removeLink",
-		"subscript",
-		"superscript",
-		"indent",
-		"outdent"
-	]);
-	/** The default toolbar layout. */
-	const DEFAULT_TOOLBAR = Object.freeze(parseItems("bold italic underline strike code | paragraph h1 h2 h3 | bulletList orderedList blockquote hr | alignLeft alignCenter alignRight | link image clearFormatting | undo redo find"));
-	/** The default selection (bubble) menu layout. */
-	const DEFAULT_BUBBLE_MENU = Object.freeze(parseItems("bold italic underline strike code | link"));
-	/** Split a layout string (`"bold italic | link"`, commas allowed) into items. */
-	function parseItems(layout) {
-		return layout.replace(/\|/g, " | ").split(/[\s,]+/).filter(Boolean);
-	}
-	/** Normalize a layout given as a string or an array. `null` means the default layout. */
-	function toItems(layout) {
-		if (layout == null) return null;
-		if (typeof layout === "string") {
-			const trimmed = layout.trim();
-			if (trimmed === "" || trimmed === "default") return null;
-			if (trimmed === "none") return [];
-			return parseItems(trimmed);
-		}
-		return layout.flatMap((item) => parseItems(String(item)));
-	}
-	const globalButtons = /* @__PURE__ */ new Map();
-	const buttonListeners = /* @__PURE__ */ new Set();
-	/**
-	* Register a custom button for every <vanilia-editor> on the page. Editors with
-	* the default layout show it in a group at the end of the toolbar; editors with a
-	* custom `toolbar` layout show it where its name appears.
-	*/
-	function defineButton(button) {
-		globalButtons.set(validateButton(button).name, button);
-		for (const listener of buttonListeners) listener();
-	}
-	/** Remove a button registered with `defineButton()`. */
-	function undefineButton(name) {
-		if (globalButtons.delete(name)) for (const listener of buttonListeners) listener();
-	}
-	/** Buttons registered with `defineButton()`. */
-	function getDefinedButtons() {
-		return globalButtons;
-	}
-	/** Subscribe to `defineButton()` / `undefineButton()`; returns an unsubscribe function. */
-	function onButtonsChange(listener) {
-		buttonListeners.add(listener);
-		return () => {
-			buttonListeners.delete(listener);
-		};
-	}
-	function validateButton(button) {
-		if (!button || typeof button.name !== "string" || !/^[\w-]+$/.test(button.name)) throw new TypeError("Toolbar button needs a name made of letters, digits, _ or -");
-		if (button.name in BUILTIN_BUTTONS || BUTTONLESS_COMMANDS.includes(button.name)) throw new TypeError(`"${button.name}" is a built-in command`);
-		if (typeof button.run !== "function") throw new TypeError(`Toolbar button "${button.name}" needs a run() function`);
-		return button;
-	}
-	// src/shortcuts.ts
-	/** The built-in shortcuts. */
-	const DEFAULT_SHORTCUTS = Object.freeze({
-		bold: ["Mod+B"],
-		italic: ["Mod+I"],
-		underline: ["Mod+U"],
-		strike: ["Mod+Shift+X", "Mod+Shift+7"],
-		code: ["Mod+D"],
-		subscript: ["Mod+Shift+5"],
-		superscript: ["Mod+Shift+6"],
-		bulletList: ["Mod+Shift+8"],
-		orderedList: ["Mod+Shift+9"],
-		outdent: ["Mod+["],
-		indent: ["Mod+]"],
-		link: ["Mod+K"],
-		find: ["Mod+F"],
-		undo: ["Mod+Z"],
-		redo: ["Mod+Shift+Z", "Mod+Y"]
-	});
-	const globalShortcuts = /* @__PURE__ */ new Map();
-	const shortcutListeners = /* @__PURE__ */ new Set();
-	/** Write shortcut combinations into `target`. */
-	function mergeShortcuts(target, map) {
-		const entries = [];
-		for (const [name, value] of Object.entries(map)) {
-			if (typeof value !== "string" && (!Array.isArray(value) || !value.every((key) => typeof key === "string"))) throw new TypeError("Use deleteShortcuts() or restoreDefaultShortcuts() to remove or reset shortcuts.");
-			entries.push([name, (typeof value === "string" ? [value] : [...value]).filter(Boolean)]);
-		}
-		for (const [name, keys] of entries) target.set(name, keys);
-	}
-	/**
-	* Override shortcuts for every <vanilia-editor> on the page (mounted editors update).
-	*
-	*   setShortcuts({ bold: "Mod+Shift+B", h2: "Mod+Alt+2" });
-	*/
-	function setShortcuts(map = {}) {
-		mergeShortcuts(globalShortcuts, map);
-		for (const listener of shortcutListeners) listener();
-	}
-	/** Remove named shortcuts for every editor on the page. */
-	function deleteShortcuts(...commands) {
-		for (const name of commands) globalShortcuts.set(name, []);
-		for (const listener of shortcutListeners) listener();
-	}
-	/** Restore named global overrides, or all overrides when called without names. */
-	function restoreDefaultShortcuts(...commands) {
-		if (commands.length) for (const name of commands) globalShortcuts.delete(name);
-		else globalShortcuts.clear();
-		for (const listener of shortcutListeners) listener();
-	}
-	/** Global overrides set with `setShortcuts()`. */
-	function getGlobalShortcuts() {
-		return globalShortcuts;
-	}
-	/** Subscribe to `setShortcuts()`; returns an unsubscribe function. */
-	function onShortcutsChange(listener) {
-		shortcutListeners.add(listener);
-		return () => {
-			shortcutListeners.delete(listener);
-		};
-	}
-	const IS_MAC = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform || "");
-	const MODIFIER_ORDER = [
-		"Alt",
-		"Ctrl",
-		"Meta",
-		"Shift"
-	];
-	/** Split `"Mod+Shift+X"` into platform modifiers and the key. `+` alone is a valid key. */
-	function parse(shortcut) {
-		const parts = shortcut.trim().split(/\+(?!$)/);
-		const key = parts.pop() ?? "";
-		return {
-			mods: new Set(parts.map((p) => {
-				const m = p.trim();
-				if (m === "Mod") return IS_MAC ? "Meta" : "Ctrl";
-				if (m === "Cmd" || m === "Command") return "Meta";
-				if (m === "Control") return "Ctrl";
-				if (m === "Option") return "Alt";
-				return m;
-			})),
-			key
-		};
-	}
-	/**
-	* Squire key-handler names for a shortcut, e.g. `["Ctrl-Shift-x", "Ctrl-Shift-X"]`:
-	* modifiers in Squire's order, and both letter cases (Shift may or may not upper-case it).
-	*/
-	function squireKeys(shortcut) {
-		const { mods, key } = parse(shortcut);
-		const prefix = MODIFIER_ORDER.filter((m) => mods.has(m)).map((m) => `${m}-`).join("");
-		const variants = key.length === 1 ? [key.toLowerCase(), key.toUpperCase()] : [key];
-		return [...new Set(variants)].map((k) => prefix + k);
-	}
-	/** Format a shortcut for the current platform: `⇧⌘X` on macOS, `Ctrl+Shift+X` elsewhere. */
-	function formatShortcut(shortcut) {
-		const { mods, key } = parse(shortcut);
-		const label = key.length === 1 ? key.toUpperCase() : key;
-		if (IS_MAC) {
-			const symbols = {
-				Ctrl: "⌃",
-				Alt: "⌥",
-				Shift: "⇧",
-				Meta: "⌘"
-			};
-			return [
-				"Ctrl",
-				"Alt",
-				"Shift",
-				"Meta"
-			].filter((m) => mods.has(m)).map((m) => symbols[m]).join("").concat(label);
-		}
-		return [...[
-			"Ctrl",
-			"Meta",
-			"Alt",
-			"Shift"
-		].filter((m) => mods.has(m)), label].join("+");
-	}
-	/** `aria-keyshortcuts` value for a shortcut, e.g. `"Control+Shift+X"`. */
-	function ariaShortcut(shortcut) {
-		const { mods, key } = parse(shortcut);
-		const names = {
-			Ctrl: "Control",
-			Meta: "Meta",
-			Alt: "Alt",
-			Shift: "Shift"
-		};
-		const label = key.length === 1 ? key.toUpperCase() : key;
-		return [...MODIFIER_ORDER.filter((m) => mods.has(m)).map((m) => names[m]), label].join("+");
-	}
-	/**
-	* Squire's own default key handlers that a removed or remapped shortcut must not fall back
-	* to. Keys the browser would also format natively (bold, italic, underline, undo, redo) are
-	* blocked; the others fall through to the browser (e.g. Ctrl+F opens the browser's find).
-	*/
-	const SQUIRE_DEFAULT_KEYS = Object.freeze(Object.values(DEFAULT_SHORTCUTS).flat());
-	/** Keys whose browser default would edit the content itself. */
-	const NATIVE_EDITING_KEYS = new Set([
-		"Mod+B",
-		"Mod+I",
-		"Mod+U",
-		"Mod+Z",
-		"Mod+Y",
-		"Mod+Shift+Z"
-	].flatMap(squireKeys));
-	// src/theme.ts
-	/**
-	* Typed access to the `--ve-*` CSS custom properties. CSS stays the source of
-	* truth: `setTheme()` and `editor.setTheme()` only write those properties.
-	*/
-	/** Theme tokens, camelCased: `accentContrast` is `--ve-accent-contrast`. */
-	const THEME_TOKENS = Object.freeze([
-		"accent",
-		"accentContrast",
-		"accentSoft",
-		"accentRing",
-		"accentBorder",
-		"accentHover",
-		"danger",
-		"dangerSoft",
-		"bg",
-		"surfaceBg",
-		"chromeBg",
-		"popoverBg",
-		"hoverBg",
-		"codeBg",
-		"shadow",
-		"border",
-		"borderStrong",
-		"text",
-		"textMuted",
-		"radius",
-		"radiusSm",
-		"minHeight",
-		"maxHeight",
-		"paddingX",
-		"paddingY",
-		"fontSize",
-		"lineHeight",
-		"fontSans",
-		"fontMono",
-		"highlightBg",
-		"highlightActiveBg",
-		"highlightActiveText",
-		"iconSize",
-		"iconSizeSm",
-		"iconStroke",
-		"h1Size",
-		"h2Size",
-		"h3Size",
-		"h1Weight",
-		"h2Weight",
-		"h3Weight",
-		"blockGap",
-		"listIndent",
-		"itemGap",
-		"linkColor"
-	]);
-	const TOKEN_SET = new Set(THEME_TOKENS);
-	/** The CSS custom property of a token: `tokenVar("accentSoft")` is `"--ve-accent-soft"`. */
-	function tokenVar(token) {
-		return `--ve-${token.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
-	}
-	/** Set or remove token properties on an element's inline style. */
-	function applyTokens(style, tokens) {
-		for (const [token, value] of Object.entries(tokens)) {
-			if (!TOKEN_SET.has(token)) {
-				console.warn(`[vanilia-editor] unknown theme token "${token}"`);
-				continue;
-			}
-			const prop = tokenVar(token);
-			if (value == null || value === "") style.removeProperty(prop);
-			else style.setProperty(prop, String(value));
-		}
-	}
-	let globalRule = null;
-	/**
-	* Set tokens for every editor on the page. Writes one unlayered `:root` rule, so it
-	* beats the built-in defaults but loses to per-editor CSS and `editor.setTheme()`.
-	*
-	*   setTheme({ accent: "#e11d48", radius: "8px" });
-	*/
-	function setTheme(tokens = {}) {
-		if (typeof document === "undefined") return;
-		if (!globalRule) {
-			const style = document.createElement("style");
-			style.dataset.vaniliaTheme = "";
-			style.textContent = ":root {}";
-			document.head.append(style);
-			globalRule = style.sheet.cssRules[0];
-		}
-		applyTokens(globalRule.style, tokens);
-	}
 	// src/vanilia-editor.ts
 	/**
 	* The list around a selection and the item where it starts, found the way Squire's
@@ -5735,12 +5726,74 @@ var Vanilia = (function(exports) {
 		"Process",
 		"Dead"
 	]);
-	/**
-	* <vanilia-editor> — Form-Associated Custom Element (ElementInternals)
-	* powered by vendored Fastmail Squire + modular modern Web/CSS API extensions.
-	*/
 	const BaseHTMLElement = typeof HTMLElement !== "undefined" ? HTMLElement : class {};
+	/**
+	* A rich text editor that works as a form field, built on Squire.
+	*
+	* @tag vanilia-editor
+	*
+	* @attr {string} value - Initial HTML, like a native input's default value. An alternative to a child `<template>`; it only replaces the content while the user hasn't edited it.
+	* @attr {string} placeholder - Text shown while the editor is empty. Wins over the `placeholder` label.
+	* @attr {string} upload-url - Endpoint that receives image uploads as a raw binary `POST` and returns `{ "url": "..." }`. Without it, images are inlined as `data:` URLs. See [Image uploads](/docs/uploads).
+	* @attr {"none"} shortcuts - `"none"` turns off every keyboard shortcut, built-in and custom. See [Keyboard shortcuts](/docs/shortcuts).
+	* @attr {string} toolbar
+	* @attr {string} bubble-menu
+	* @attr {"light" | "dark" | "auto"} theme
+	* @attr {boolean} mobile-fullscreen - On touch screens narrower than 640px, shows a read-only preview that opens the same editor fullscreen. Desktop editing stays inline.
+	*
+	* @fires {Event} input - The content changed.
+	* @fires {Event} change - The editor lost focus after its content changed.
+	* @fires {CustomEvent<VaniliaEditorDetail>} ve:update - The content or the selection state changed. `detail` has the HTML, text, word and image counts, the active formats and undo state. See [Events](/docs/events).
+	* @fires {CustomEvent<VaniliaEditorDetail>} editorupdate - The same event as `ve:update`, under a name that attribute-based frameworks (Datastar, Alpine.js) can use.
+	*
+	* @cssprop --ve-accent - Accent color: active buttons, focus rings and primary buttons. The soft, ring, border and hover shades derive from it.
+	* @cssprop --ve-accent-contrast - Text on primary buttons.
+	* @cssprop --ve-accent-soft - Background of active buttons.
+	* @cssprop --ve-accent-ring - Focus ring.
+	* @cssprop --ve-accent-border - Border of active buttons.
+	* @cssprop --ve-accent-hover - Primary buttons on hover.
+	* @cssprop --ve-danger - Destructive actions and errors.
+	* @cssprop --ve-danger-soft - Destructive buttons on hover.
+	* @cssprop --ve-bg - Background of the editor frame, inputs and the fullscreen editor.
+	* @cssprop --ve-surface-bg - Background of the editing area.
+	* @cssprop --ve-chrome-bg - Background of the toolbar, find bar and footer.
+	* @cssprop --ve-popover-bg - Background of popovers and the selection menu.
+	* @cssprop --ve-border - Borders.
+	* @cssprop --ve-border-strong - Borders of inputs, the upload button and horizontal rules.
+	* @cssprop --ve-text - Text color.
+	* @cssprop --ve-text-muted - Secondary text: placeholder, footer, hints.
+	* @cssprop --ve-hover-bg - Buttons on hover.
+	* @cssprop --ve-code-bg - Background of inline code and code blocks.
+	* @cssprop --ve-shadow - Shadow of popovers and the selection menu.
+	* @cssprop --ve-radius - Corner radius of the editor.
+	* @cssprop --ve-radius-sm - Corner radius of buttons, inputs and code blocks.
+	* @cssprop --ve-min-height - Minimum height of the editing area.
+	* @cssprop --ve-max-height - Maximum height of the editing area; it scrolls beyond this.
+	* @cssprop --ve-padding-x - Horizontal padding of the editing area.
+	* @cssprop --ve-padding-y - Vertical padding of the editing area.
+	* @cssprop --ve-font-size - Text size.
+	* @cssprop --ve-line-height - Line height.
+	* @cssprop --ve-font-sans - Text font.
+	* @cssprop --ve-font-mono - Code font.
+	* @cssprop --ve-highlight-bg - Find & replace matches.
+	* @cssprop --ve-highlight-active-bg - The current find & replace match.
+	* @cssprop --ve-highlight-active-text - Text of the current match.
+	* @cssprop --ve-icon-size - Toolbar icon size.
+	* @cssprop --ve-icon-size-sm - Icon size of small buttons, like the selection menu.
+	* @cssprop --ve-icon-stroke - Icon stroke width.
+	* @cssprop --ve-h1-size - Heading 1 size, in the editor and `.ve-prose`.
+	* @cssprop --ve-h2-size - Heading 2 size.
+	* @cssprop --ve-h3-size - Heading 3 size.
+	* @cssprop --ve-h1-weight - Heading 1 weight.
+	* @cssprop --ve-h2-weight - Heading 2 weight.
+	* @cssprop --ve-h3-weight - Heading 3 weight.
+	* @cssprop --ve-block-gap - Space between blocks.
+	* @cssprop --ve-list-indent - List indentation.
+	* @cssprop --ve-item-gap - Space between list items.
+	* @cssprop --ve-link-color - Link color.
+	*/
 	var VaniliaEditorElement = class extends BaseHTMLElement {
+		/** @internal */
 		static formAssociated = true;
 		static observedAttributes = [
 			"placeholder",
@@ -5754,60 +5807,10 @@ var Vanilia = (function(exports) {
 			"shortcuts",
 			"mobile-fullscreen"
 		];
-		/** Override icons for every editor on the page (same as the `setIcons` export). */
-		static setIcons(map) {
-			setIcons(map);
-		}
-		/** Names of all overridable icons. */
-		static get iconNames() {
-			return ICON_NAMES;
-		}
-		/** Override labels for every editor on the page (same as the `setLabels` export). */
-		static setLabels(map) {
-			setLabels(map);
-		}
-		/** Names of all labels. */
-		static get labelNames() {
-			return LABEL_NAMES;
-		}
-		/** Register a custom button for every editor on the page (same as the `defineButton` export). */
-		static defineButton(button) {
-			defineButton(button);
-		}
-		/** Remove a button registered with `defineButton()`. */
-		static undefineButton(name) {
-			undefineButton(name);
-		}
-		/** Names of the built-in toolbar buttons. */
-		static get buttonNames() {
-			return BUTTON_NAMES;
-		}
-		/** Override keyboard shortcuts for every editor on the page (same as the `setShortcuts` export). */
-		static setShortcuts(map) {
-			setShortcuts(map);
-		}
-		/** Remove named shortcuts for every editor on the page. */
-		static deleteShortcuts(...commands) {
-			deleteShortcuts(...commands);
-		}
-		/** Restore named global shortcuts, or all global overrides without names. */
-		static restoreDefaultShortcuts(...commands) {
-			restoreDefaultShortcuts(...commands);
-		}
-		/** Set theme tokens for every editor on the page (same as the `setTheme` export). */
-		static setTheme(tokens) {
-			setTheme(tokens);
-		}
-		/** Names of all theme tokens. */
-		static get themeTokens() {
-			return THEME_TOKENS;
-		}
-		#iconOverrides = /* @__PURE__ */ new Map();
-		#icon = (name, size) => icon(name, size, this.#iconOverrides);
-		#labelOverrides = /* @__PURE__ */ new Map();
-		#t = createTranslator(this.#labelOverrides);
-		#buttons = /* @__PURE__ */ new Map();
-		#shortcutOverrides = /* @__PURE__ */ new Map();
+		/** This editor's own setup; it wins over `vanilia.setup()` and the built-in defaults. */
+		#layer = createLayer();
+		#icon = (name, size) => icon(name, size, this.#layer.icons);
+		#t = createTranslator(this.#layer.labels);
 		#unsubscribers = [];
 		#internals;
 		#squire = null;
@@ -5850,13 +5853,14 @@ var Vanilia = (function(exports) {
 			this.#internals = this.attachInternals();
 			this.#internals.role = "group";
 		}
-		/** Optional JS hook: `(file: File) => Promise<string>` returning an image URL */
+		/** Upload hook, `async (file) => url`. Wins over `upload-url`. See [Image uploads](/docs/uploads). */
 		get onImageUpload() {
 			return this.#uploadHandler;
 		}
 		set onImageUpload(fn) {
 			this.#uploadHandler = typeof fn === "function" ? fn : null;
 		}
+		/** The content as HTML. Writing the current value again does nothing, so two-way bindings keep the caret. */
 		get value() {
 			if (!this.#squire) return this.#pendingValue ?? this.getAttribute("value") ?? "";
 			return this.getHTML();
@@ -5871,8 +5875,9 @@ var Vanilia = (function(exports) {
 			this.setHTML(str);
 		}
 		/**
-		* Toolbar layout, reflected to the `toolbar` attribute. Reads back the layout in use;
-		* set a string (`"bold italic | link"`), an array, `"none"`, or `null` for the default.
+		* The toolbar layout. Reads back the items in use, with `"|"` between groups. Set a string like `"bold italic | link"`, an array, `"none"`, or `null` for the default. See [Toolbar](/docs/toolbar).
+		* @attr toolbar
+		* @reflect
 		*/
 		get toolbar() {
 			return this.#toolbarItems();
@@ -5880,14 +5885,23 @@ var Vanilia = (function(exports) {
 		set toolbar(layout) {
 			this.#reflectLayout("toolbar", layout);
 		}
-		/** Selection (bubble) menu layout, reflected to the `bubble-menu` attribute. Same values as `toolbar`. */
+		/**
+		* The layout of the menu over selected text. Same values as `toolbar`; `"none"` turns it off.
+		* @attr bubble-menu
+		* @reflect
+		*/
 		get bubbleMenu() {
 			return this.#bubbleItems();
 		}
 		set bubbleMenu(layout) {
 			this.#reflectLayout("bubble-menu", layout);
 		}
-		/** Color scheme, reflected to the `theme` attribute: `"light"`, `"dark"` or `"auto"` (follow the page). */
+		/**
+		* `"light"` or `"dark"` pins the color scheme; `"auto"` follows the page's `color-scheme`.
+		* @attr theme
+		* @reflect
+		* @default "auto"
+		*/
 		get theme() {
 			const value = this.getAttribute("theme");
 			return value === "light" || value === "dark" ? value : "auto";
@@ -5896,62 +5910,98 @@ var Vanilia = (function(exports) {
 			if (scheme === "light" || scheme === "dark") this.setAttribute("theme", scheme);
 			else this.removeAttribute("theme");
 		}
-		/** The underlying Squire instance (advanced; `null` until the editor is connected). */
+		/**
+		* The underlying [Squire](https://github.com/fastmail/Squire#api) instance, for anything the API doesn't cover. `null` until the editor is connected.
+		* @squire
+		*/
 		get squire() {
 			return this.#squire;
 		}
+		/** The form the editor belongs to. */
 		get form() {
 			return this.#internals.form;
 		}
+		/**
+		* Form field name.
+		* @attr name
+		* @reflect
+		*/
 		get name() {
 			return this.getAttribute("name") ?? "";
 		}
 		set name(value) {
 			this.setAttribute("name", value);
 		}
+		/**
+		* Turns editing off and leaves the editor out of form submission.
+		* @attr disabled
+		* @reflect
+		* @default false
+		*/
 		get disabled() {
 			return this.hasAttribute("disabled");
 		}
 		set disabled(value) {
 			this.toggleAttribute("disabled", Boolean(value));
 		}
+		/**
+		* Fails form validation while the editor has no text or image.
+		* @attr required
+		* @reflect
+		* @default false
+		*/
 		get required() {
 			return this.hasAttribute("required");
 		}
 		set required(value) {
 			this.toggleAttribute("required", Boolean(value));
 		}
+		/**
+		* Turns editing off but keeps the editor focusable, selectable and in form submission.
+		* @attr readonly
+		* @reflect
+		* @default false
+		*/
 		get readOnly() {
 			return this.hasAttribute("readonly");
 		}
 		set readOnly(value) {
 			this.toggleAttribute("readonly", Boolean(value));
 		}
+		/** The form control type, `"vanilia-editor"`. */
 		get type() {
 			return this.localName || "vanilia-editor";
 		}
+		/** The `<label>` elements of the editor. */
 		get labels() {
 			return this.#internals.labels;
 		}
+		/** Whether the editor takes part in form validation. */
 		get willValidate() {
 			return !this.readOnly && this.#internals.willValidate;
 		}
+		/** The validity state, like a native field's. */
 		get validity() {
 			return this.#internals.validity;
 		}
+		/** The message shown when the editor is invalid. */
 		get validationMessage() {
 			return this.#internals.validationMessage;
 		}
+		/** Mark the editor invalid with a message, or valid again with `""`. */
 		setCustomValidity(message) {
 			this.#customValidity = String(message ?? "");
 			this.#syncFormState();
 		}
+		/** Whether the editor is valid. Fires `invalid` when it isn't. */
 		checkValidity() {
 			return this.#internals.checkValidity();
 		}
+		/** Like `checkValidity()`, and shows the message to the user. */
 		reportValidity() {
 			return this.#internals.reportValidity();
 		}
+		/** @internal */
 		connectedCallback() {
 			this.#upgradeProperties();
 			if (this.#mounted) {
@@ -6004,10 +6054,7 @@ var Vanilia = (function(exports) {
 				() => this.removeEventListener("click", onHostClick),
 				() => this.removeEventListener("focusin", onFocusIn),
 				() => this.removeEventListener("focusout", onFocusOut),
-				onIconsChange(() => this.#refreshIcons()),
-				onLabelsChange(() => this.#refreshLabels()),
-				onButtonsChange(() => this.#renderButtons()),
-				onShortcutsChange(() => this.#renderButtons())
+				onSetupChange(() => this.#refreshSetup())
 			];
 			this.#bindShortcuts();
 			if (this.#initialHTML) this.setHTML(this.#initialHTML, { silent: true });
@@ -6018,10 +6065,12 @@ var Vanilia = (function(exports) {
 			this.#syncToolbar();
 			this.#queueStateEvent();
 		}
+		/** @internal */
 		disconnectedCallback() {
 			if (this.#squire) this.#pendingValue = this.getHTML();
 			this.#teardown();
 		}
+		/** @internal */
 		attributeChangedCallback(name, oldVal, newVal) {
 			if (!this.#mounted) return;
 			if (name === "placeholder") this.#syncPlaceholder();
@@ -6040,29 +6089,36 @@ var Vanilia = (function(exports) {
 			} else if (name === "toolbar" || name === "bubble-menu" || name === "shortcuts") this.#renderButtons();
 			this.#mobileFullscreen?.refresh();
 		}
+		/** @internal */
 		formDisabledCallback(disabled) {
 			this.#formDisabled = disabled;
 			this.#applyEditableState();
 		}
+		/** @internal */
 		formResetCallback() {
 			this.setHTML(this.#initialHTML || "");
 			this.#defaultHTML = this.getHTML();
 		}
+		/** @internal */
 		formStateRestoreCallback(state) {
 			if (typeof state === "string") this.setHTML(state);
 		}
+		/** The content as clean HTML, `""` when empty. */
 		getHTML() {
 			if (!this.#squire) return this.#pendingValue || "";
 			const normalized = normalizeExportHTML(this.#squire.getHTML());
 			if (normalized === "<p><br></p>" || normalized === "<p></p>" || normalized === "<div><br></div>") return "";
 			return normalized;
 		}
+		/** The content as HTML, indented for display. */
 		getFormattedHTML() {
 			return formatHTML(this.getHTML());
 		}
+		/** The content as plain text. */
 		getText() {
 			return (this.#surface?.textContent || "").trim();
 		}
+		/** Replace the content. `silent: true` skips the `input` event. */
 		setHTML(html, { silent = false } = {}) {
 			if (!this.#squire) {
 				this.#pendingValue = html || "";
@@ -6077,9 +6133,7 @@ var Vanilia = (function(exports) {
 				this.#queueStateEvent();
 			} else this.#emitUpdate();
 		}
-		/**
-		* Run a command, or the custom button of that name. `arg` is the URL for `makeLink`.
-		*/
+		/** Run a [command](/docs/commands), or the custom button of that name. `arg` is the URL for `makeLink`. */
 		exec(command, arg) {
 			if (!this.#squire || this.#isDisabled() || this.readOnly && command !== "find") return;
 			const custom = this.#customButton(command);
@@ -6117,85 +6171,56 @@ var Vanilia = (function(exports) {
 			this.#syncToolbar();
 			this.#emitUpdate();
 		}
+		/** Whether a format is active at the selection. `"heading"` takes an optional `{ level: 2 }`. */
 		isActive(name, attrs) {
 			return isActive(this.#squire, name, attrs);
 		}
-		/**
-		* Override icons for this editor only. Pass `null` for a name to fall back
-		* to the global `setIcons()` registry / built-in icon.
-		*/
-		setIcons(map = {}) {
-			for (const [name, markup] of Object.entries(map)) if (markup == null || markup === "") this.#iconOverrides.delete(name);
-			else this.#iconOverrides.set(name, String(markup));
-			this.#refreshIcons();
+		/** Labels, icons, theme tokens, shortcuts and custom buttons for this editor. Same options as `vanilia.setup()`, and they win over it; each call merges. See [Configuration](/docs/setup). */
+		setup(options = {}) {
+			const theme = applySetup(this.#layer, options);
+			if (theme) applyTokens(this.style, theme);
+			this.#refreshSetup();
 		}
-		/**
-		* Override labels for this editor only. Pass `null` for a name to fall back to the
-		* global `setLabels()` registry / built-in English text.
-		*/
-		setLabels(map = {}) {
-			mergeLabels(this.#labelOverrides, map);
-			this.#refreshLabels();
-		}
-		/**
-		* Override keyboard shortcuts for this editor, by command or button name: a combination
-		* like `"Mod+Shift+B"`, or several combinations.
-		*/
-		setShortcuts(map = {}) {
-			mergeShortcuts(this.#shortcutOverrides, map);
-			this.#renderButtons();
-		}
-		/** Remove named shortcuts for this editor only. */
-		deleteShortcuts(...commands) {
-			for (const name of commands) this.#shortcutOverrides.set(name, []);
-			this.#renderButtons();
-		}
-		/** Restore inherited shortcuts for named commands, or all local overrides without names. */
-		restoreDefaultShortcuts(...commands) {
-			if (commands.length) for (const name of commands) this.#shortcutOverrides.delete(name);
-			else this.#shortcutOverrides.clear();
-			this.#renderButtons();
-		}
-		/** The shortcuts in effect, by command or button name (`{ bold: ["Mod+B"], ... }`). */
+		/** The shortcuts in effect, by command or button name: `{ bold: ["Mod+B"], ... }`. */
 		getShortcuts() {
 			return Object.fromEntries(this.#effectiveShortcuts());
 		}
-		/** Set theme tokens on this editor (inline `--ve-*` properties). `null` removes one. */
-		setTheme(tokens = {}) {
-			applyTokens(this.style, tokens);
-		}
 		/**
-		* Add a custom button to this editor. With the default layout it appears in a group
-		* at the end of the toolbar; with a custom `toolbar` layout, where its name appears.
-		* Adding a button with an existing name replaces it.
+		* Insert an image at the cursor. Returns the `<img>`, or `null` for an unsafe URL.
+		* @squire
 		*/
-		addButton(button) {
-			this.#buttons.set(validateButton(button).name, button);
-			this.#renderButtons();
-		}
-		/** Remove a button added with `addButton()`. */
-		removeButton(name) {
-			if (this.#buttons.delete(name)) this.#renderButtons();
-		}
 		insertImage(url, alt = "") {
 			return this.#imageResize?.insertImageUrl(url, alt) ?? null;
 		}
-		/** Insert HTML at the cursor (sanitized like pasted content), replacing the selection. */
+		/**
+		* Insert HTML at the cursor, replacing the selection. Sanitized like pasted content.
+		* @squire
+		*/
 		insertHTML(html) {
 			if (!this.#squire) return;
 			this.#squire.insertHTML(html);
 			this.#afterChange();
 		}
-		/** Insert plain text at the cursor, replacing the selection. */
+		/**
+		* Insert plain text at the cursor, replacing the selection.
+		* @squire
+		*/
 		insertText(text) {
 			if (!this.#squire) return;
 			this.#squire.insertPlainText(text, false);
 			this.#afterChange();
 		}
-		/** The selected text (`""` when the selection is collapsed). */
+		/**
+		* The selected text, `""` when nothing is selected.
+		* @squire
+		*/
 		getSelectedText() {
 			return this.#squire?.getSelectedText() ?? "";
 		}
+		/**
+		* Focus the editing area.
+		* @squire
+		*/
 		focus(options) {
 			if (this.#isDisabled()) return;
 			if (!this.#mobileFullscreen?.focus()) {
@@ -6706,6 +6731,11 @@ var Vanilia = (function(exports) {
 			if (rect && (rect.width || rect.height)) return rect;
 			return this.#surface?.getBoundingClientRect() || null;
 		}
+		/** Re-render after a `setup()` call: icons, then labels (which re-render the buttons). */
+		#refreshSetup() {
+			this.#refreshIcons();
+			this.#refreshLabels();
+		}
 		#refreshIcons() {
 			if (!this.#root) return;
 			for (const el of this.#root.querySelectorAll("[data-icon]")) el.outerHTML = this.#icon(el.dataset.icon ?? "", Number(el.dataset.size) || 16);
@@ -6758,7 +6788,7 @@ var Vanilia = (function(exports) {
 		#toolbarItems() {
 			const explicit = toItems(this.getAttribute("toolbar"));
 			if (explicit) return explicit;
-			const custom = [.../* @__PURE__ */ new Set([...getDefinedButtons().keys(), ...this.#buttons.keys()])];
+			const custom = [.../* @__PURE__ */ new Set([...globalButtons.keys(), ...this.#layer.buttons.keys()])];
 			return custom.length ? [
 				...DEFAULT_TOOLBAR,
 				"|",
@@ -6769,7 +6799,7 @@ var Vanilia = (function(exports) {
 			return toItems(this.getAttribute("bubble-menu")) ?? [...DEFAULT_BUBBLE_MENU];
 		}
 		#customButton(name) {
-			return this.#buttons.get(name) ?? getDefinedButtons().get(name);
+			return this.#layer.buttons.get(name) ?? globalButtons.get(name);
 		}
 		/** Call a custom button's optional hook; errors are logged instead of breaking the editor. */
 		#safeCall(button, hook) {
@@ -6834,17 +6864,17 @@ var Vanilia = (function(exports) {
 		#boundKeys = [];
 		/**
 		* The shortcuts in effect, by command or button name. Lookup order: this editor's
-		* overrides, `setShortcuts()`, a custom button's own `shortcut`, the built-in defaults.
+		* setup, `vanilia.setup()`, a custom button's own `shortcut`, the built-in defaults.
 		* Empty when the `shortcuts` attribute is `"none"`.
 		*/
 		#effectiveShortcuts() {
 			const result = /* @__PURE__ */ new Map();
 			if (this.getAttribute("shortcuts") === "none") return result;
 			for (const [name, keys] of Object.entries(DEFAULT_SHORTCUTS)) result.set(name, [...keys]);
-			const custom = new Map([...getDefinedButtons(), ...this.#buttons]);
+			const custom = new Map([...globalButtons, ...this.#layer.buttons]);
 			for (const [name, button] of custom) if (button.shortcut) result.set(name, typeof button.shortcut === "string" ? [button.shortcut] : [...button.shortcut]);
-			for (const [name, keys] of getGlobalShortcuts()) result.set(name, [...keys]);
-			for (const [name, keys] of this.#shortcutOverrides) result.set(name, [...keys]);
+			for (const [name, keys] of globalShortcuts) result.set(name, [...keys]);
+			for (const [name, keys] of this.#layer.shortcuts) result.set(name, [...keys]);
 			for (const [name, keys] of result) if (!keys.length) result.delete(name);
 			return result;
 		}
@@ -7056,33 +7086,34 @@ var Vanilia = (function(exports) {
 	function escapeAttr(str) {
 		return str.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 	}
-	exports.BUTTON_NAMES = BUTTON_NAMES;
-	exports.DEFAULT_BUBBLE_MENU = DEFAULT_BUBBLE_MENU;
-	exports.DEFAULT_LABELS = DEFAULT_LABELS;
-	exports.DEFAULT_SHORTCUTS = DEFAULT_SHORTCUTS;
-	exports.DEFAULT_TOOLBAR = DEFAULT_TOOLBAR;
-	exports.ICON_NAMES = ICON_NAMES;
-	exports.LABEL_NAMES = LABEL_NAMES;
-	exports.THEME_TOKENS = THEME_TOKENS;
-	exports.VaniliaEditorElement = VaniliaEditorElement;
-	exports.createBubbleMenuExtension = createBubbleMenuExtension;
-	exports.createFindReplaceExtension = createFindReplaceExtension;
-	exports.createImageResizeExtension = createImageResizeExtension;
-	exports.createTranslator = createTranslator;
-	exports.defineButton = defineButton;
-	exports.deleteShortcuts = deleteShortcuts;
-	exports.formatHTML = formatHTML;
-	exports.formatShortcut = formatShortcut;
-	exports.icon = icon;
-	exports.isSafeUrl = isSafeUrl;
-	exports.normalizeExportHTML = normalizeExportHTML;
-	exports.restoreDefaultShortcuts = restoreDefaultShortcuts;
-	exports.sanitizeToDOMFragment = sanitizeToDOMFragment;
-	exports.setIcons = setIcons;
-	exports.setLabels = setLabels;
-	exports.setShortcuts = setShortcuts;
-	exports.setTheme = setTheme;
-	exports.tokenVar = tokenVar;
-	exports.undefineButton = undefineButton;
-	return exports;
-})({});
+	return Object.freeze({
+		setup,
+		/** The element class, for `instanceof` checks and subclassing. */
+		VaniliaEditorElement,
+		/** The built-in defaults. */
+		defaults: Object.freeze({
+			labels: DEFAULT_LABELS,
+			shortcuts: DEFAULT_SHORTCUTS,
+			toolbar: DEFAULT_TOOLBAR,
+			bubbleMenu: DEFAULT_BUBBLE_MENU
+		}),
+		/** Names of the built-in labels, icons, toolbar buttons and theme tokens. */
+		names: Object.freeze({
+			labels: LABEL_NAMES,
+			icons: ICON_NAMES,
+			buttons: BUTTON_NAMES,
+			themeTokens: THEME_TOKENS
+		}),
+		icon,
+		createTranslator,
+		formatShortcut,
+		tokenVar,
+		formatHTML,
+		isSafeUrl,
+		sanitizeToDOMFragment,
+		normalizeExportHTML,
+		createImageResizeExtension,
+		createBubbleMenuExtension,
+		createFindReplaceExtension
+	});
+})();

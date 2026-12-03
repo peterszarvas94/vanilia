@@ -22,19 +22,23 @@
     const form = document.getElementById("reply-form");
     const editor = form.querySelector("vanilia-editor");
 
-    editor.addButton({
-      name: "signature",
-      label: "Add signature",
-      text: "Sign",
-      shortcut: "Mod+Alt+1",
-      run: (editor) => editor.insertHTML("<p>— Sent from Vanilia</p>"),
+    editor.setup({
+      buttons: {
+        signature: {
+          label: "Add signature",
+          text: "Sign",
+          shortcut: "Mod+Alt+1",
+          run: (editor) => editor.insertHTML("<p>— Sent from Vanilia</p>"),
+        },
+      },
     });
 
     const german = { bold: "Fett", italic: "Kursiv", placeholder: "Antwort schreiben...", wordCount: "{count} Wörter" };
     document.getElementById("reply-language").onclick = (event) => {
       const on = event.target.textContent === "Deutsch";
       // Every editor on the page; null restores a label
-      Vanilia.setLabels(on ? german : Object.fromEntries(Object.keys(german).map((k) => [k, null])));
+      const labels = on ? german : Object.fromEntries(Object.keys(german).map((k) => [k, null]));
+      Vanilia.setup({ labels });
       event.target.textContent = on ? "English" : "Deutsch";
     };
 

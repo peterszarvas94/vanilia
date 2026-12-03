@@ -28,18 +28,23 @@
 
 <h3 id="script-api">Using the API</h3>
 <p>
-  The module's <a href="{{.BasePath}}/docs/exports">exports</a> are on <code>window.Vanilia</code>. Elements work as
-  soon as the script has run; with <code>defer</code>, wait for <code>DOMContentLoaded</code> (or
-  <code>customElements.whenDefined</code>) before calling their methods:
+  The <a href="{{.BasePath}}/docs/exports">vanilia object</a> is <code>window.Vanilia</code>, and editors get their
+  methods, once the script has run. A <code>defer</code> script runs after the page is parsed, but an inline
+  <code>&lt;script&gt;</code> runs while it's still being parsed, before that. So in an inline script, wait for
+  <code>DOMContentLoaded</code>:
 </p>
 {{template "code" `<script>
   document.addEventListener("DOMContentLoaded", () => {
-    Vanilia.setLabels({ placeholder: "Write a reply..." });
+    Vanilia.setup({ labels: { placeholder: "Write a reply..." } });
 
     const editor = document.querySelector("vanilia-editor");
     editor.addEventListener("input", () => console.log(editor.value));
   });
 </script>`}}
+<p>
+  A <code>&lt;script src defer&gt;</code> or <code>&lt;script type="module"&gt;</code> placed after the Vanilia script
+  doesn't need to wait. See <a href="{{.BasePath}}/docs/setup#when">When to call it</a> for every case.
+</p>
 
 <h3 id="cdn">Versions and unpkg</h3>
 <p>
@@ -63,11 +68,17 @@
 </script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vanilia-editor@VERSION/dist/vanilia-editor.css" />
 <script type="module">
-  import { setLabels } from "vanilia-editor";
+  import vanilia from "vanilia-editor";
+  vanilia.setup({ labels: { placeholder: "Write a reply..." } });
 </script>`}}
 <div class="callout">
   The import map has to come before any module script that imports Vanilia. Put it once in your base layout.
 </div>
+<p>
+  Module scripts run after the page is parsed, and the import defines the element first, so
+  <code>vanilia.setup()</code> and <code>editor.setup()</code> work right away. No need to wait for
+  <code>DOMContentLoaded</code>.
+</p>
 <p>
   Without an import map, a module script can import the file by URL instead:
   <code>import "https://cdn.jsdelivr.net/npm/vanilia-editor@{{cdnVersion}}/dist/vanilia-editor.js"</code>, or
