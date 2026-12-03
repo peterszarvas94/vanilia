@@ -84,6 +84,7 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
+/** Image resize handles, alignment, alt text and uploads, for a bare Squire instance. Returns `{ insertImageUrl, selectImage, destroy, ... }`. */
 export function createImageResizeExtension({
   squire,
   surface,

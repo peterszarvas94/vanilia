@@ -33,18 +33,21 @@
       "default": "./dist/vanilia-editor.js"
     },
     "./vanilia-editor.css": "./dist/vanilia-editor.css",
-    "./vanilia-editor.iife.js": "./dist/vanilia-editor.iife.js"
+    "./vanilia-editor.iife.js": "./dist/vanilia-editor.iife.js",
+    "./custom-elements.json": "./dist/custom-elements.json"
   },
   "scripts": {
-    "build": "vp pack && sh scripts/sync-cdn-version.sh",
+    "build": "vp pack && cem analyze && sh scripts/sync-cdn-version.sh",
     "check": "vp check",
     "fix": "vp check --fix",
     "test": "vp test run"
   },
   "devDependencies": {
+    "@custom-elements-manifest/analyzer": "0.11.0",
     "@types/node": "26.6.6",
     "squire-rte": "2.4.11",
     "typescript": "7.0.2",
     "vite-plus": "1.5.0"
-  }
+  },
+  "customElements": "./dist/custom-elements.json"
 }

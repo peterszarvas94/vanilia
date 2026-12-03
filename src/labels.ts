@@ -122,8 +122,8 @@ export function mergeLabels(target: Map<string, Label>, map: LabelMap): void {
 }
 
 /**
- * Create a translator. Lookup order: `overrides`, `vanilia.setup()`, built-in English.
- * Unknown names come back unchanged.
+ * A label lookup, `(name, vars?) => string`: from `overrides`, then `vanilia.setup()`, then
+ * English. Unknown names come back unchanged.
  */
 export function createTranslator(overrides?: ReadonlyMap<string, Label>): Translate {
   return (name, vars = {}) => {

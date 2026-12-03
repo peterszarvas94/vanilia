@@ -199,8 +199,8 @@ function sanitizeNode(node: Node, doc: Document): Node | null {
 }
 
 /**
- * Squire-compatible `sanitizeToDOMFragment(html, editor)` callback.
- * Uses an inert <template> (never executes scripts or loads remote images while parsing).
+ * Sanitize HTML into a fragment, as the editor does with pasted content. Parsing never runs
+ * scripts or loads images. Also works as Squire's `sanitizeToDOMFragment` option.
  */
 export function sanitizeToDOMFragment(html: string, editor?: Squire): DocumentFragment {
   const doc = editor?.getRoot().ownerDocument ?? document;
@@ -216,7 +216,8 @@ export function sanitizeToDOMFragment(html: string, editor?: Squire): DocumentFr
 }
 
 /**
- * Clean exported HTML (normalizes Squire's <b>/<i> -> <strong>/<em> and strips empty artifacts).
+ * Clean HTML the way `getHTML()` does: `<b>` and `<i>` become `<strong>` and `<em>`, and
+ * editor-only attributes are removed.
  */
 export function normalizeExportHTML(rawHtml: string): string {
   const tpl = document.createElement("template");
@@ -244,9 +245,7 @@ export function normalizeExportHTML(rawHtml: string): string {
   return tpl.innerHTML.trim();
 }
 
-/**
- * Lightweight zero-dependency HTML pretty printer for live preview inspection.
- */
+/** Indent HTML for display, as `getFormattedHTML()` does. */
 export function formatHTML(html: string): string {
   if (!html) return "";
   const containerTags = /^(ul|ol|blockquote|table|thead|tbody|tfoot|tr|figure)$/i;

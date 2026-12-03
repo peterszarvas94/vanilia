@@ -18,6 +18,7 @@
 
 - The editor is TypeScript in `src/`, built with Vite+ (`vp`) into an ES module (`dist/vanilia-editor.js`, with types) and a classic script (`dist/vanilia-editor.iife.js`, `window.Vanilia`). Squire is pinned in `package.json` (`squire-rte`) and bundled into `dist/vanilia-editor.js`.
 - After changing `src/`, run `npm run build` and commit `dist/`: the Docker image has no Node and serves the committed build.
+- The API reference is generated. `npm run build` writes `dist/custom-elements.json` from the JSDoc in `src/` (`custom-elements-manifest.config.js`), and the server renders the `<vanilia-editor>` and vanilia object docs pages from it (`cmd/server/reference.go`). Document public members, attributes (`@attr`), events (`@fires`) and `--ve-*` tokens (`@cssprop`) in JSDoc, not in the templates; the build fails when one has no description.
 - Site JavaScript is Datastar plugins in `static/site.js`. Pages load everything through the import map and one module script in `templates/_layout.html`.
 - Pages link `/static`, `/dist` and `/assets` files through `{{asset "/path"}}` (content-hash `?v=`, see `cmd/server/assets.go`): fingerprinted URLs are cached as immutable, plain ones revalidate. Never hard-code those paths in page templates.
 

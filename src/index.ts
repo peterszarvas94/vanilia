@@ -19,7 +19,6 @@ import { createBubbleMenuExtension } from "./extensions/bubble-menu.js";
 import { createFindReplaceExtension } from "./extensions/find-replace.js";
 
 const vanilia = Object.freeze({
-  /** Configure every editor on the page. `editor.setup()` takes the same options and wins. */
   setup,
   /** The element class, for `instanceof` checks and subclassing. */
   VaniliaEditorElement,

@@ -30,6 +30,16 @@ test("dist ships types, the stylesheet and Squire's license", () => {
   expect(read("SQUIRE-LICENSE.txt")).toMatch(/MIT License/);
 });
 
+test("dist/custom-elements.json describes the element and the vanilia object", () => {
+  const manifest = JSON.parse(read("custom-elements.json"));
+  expect(manifest.modules).toHaveLength(1);
+  const [element, ...rest] = manifest.modules[0].declarations;
+  expect(element.tagName).toBe("vanilia-editor");
+  expect(element.attributes.map((a: { name: string }) => a.name)).toContain("toolbar");
+  expect(element.members.map((m: { name: string }) => m.name)).toContain("setup");
+  expect(rest.map((d: { name: string }) => d.name)).toContain("vanilia.setup");
+});
+
 test("dist/vanilia-editor.iife.js is a classic script setting window.Vanilia to the API", () => {
   const iife = read("vanilia-editor.iife.js");
   expect(iife).not.toMatch(/^\s*(import|export)\s/m);

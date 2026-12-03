@@ -65,7 +65,8 @@ func mustLoadTemplates(dir string) {
 		panic(err)
 	}
 	pkgVersion = version
-	templates = template.Must(template.New("").Funcs(assetFuncs).ParseGlob(filepath.Join(dir, "*.html")))
+	mustLoadReference(assetRoot)
+	templates = template.Must(template.New("").Funcs(assetFuncs).Funcs(referenceFuncs).ParseGlob(filepath.Join(dir, "*.html")))
 	templates = template.Must(templates.ParseGlob(filepath.Join(dir, "docs", "*.html")))
 }
 
