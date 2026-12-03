@@ -108,6 +108,7 @@ vanilia.setup({
   shortcuts: { strike: "Mod+Shift+S", find: [] }, // [] removes a shortcut
 });
 
+const editor = document.querySelector("vanilia-editor");
 editor.setup({
   labels: { bold: null }, // back to the page's label
   theme: { accent: user.brandColor },

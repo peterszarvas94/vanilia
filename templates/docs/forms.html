@@ -21,7 +21,8 @@
   With <code>required</code>, an editor with no text and no image fails validation and blocks submission, with
   the browser's usual message. The standard members work too:
 </p>
-{{template "code" `editor.checkValidity();     // false while empty and required
+{{template "code" `const editor = document.querySelector("vanilia-editor");
+editor.checkValidity();     // false while empty and required
 editor.reportValidity();    // shows the message
 editor.setCustomValidity("Too short"); // custom error message ("" clears it)
 editor.willValidate;

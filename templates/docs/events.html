@@ -32,7 +32,8 @@
 </p>
 
 <h2 id="listening">Listening</h2>
-{{template "code" `editor.addEventListener("input", () => save(editor.value));
+{{template "code" `const editor = document.querySelector("vanilia-editor");
+editor.addEventListener("input", () => save(editor.value));
 
 editor.addEventListener("ve:update", ({ detail }) => {
   counter.textContent = detail.words + " words";

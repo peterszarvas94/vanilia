@@ -28,12 +28,14 @@
   The <code>toolbar</code> property takes the same layout as a string or an array, and reads back the items in
   use. <code>null</code> restores the default:
 </p>
-{{template "code" `editor.toolbar = ["bold", "italic", "|", "link"];
+{{template "code" `import vanilia from "vanilia-editor";
+
+const editor = document.querySelector("vanilia-editor");
+editor.toolbar = ["bold", "italic", "|", "link"];
 editor.toolbar;          // ["bold", "italic", "|", "link"]
 editor.toolbar = "none"; // hide the toolbar
 editor.toolbar = null;   // back to the default
 
-import vanilia from "vanilia-editor";
 editor.toolbar = [...vanilia.defaults.toolbar, "|", "signature"]; // default plus a custom button`}}
 <p>A name with no button yet is skipped, and shows up once a custom button with that name is added, so a layout can list buttons you add later. Keyboard shortcuts work whether or not their button is shown.</p>
 
