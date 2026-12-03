@@ -70,11 +70,11 @@ export function createMobileFullscreenExtension({
     isDisabled ? isDisabled() : host.hasAttribute("disabled") || host.matches(":disabled");
   const checkReadOnly = () => (isReadOnly ? isReadOnly() : host.hasAttribute("readonly"));
 
-  // Keep an already-open dialog open across orientation changes (e.g. portrait -> landscape);
-  // only close if mobile-fullscreen is removed or the editor becomes disabled/read-only.
-  const canStayOpen = () =>
-    host.hasAttribute("mobile-fullscreen") && !checkDisabled() && !checkReadOnly();
-  const enabled = () => canStayOpen() && mobile.matches;
+  const enabled = () =>
+    mobile.matches &&
+    host.hasAttribute("mobile-fullscreen") &&
+    !checkDisabled() &&
+    !checkReadOnly();
 
   function syncToolbarScroll() {
     if (!toolbar) return;
@@ -112,7 +112,7 @@ export function createMobileFullscreenExtension({
     edit.textContent = t("edit");
     edit.setAttribute("aria-label", `${t("edit")}: ${t("editor")}`);
     edit.disabled = checkDisabled() || checkReadOnly();
-    if (dialog.open && !canStayOpen()) dialog.close();
+    if (dialog.open && !enabled()) dialog.close();
     if (dialog.open) {
       position();
       syncToolbarScroll();
@@ -178,8 +178,7 @@ export function createMobileFullscreenExtension({
       viewport?.removeEventListener("scroll", position);
       window.removeEventListener("resize", position);
       refresh();
-      // Keep the keyboard dismissed when returning to the read-only preview.
-      // If the user rotated to landscape while fullscreen was open, return focus to the inline surface.
+      // Focus the visible control: the preview button in mobile mode, the surface inline.
       if (!destroyed) {
         if (enabled()) edit.focus({ preventScroll: true });
         else if (!checkDisabled()) surface.focus({ preventScroll: true });

@@ -32,6 +32,7 @@ var docIndex = []doc{
 	{Group: "Guides", Slug: "events", Title: "Events"},
 	{Group: "Guides", Slug: "uploads", Title: "Image uploads"},
 	{Group: "Guides", Slug: "sanitize", Title: "Sanitizing on the server"},
+	{Group: "Guides", Slug: "mobile", Title: "Mobile editing"},
 	{Group: "Guides", Slug: "browsers", Title: "Browser support"},
 	{Group: "Reference", Slug: "element", Title: "<vanilia-editor>", IncludesSquire: true},
 	{Group: "Reference", Slug: "exports", Title: "The vanilia object"},

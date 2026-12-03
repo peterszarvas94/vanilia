@@ -5311,8 +5311,7 @@ function createMobileFullscreenExtension({ host, root, surface, squire, t, getHT
 	const viewport = window.visualViewport;
 	const checkDisabled = () => isDisabled ? isDisabled() : host.hasAttribute("disabled") || host.matches(":disabled");
 	const checkReadOnly = () => isReadOnly ? isReadOnly() : host.hasAttribute("readonly");
-	const canStayOpen = () => host.hasAttribute("mobile-fullscreen") && !checkDisabled() && !checkReadOnly();
-	const enabled = () => canStayOpen() && mobile.matches;
+	const enabled = () => mobile.matches && host.hasAttribute("mobile-fullscreen") && !checkDisabled() && !checkReadOnly();
 	function syncToolbarScroll() {
 		if (!toolbar) return;
 		if (!dialog.open) {
@@ -5341,7 +5340,7 @@ function createMobileFullscreenExtension({ host, root, surface, squire, t, getHT
 		edit.textContent = t("edit");
 		edit.setAttribute("aria-label", `${t("edit")}: ${t("editor")}`);
 		edit.disabled = checkDisabled() || checkReadOnly();
-		if (dialog.open && !canStayOpen()) dialog.close();
+		if (dialog.open && !enabled()) dialog.close();
 		if (dialog.open) {
 			position();
 			syncToolbarScroll();

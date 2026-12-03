@@ -2,7 +2,7 @@
   <template x-ref="seed">
     <!-- demo-content -->
   </template>
-  <vanilia-editor upload-url="/api/upload" x-model="html" @editorupdate="words = $event.detail.words"></vanilia-editor>
+  <vanilia-editor mobile-fullscreen upload-url="/api/upload" x-model="html" @editorupdate="words = $event.detail.words"></vanilia-editor>
   <div class="row">
     <button type="button" @click="html = $refs.seed.innerHTML.trim()">Reset</button>
     <button type="button" @click="html = '<h2>Replaced</h2><p>Set from Alpine state.</p>'">Replace content</button>

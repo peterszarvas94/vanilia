@@ -1,0 +1,46 @@
+{{define "doc/mobile"}}
+<p>
+  A full inline editor is cramped on a phone. Add <code>mobile-fullscreen</code> and, on touch screens
+  narrower than 640px, the editor collapses to a read-only preview that opens the same editor in a
+  fullscreen dialog. Desktop editing stays inline, unchanged.
+</p>
+{{template "code" `<vanilia-editor name="body" mobile-fullscreen></vanilia-editor>`}}
+<p>
+  Every <a href="{{.BasePath}}/demos">interactive demo</a> has <code>mobile-fullscreen</code> on, so open one
+  on a phone (or in device emulation) to try the preview and fullscreen editor.
+</p>
+
+<h2 id="how">How it works</h2>
+<p>
+  Below 640px on a touch screen, the editor shows a preview of the saved content (or the placeholder when
+  empty) with an <strong>Edit</strong> button. Tapping it opens the editor fullscreen, with the toolbar
+  pinned to the bottom and a <strong>Done</strong> button up top that returns to the preview.
+</p>
+<p>
+  The dialog moves the existing editor rather than rebuilding it, so the selection, undo history and form
+  value all survive. <strong>Done</strong> keeps the preview and the form in sync. When the editor is
+  <code>disabled</code> or <code>readonly</code>, the preview still shows but <strong>Edit</strong> is
+  disabled.
+</p>
+<p>
+  Fullscreen uses <code>(width &lt; 640px) and (pointer: coarse)</code>. Widening the viewport to 640px or
+  more, or turning off touch emulation, returns you to the inline editor. While fullscreen, the dialog
+  adjusts to the on-screen keyboard and safe-area insets.
+</p>
+
+<h2 id="labels">Labels</h2>
+<p>
+  The dialog title and the <strong>Edit</strong> / <strong>Done</strong> buttons use the <code>editor</code>,
+  <code>edit</code> and <code>done</code> labels, and the empty preview uses the <code>placeholder</code>
+  label, so they translate with <code>setup()</code> like everything else. See
+  <a href="{{.BasePath}}/docs/labels">Labels &amp; translation</a>.
+</p>
+
+<h2 id="styling">Styling</h2>
+<p>
+  The preview and dialog reuse the editor's <code>--ve-*</code> tokens, so your theme carries over. The parts
+  you can target directly are <code>.ve-mobile-preview</code>, <code>.ve-fullscreen</code>,
+  <code>.ve-fullscreen-bar</code> and <code>.ve-preview-edit</code> (see
+  <a href="{{.BasePath}}/docs/styling#classes">Styling &amp; themes</a>).
+</p>
+{{end}}
