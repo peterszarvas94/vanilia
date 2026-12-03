@@ -25,6 +25,7 @@ var docIndex = []doc{
 	{Group: "Getting started", Slug: "typescript", Title: "TypeScript"},
 	{Group: "Getting started", Slug: "squire", Title: "Squire & Vanilia", IncludesSquire: true},
 	{Group: "Guides", Slug: "toolbar", Title: "Toolbar"},
+	{Group: "Guides", Slug: "plugins", Title: "Plugins"},
 	{Group: "Guides", Slug: "styling", Title: "Styling & themes"},
 	{Group: "Guides", Slug: "icons", Title: "Icons"},
 	{Group: "Guides", Slug: "labels", Title: "Labels & translation"},

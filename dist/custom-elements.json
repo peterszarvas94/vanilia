@@ -554,7 +554,7 @@
                   "optional": true
                 }
               ],
-              "description": "Labels, icons, theme tokens, shortcuts and custom buttons for this editor. Same options as `vanilia.setup()`, and they win over it; each call merges. See [Configuration](https://vanilia.peterszarvas.hu/docs/setup)."
+              "description": "Labels, icons, theme tokens, shortcuts, custom buttons and plugins for this editor. Same options as `vanilia.setup()`, and they win over it; each call merges. See [Configuration](https://vanilia.peterszarvas.hu/docs/setup)."
             },
             {
               "kind": "method",
@@ -661,6 +661,34 @@
               ],
               "description": "Focus the editing area.",
               "squire": true
+            },
+            {
+              "kind": "method",
+              "name": "getPlugin",
+              "return": {
+                "type": {
+                  "text": "(K extends keyof VaniliaPluginMap ? VaniliaPluginMap[K] : unknown) | undefined"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "name",
+                  "type": {
+                    "text": "K"
+                  }
+                }
+              ],
+              "description": "The live public API of an active plugin by name, e.g. `editor.getPlugin(\"image\").setUpload(...)`. `undefined` when the plugin is not active. Third-party plugins type their API by augmenting `VaniliaPluginMap`."
+            },
+            {
+              "kind": "method",
+              "name": "getPlugins",
+              "return": {
+                "type": {
+                  "text": "string[]"
+                }
+              },
+              "description": "Names of the plugins currently active on this editor."
             }
           ],
           "events": [
@@ -773,6 +801,13 @@
               "description": "On touch screens narrower than 640px, shows a read-only preview that opens the same editor fullscreen. Desktop editing stays inline."
             },
             {
+              "name": "plugins",
+              "type": {
+                "text": "string"
+              },
+              "description": "Enable or disable plugins by name: `\"-image\"` disables a built-in, `\"mentions\"` enables a registered plugin, `\"none\"` disables all defaults. See [Plugins](https://vanilia.peterszarvas.hu/docs/plugins)."
+            },
+            {
               "name": "theme",
               "type": {
                 "text": "\"light\" | \"dark\" | \"auto\""
@@ -820,7 +855,53 @@
               "optional": true
             }
           ],
-          "description": "Labels, icons, theme tokens, shortcuts and custom buttons for every editor on the page, including ones already mounted. An editor's own `editor.setup()` wins over it; each call merges. See [Configuration](https://vanilia.peterszarvas.hu/docs/setup)."
+          "description": "Labels, icons, theme tokens, shortcuts, custom buttons and plugins for every editor on the page, including ones already mounted. An editor's own `editor.setup()` wins over it; each call merges. See [Configuration](https://vanilia.peterszarvas.hu/docs/setup)."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.definePlugin",
+          "return": {
+            "type": {
+              "text": "void"
+            }
+          },
+          "parameters": [
+            {
+              "name": "plugin",
+              "type": {
+                "text": "VaniliaPlugin<Api>"
+              }
+            }
+          ],
+          "description": "Register a plugin globally for every `<vanilia-editor>` on the page. Enable it with `setup({ plugins })` or the `plugins` attribute. See [Plugins](https://vanilia.peterszarvas.hu/docs/plugins)."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.undefinePlugin",
+          "return": {
+            "type": {
+              "text": "void"
+            }
+          },
+          "parameters": [
+            {
+              "name": "name",
+              "type": {
+                "text": "string"
+              }
+            }
+          ],
+          "description": "Unregister a globally defined plugin."
+        },
+        {
+          "kind": "function",
+          "name": "vanilia.getDefinedPlugins",
+          "return": {
+            "type": {
+              "text": "string[]"
+            }
+          },
+          "description": "Names of all registered plugins (built-in and defined)."
         },
         {
           "kind": "variable",
@@ -914,6 +995,13 @@
               "type": {
                 "text": "ReadonlyMap<string, string>"
               }
+            },
+            {
+              "name": "pluginIcons",
+              "optional": true,
+              "type": {
+                "text": "ReadonlyMap<string, string>"
+              }
             }
           ],
           "description": "The markup of an icon, as the editor renders it: from `overrides`, then `vanilia.setup()`, then the built-in SVG. `size` is in pixels."
@@ -929,6 +1017,13 @@
           "parameters": [
             {
               "name": "overrides",
+              "optional": true,
+              "type": {
+                "text": "ReadonlyMap<string, Label>"
+              }
+            },
+            {
+              "name": "pluginLabels",
               "optional": true,
               "type": {
                 "text": "ReadonlyMap<string, Label>"
@@ -1018,28 +1113,8 @@
           "description": "Whether a URL is safe to keep in an `href` (`\"link\"`) or `src` (`\"image\"`)."
         },
         {
-          "kind": "function",
+          "kind": "variable",
           "name": "vanilia.sanitizeToDOMFragment",
-          "return": {
-            "type": {
-              "text": "DocumentFragment"
-            }
-          },
-          "parameters": [
-            {
-              "name": "html",
-              "type": {
-                "text": "string"
-              }
-            },
-            {
-              "name": "editor",
-              "optional": true,
-              "type": {
-                "text": "Squire"
-              }
-            }
-          ],
           "description": "Sanitize HTML into a fragment, as the editor does with pasted content. Parsing never runs scripts or loads images. Also works as Squire's `sanitizeToDOMFragment` option."
         },
         {

@@ -1,6 +1,5 @@
 import type Squire from "squire-rte";
 import type { Translate } from "../labels.js";
-import { sanitizeToDOMFragment } from "../sanitizer.js";
 
 const INTERNAL_EVENTS = ["input", "change", "beforeinput", "submit", "invalid"] as const;
 
@@ -12,6 +11,7 @@ export function createMobileFullscreenExtension({
   squire,
   t,
   getHTML,
+  sanitizeHTML,
   withInternalFocus = (fn) => fn(),
   onClose,
   isDisabled,
@@ -23,6 +23,7 @@ export function createMobileFullscreenExtension({
   squire: Squire;
   t: Translate;
   getHTML: () => string;
+  sanitizeHTML: (html: string) => DocumentFragment;
   withInternalFocus?: <T>(fn: () => T) => T;
   onClose?: () => void;
   isDisabled?: () => boolean;
@@ -70,11 +71,7 @@ export function createMobileFullscreenExtension({
     isDisabled ? isDisabled() : host.hasAttribute("disabled") || host.matches(":disabled");
   const checkReadOnly = () => (isReadOnly ? isReadOnly() : host.hasAttribute("readonly"));
 
-  const enabled = () =>
-    mobile.matches &&
-    host.hasAttribute("mobile-fullscreen") &&
-    !checkDisabled() &&
-    !checkReadOnly();
+  const enabled = () => mobile.matches && !checkDisabled() && !checkReadOnly();
 
   function syncToolbarScroll() {
     if (!toolbar) return;
@@ -123,7 +120,7 @@ export function createMobileFullscreenExtension({
       if (html !== previewHTML || placeholder !== previewPlaceholder) {
         previewHTML = html;
         previewPlaceholder = placeholder;
-        const fragment = sanitizeToDOMFragment(html);
+        const fragment = sanitizeHTML(html);
         // This is static prose, not another editing surface or link destination.
         // Keep links styled as text, but never focusable or navigable.
         for (const link of fragment.querySelectorAll("a")) link.removeAttribute("href");
@@ -244,6 +241,13 @@ export function createMobileFullscreenExtension({
       open();
       squire.focus();
       return true;
+    },
+    open,
+    close() {
+      if (dialog.open) dialog.close();
+    },
+    isOpen() {
+      return dialog.open;
     },
     destroy() {
       destroyed = true;

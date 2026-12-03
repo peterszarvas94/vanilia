@@ -21,6 +21,7 @@ import {
   type ButtonMap,
   type NamedButton,
 } from "./toolbar.js";
+import { globalPluginStates, mergePluginStates, type PluginMap } from "./plugins.js";
 
 /** Options for `vanilia.setup()` and `editor.setup()`. Every key is optional and merges. */
 export interface VaniliaSetup {
@@ -34,6 +35,8 @@ export interface VaniliaSetup {
   shortcuts?: ShortcutMap;
   /** Custom toolbar buttons by name. `null` removes one. */
   buttons?: ButtonMap;
+  /** Plugins by name: `true` enables, `false` disables, `null` restores the inherited state. */
+  plugins?: PluginMap;
 }
 
 /** One level of setup: the page's, or one editor's. */
@@ -42,11 +45,18 @@ export interface SetupLayer {
   icons: Map<string, string>;
   shortcuts: Map<string, string[]>;
   buttons: Map<string, NamedButton>;
+  plugins: Map<string, boolean>;
 }
 
 /** Create an empty setup layer. */
 export function createLayer(): SetupLayer {
-  return { labels: new Map(), icons: new Map(), shortcuts: new Map(), buttons: new Map() };
+  return {
+    labels: new Map(),
+    icons: new Map(),
+    shortcuts: new Map(),
+    buttons: new Map(),
+    plugins: new Map(),
+  };
 }
 
 /** The page's setup layer. */
@@ -55,6 +65,7 @@ export const globalLayer: SetupLayer = {
   icons: globalIcons,
   shortcuts: globalShortcuts,
   buttons: globalButtons,
+  plugins: globalPluginStates,
 };
 
 /**
@@ -67,10 +78,16 @@ export function applySetup(layer: SetupLayer, options: VaniliaSetup = {}): Theme
   }
   const shortcuts: ShortcutEntries = options.shortcuts ? parseShortcuts(options.shortcuts) : [];
   const buttons: ButtonEntries = options.buttons ? parseButtons(options.buttons) : [];
+  for (const [name, value] of Object.entries(options.plugins ?? {})) {
+    if (value != null && typeof value !== "boolean") {
+      throw new TypeError(`Plugin "${name}" must be true, false or null`);
+    }
+  }
   if (options.labels) mergeLabels(layer.labels, options.labels);
   if (options.icons) mergeIcons(layer.icons, options.icons);
   mergeShortcuts(layer.shortcuts, shortcuts);
   mergeButtons(layer.buttons, buttons);
+  if (options.plugins) mergePluginStates(layer.plugins, options.plugins);
   return options.theme;
 }
 
@@ -85,7 +102,7 @@ export function onSetupChange(listener: () => void): () => void {
 }
 
 /**
- * Labels, icons, theme tokens, shortcuts and custom buttons for every editor on the page,
+ * Labels, icons, theme tokens, shortcuts, custom buttons and plugins for every editor on the page,
  * including ones already mounted. An editor's own `editor.setup()` wins over it; each call
  * merges. See [Configuration](/docs/setup).
  */

@@ -1,6 +1,6 @@
 {{define "doc/setup"}}
 <p>
-  Labels, icons, theme tokens, shortcuts and custom buttons are all configured the same way, at two levels: for every
+  Labels, icons, theme tokens, shortcuts, custom buttons and plugins are configured at two levels: for every
   editor on the page with <code>vanilia.setup()</code>, and for one editor with <code>editor.setup()</code>.
 </p>
 {{template "code" `import vanilia from "vanilia-editor";
@@ -83,6 +83,7 @@ editor.setup({ labels: { bold: "Dick" }, theme: { accent: "#0ea5e9" } });`}}
       <tr><td><code>theme</code></td><td><code>--ve-*</code> tokens in camelCase. See <a href="{{.BasePath}}/docs/styling#javascript">Styling</a>.</td></tr>
       <tr><td><code>shortcuts</code></td><td>A key combination or an array of them; <code>[]</code> removes them. See <a href="{{.BasePath}}/docs/shortcuts">Keyboard shortcuts</a>.</td></tr>
       <tr><td><code>buttons</code></td><td>Custom buttons. See <a href="{{.BasePath}}/docs/toolbar#custom-buttons">Toolbar</a>.</td></tr>
+      <tr><td><code>plugins</code></td><td>Enable with <code>true</code>, disable with <code>false</code>. See <a href="{{.BasePath}}/docs/plugins">Plugins</a>.</td></tr>
     </tbody>
   </table>
 </div>

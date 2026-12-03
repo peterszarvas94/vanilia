@@ -10,6 +10,8 @@ import { applyLabels, defaultTranslate, type Translate } from "../labels.js";
 
 const SUPPORTS_HIGHLIGHTS =
   typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
+const allHighlights = SUPPORTS_HIGHLIGHTS ? new Highlight() : null;
+const activeHighlights = SUPPORTS_HIGHLIGHTS ? new Highlight() : null;
 
 export interface FindReplaceOptions {
   /** The editable element to search in. */
@@ -33,6 +35,8 @@ export interface FindReplaceExtension {
   close(): void;
   toggle(): void;
   syncEditable(): void;
+  /** Re-apply labels and the match count after a label change. */
+  refresh(): void;
   destroy(): void;
 }
 
@@ -83,11 +87,19 @@ export function createFindReplaceExtension({
 
   let matches: Range[] = [];
   let activeIndex = -1;
+  let paintedActive: Range | undefined;
+
+  function refresh() {
+    applyLabels(bar, t);
+    countEl.textContent = matches.length
+      ? t("matchCount", { current: activeIndex + 1, total: matches.length })
+      : zeroCount();
+  }
 
   function clearHighlights() {
-    if (!SUPPORTS_HIGHLIGHTS) return;
-    CSS.highlights.delete("ve-find");
-    CSS.highlights.delete("ve-find-active");
+    for (const range of matches) allHighlights?.delete(range);
+    if (paintedActive) activeHighlights?.delete(paintedActive);
+    paintedActive = undefined;
   }
 
   function computeMatches() {
@@ -128,12 +140,15 @@ export function createFindReplaceExtension({
     countEl.textContent = matches.length
       ? t("matchCount", { current: activeIndex + 1, total: matches.length })
       : zeroCount();
-    if (!SUPPORTS_HIGHLIGHTS || matches.length === 0) return;
+    if (!allHighlights || !activeHighlights || matches.length === 0) return;
 
-    const all = new Highlight(...matches);
-    CSS.highlights.set("ve-find", all);
+    for (const range of matches) allHighlights.add(range);
+    CSS.highlights.set("ve-find", allHighlights);
+    if (paintedActive) activeHighlights.delete(paintedActive);
     if (activeIndex >= 0 && matches[activeIndex]) {
-      CSS.highlights.set("ve-find-active", new Highlight(matches[activeIndex]));
+      paintedActive = matches[activeIndex];
+      activeHighlights.add(paintedActive);
+      CSS.highlights.set("ve-find-active", activeHighlights);
       const rect = matches[activeIndex].getBoundingClientRect();
       if (rect.top < 0 || rect.bottom > window.innerHeight) {
         matches[activeIndex].startContainer.parentElement?.scrollIntoView({
@@ -268,6 +283,7 @@ export function createFindReplaceExtension({
     close,
     toggle,
     syncEditable,
+    refresh,
     destroy() {
       clearHighlights();
       squire.removeEventListener("input", onEditorInput);

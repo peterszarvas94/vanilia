@@ -97,8 +97,13 @@ export type IconRenderer = (name: string, size?: number) => string;
  * The markup of an icon, as the editor renders it: from `overrides`, then `vanilia.setup()`,
  * then the built-in SVG. `size` is in pixels.
  */
-export function icon(name: string, size = 16, overrides?: ReadonlyMap<string, string>): string {
-  const custom = overrides?.get(name) ?? globalIcons.get(name);
+export function icon(
+  name: string,
+  size = 16,
+  overrides?: ReadonlyMap<string, string>,
+  pluginIcons?: ReadonlyMap<string, string>,
+): string {
+  const custom = overrides?.get(name) ?? globalIcons.get(name) ?? pluginIcons?.get(name);
   if (custom != null) {
     return `<span class="ve-icon ve-icon--custom" data-icon="${name}" data-size="${size}" aria-hidden="true">${custom}</span>`;
   }

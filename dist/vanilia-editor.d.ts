@@ -80,14 +80,14 @@ declare const DEFAULT_LABELS: Readonly<{
 /** Name of a built-in label. */
 type LabelName = keyof typeof DEFAULT_LABELS;
 /** Label overrides. `null` or `""` restores the built-in text. */
-type LabelMap = Partial<Record<LabelName, Label | null | undefined>>;
+type LabelMap = Partial<Record<LabelName, Label | null | undefined>> & Record<string, Label | null | undefined>;
 /** Looks up a label by name and fills in its `{placeholders}`. */
-type Translate = (name: LabelName, vars?: LabelVars) => string;
+type Translate = (name: LabelName | (string & Record<never, never>), vars?: LabelVars) => string;
 /**
  * A label lookup, `(name, vars?) => string`: from `overrides`, then `vanilia.setup()`, then
  * English. Unknown names come back unchanged.
  */
-declare function createTranslator(overrides?: ReadonlyMap<string, Label>): Translate;
+declare function createTranslator(overrides?: ReadonlyMap<string, Label>, pluginLabels?: ReadonlyMap<string, Label>): Translate;
 /** Name of a built-in icon. */
 type IconName = "bold" | "italic" | "underline" | "strike" | "paragraph" | "h1" | "h2" | "h3" | "bulletList" | "orderedList" | "quote" | "code" | "hr" | "link" | "unlink" | "image" | "alignLeft" | "alignCenter" | "alignRight" | "undo" | "redo" | "clear" | "search" | "trash" | "check" | "x" | "upload" | "moon" | "sun" | "copy" | "text";
 /**
@@ -101,7 +101,7 @@ type IconRenderer = (name: string, size?: number) => string;
  * The markup of an icon, as the editor renders it: from `overrides`, then `vanilia.setup()`,
  * then the built-in SVG. `size` is in pixels.
  */
-declare function icon(name: string, size?: number, overrides?: ReadonlyMap<string, string>): string;
+declare function icon(name: string, size?: number, overrides?: ReadonlyMap<string, string>, pluginIcons?: ReadonlyMap<string, string>): string;
 declare class ImageResizer {
   private _editor;
   private _root;
@@ -355,25 +355,28 @@ type ThemeTokens = Partial<Record<ThemeToken, string | number | null | undefined
 type ColorScheme = "light" | "dark" | "auto";
 /** The CSS custom property of a token: `tokenVar("accentSoft")` is `"--ve-accent-soft"`. */
 declare function tokenVar(token: ThemeToken): string;
-/** Options for `vanilia.setup()` and `editor.setup()`. Every key is optional and merges. */
-interface VaniliaSetup {
-  /** Label text by name. `null` restores the inherited label. */
-  labels?: LabelMap;
-  /** Icon markup by name; new names add icons for custom buttons. `null` restores one. */
-  icons?: IconMap;
-  /** `--ve-*` theme tokens, camelCased. `null` removes one. */
-  theme?: ThemeTokens;
-  /** Key combinations by command or button name. `[]` removes them, `null` restores them. */
-  shortcuts?: ShortcutMap;
-  /** Custom toolbar buttons by name. `null` removes one. */
-  buttons?: ButtonMap;
-}
 /**
- * Labels, icons, theme tokens, shortcuts and custom buttons for every editor on the page,
- * including ones already mounted. An editor's own `editor.setup()` wins over it; each call
- * merges. See [Configuration](/docs/setup).
+ * Extra tags, attributes and style properties a plugin's content needs. The editor
+ * composes the core allowlists with every active plugin's rules; `sanitizeToDOMFragment`
+ * uses the core allowlists plus the built-in link and image rules.
  */
-declare function setup(options?: VaniliaSetup): void;
+interface SanitizeRules {
+  /** Extra passive formatting elements to allow, e.g. `["KBD"]`. */
+  tags?: readonly string[];
+  /** Extra `data-ve-content-*` attributes by tag, e.g. `{ SPAN: ["data-ve-content-note"] }`. */
+  attributes?: Readonly<Record<string, readonly string[]>>;
+  /** Extra supported text layout properties, e.g. `["text-wrap"]`. */
+  styles?: readonly string[];
+}
+/** Whether a URL is safe to keep in an `href` (`"link"`) or `src` (`"image"`). */
+declare function isSafeUrl(url: unknown, kind?: "link" | "image"): boolean;
+/**
+ * Clean HTML the way `getHTML()` does: `<b>` and `<i>` become `<strong>` and `<em>`, and
+ * editor-only attributes are removed.
+ */
+declare function normalizeExportHTML(rawHtml: string): string;
+/** Indent HTML for display, as `getFormattedHTML()` does. */
+declare function formatHTML(html: string): string;
 type ImageAlign = "left" | "center" | "right";
 /** Uploads an image file and resolves to its public URL. */
 type UploadHandler = (file: File) => Promise<string>;
@@ -413,6 +416,211 @@ interface ImageResizeExtension {
 }
 /** Image resize handles, alignment, alt text and uploads, for a bare Squire instance. Returns `{ insertImageUrl, selectImage, destroy, ... }`. */
 declare function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon, t, isEditable, canInsertImages, withInternalFocus }: ImageResizeOptions): ImageResizeExtension;
+/** Public methods returned by `editor.getPlugin("image")`. */
+interface ImagePluginApi {
+  insertImage(url: string, alt?: string): HTMLImageElement | null;
+  insertImageFile(file: File): Promise<HTMLImageElement | null>;
+  openPopover(): void;
+  closePopover(): void;
+  selectImage(img: HTMLImageElement): void;
+  deselect(): void;
+  getSelectedImage(): HTMLImageElement | null;
+  setAlignment(align: ImageAlign): void;
+  getAlignment(): ImageAlign | null;
+  setWidth(width: string): void;
+  setUpload(handler: UploadHandler): void;
+  unsetUpload(): void;
+  getUpload(): UploadHandler | null;
+}
+/** Public methods returned by `editor.getPlugin("link")`. */
+interface LinkPluginApi {
+  openPopover(): void;
+  closePopover(): void;
+  makeLink(url: string): void;
+  removeLink(): void;
+  getSelectedLink(): HTMLAnchorElement | null;
+}
+/** Public methods returned by `editor.getPlugin("find")`. */
+interface FindPluginApi {
+  open(): void;
+  close(): void;
+  toggle(): void;
+}
+/** Public methods returned by `editor.getPlugin("bubbleMenu")`. */
+interface BubbleMenuPluginApi {
+  setItems(items: readonly ToolbarItem[]): void;
+  unsetItems(): void;
+  getItems(): ToolbarItem[];
+  hide(): void;
+  update(): void;
+}
+/** Public methods returned by `editor.getPlugin("mobileFullscreen")`. */
+interface MobileFullscreenPluginApi {
+  open(): void;
+  close(): void;
+  isOpen(): boolean;
+}
+/**
+ * Maps plugin names to their public API returned by `editor.getPlugin(name)`.
+ * Third-party plugins can augment this interface via TypeScript declaration merging.
+ */
+interface VaniliaPluginMap {
+  image: ImagePluginApi;
+  link: LinkPluginApi;
+  find: FindPluginApi;
+  bubbleMenu: BubbleMenuPluginApi;
+  mobileFullscreen: MobileFullscreenPluginApi;
+}
+/** A command contributed by a plugin, callable via `editor.exec()` and keyboard shortcuts. */
+interface PluginCommand {
+  /** Whether the command still runs while the editor is readonly (e.g. `find`). */
+  allowReadOnly?: boolean;
+  run(editor: VaniliaEditorElement, arg?: string): void;
+  isActive?(editor: VaniliaEditorElement): boolean;
+  isEnabled?(editor: VaniliaEditorElement): boolean;
+  /** Run instead of `run()` when triggered from a keyboard shortcut. */
+  onShortcut?(editor: VaniliaEditorElement): void;
+}
+/** Context passed to a plugin's `setup(ctx)` when it mounts on an editor. */
+interface PluginContext {
+  /** The host `<vanilia-editor>` element. */
+  readonly editor: VaniliaEditorElement;
+  /** The underlying Squire instance. */
+  readonly squire: Squire;
+  /** The `.ve-root` container inside the editor. */
+  readonly root: HTMLElement;
+  /** The editable `.ve-surface` element. */
+  readonly surface: HTMLElement;
+  /** The `.ve-stage` overlay host (outside `contenteditable`). */
+  readonly overlayHost: HTMLElement;
+  /** The `.ve-toolbar` element. */
+  readonly toolbar: HTMLElement;
+  /** The `.ve-find-slot` bar slot between toolbar and editing surface. */
+  readonly barSlot: HTMLElement;
+  /** Aborted when the plugin unmounts. Pass it to event listeners to clean them up. */
+  readonly signal: AbortSignal;
+  /** Sanitize HTML with this editor's active plugin rules. */
+  sanitizeHTML(html: string): DocumentFragment;
+  /** Render an icon with this editor's overrides. */
+  icon: IconRenderer;
+  /** Translate a label key with this editor's overrides. */
+  t: Translate;
+  /** Whether the editor can be edited (neither disabled nor readonly). */
+  isEditable(): boolean;
+  /** Whether the editor is disabled (attribute or fieldset). */
+  isDisabled(): boolean;
+  /** Whether the editor is readonly. */
+  isReadOnly(): boolean;
+  /** Run an internal focus/DOM move without firing an external `change` event. */
+  withInternalFocus<T>(fn: () => T): T;
+  /** Sync form state, toolbar, metrics, and emit `input` / `ve:update` after a content edit. */
+  notifyChange(): void;
+  /** Sync toolbar buttons, metrics, and emit `ve:update` after a selection or UI change. */
+  syncUI(): void;
+  /** Dispatch `change` if content changed since focus entered the editor. */
+  commitChangeIfDirty(): void;
+  /** Set or clear the status message in the footer. */
+  setStatus(message: string): void;
+  /** Set or clear a named metric segment in the footer (pass `""` to remove). */
+  setMetric(key: string, text: string): void;
+  /** Render a list of toolbar items using this editor's buttons, icons and labels. */
+  renderToolbarItems(items: readonly ToolbarItem[], iconSize?: number): string;
+  /** Sync active/disabled states on `<button data-cmd="...">` inside `container`. */
+  syncButtons(container: HTMLElement): void;
+  /** Position and open a top-layer popover near `anchor` (or the selection). */
+  showPopover(popover: HTMLElement, anchor?: Element | null): void;
+  /** Close a popover opened with `showPopover()`. */
+  hidePopover(popover: HTMLElement): void;
+  /** Clone the current Squire selection range for restoration after a popover closes. */
+  saveSelection(): Range | null;
+  /** Restore a range saved with `saveSelection()` and focus the editor. */
+  restoreSelection(range: Range | null): void;
+  /**
+   * Intercept a command before the core editor runs it.
+   * Return `true` to indicate the command was handled.
+   */
+  onBeforeExec(handler: (command: string, arg?: unknown) => boolean | void): () => void;
+  /** Contribute overrides to active state (e.g. image alignment). */
+  onActiveState(handler: (state: EditorActiveState) => Partial<EditorActiveState> | void): () => void;
+  /** Run when `disabled` or `readonly` state changes. */
+  onEditableChange(handler: () => void): () => void;
+  /** Run when selection or cursor state changes. */
+  onSelectionChange(handler: () => void): () => void;
+  /** Run after content changes (typing, paste, setHTML, commands). */
+  onContentChange(handler: () => void): () => void;
+  /** Run when icons or labels change, so plugin UI can re-render. */
+  onRefresh(handler: () => void): () => void;
+  /** Observe changes to a host HTML attribute (e.g. `"upload-url"` or `"bubble-menu"`). */
+  onAttributeChange(name: string, handler: (newValue: string | null, oldValue: string | null) => void): () => void;
+  /** Override `editor.focus()` when needed (return `true` if handled). */
+  onFocus(handler: (options?: FocusOptions) => boolean | void): () => void;
+  /** Supply an alternative element for native form validation popups. */
+  setValidationAnchor(getAnchor: (() => HTMLElement | null) | null): void;
+}
+/** Return value of `plugin.setup(ctx)`. */
+type PluginSetupResult<Api = unknown> = void | (() => void) | {
+  /** Public methods exposed by `editor.getPlugin(plugin.name)`. */
+  api?: Api;
+  /** Cleanup run when the plugin is removed or the editor disconnects. */
+  destroy?: () => void;
+};
+/** A Vanilia editor plugin (built-in or user-defined). */
+interface VaniliaPlugin<Api = unknown> {
+  /** Unique plugin name (letters, digits, `_` or `-`), e.g. `"image"` or `"mentions"`. */
+  name: string;
+  /** Whether this plugin is enabled by default (default: `false` for custom plugins). */
+  defaultEnabled?: boolean;
+  /** Toolbar buttons contributed by this plugin, keyed by name (same shape as `setup({ buttons })`). */
+  buttons?: Readonly<Record<string, ToolbarButton>>;
+  /** Non-button commands contributed by this plugin (callable via `editor.exec()`). */
+  commands?: Readonly<Record<string, PluginCommand>>;
+  /** Default keyboard shortcuts for this plugin's commands and buttons. */
+  shortcuts?: ShortcutMap;
+  /** Default icons, overridden by page or editor setup. */
+  icons?: IconMap;
+  /** Default labels, overridden by page or editor setup. */
+  labels?: LabelMap;
+  /** Extra HTML tags, attributes or styles allowed by the sanitizer. */
+  sanitize?: SanitizeRules;
+  /** Called when the plugin mounts on an editor. */
+  setup?(ctx: PluginContext): PluginSetupResult<Api>;
+}
+/**
+ * Register a plugin globally for every `<vanilia-editor>` on the page. A plugin is enabled
+ * through `setup({ plugins })`, the `plugins` attribute, or `defaultEnabled`. Registering a
+ * plugin with the same `name` as a built-in replaces it globally.
+ */
+declare function definePlugin<Api = unknown>(plugin: VaniliaPlugin<Api>): void;
+/**
+ * Unregister a globally defined plugin. If it replaced a built-in plugin, the built-in
+ * default is restored.
+ */
+declare function undefinePlugin(name: string): void;
+/** Names of all registered plugins (built-in and globally defined). */
+declare function getDefinedPlugins(): string[];
+/** Per-plugin enable/disable overrides: `true` enables, `false` disables, `null` restores. */
+type PluginMap = Record<string, boolean | null | undefined>;
+/** Options for `vanilia.setup()` and `editor.setup()`. Every key is optional and merges. */
+interface VaniliaSetup {
+  /** Label text by name. `null` restores the inherited label. */
+  labels?: LabelMap;
+  /** Icon markup by name; new names add icons for custom buttons. `null` restores one. */
+  icons?: IconMap;
+  /** `--ve-*` theme tokens, camelCased. `null` removes one. */
+  theme?: ThemeTokens;
+  /** Key combinations by command or button name. `[]` removes them, `null` restores them. */
+  shortcuts?: ShortcutMap;
+  /** Custom toolbar buttons by name. `null` removes one. */
+  buttons?: ButtonMap;
+  /** Plugins by name: `true` enables, `false` disables, `null` restores the inherited state. */
+  plugins?: PluginMap;
+}
+/**
+ * Labels, icons, theme tokens, shortcuts, custom buttons and plugins for every editor on the page,
+ * including ones already mounted. An editor's own `editor.setup()` wins over it; each call
+ * merges. See [Configuration](/docs/setup).
+ */
+declare function setup(options?: VaniliaSetup): void;
 /** Commands accepted by `editor.exec()`: formatting commands plus the link, image and find UIs. */
 type EditorCommand = Command | "link" | "image" | "find";
 /** A toolbar layout: a string like `"bold italic | link"`, or an array of items. */
@@ -447,6 +655,7 @@ declare const BaseHTMLElement: typeof HTMLElement;
  * @attr {string} bubble-menu
  * @attr {"light" | "dark" | "auto"} theme
  * @attr {boolean} mobile-fullscreen - On touch screens narrower than 640px, shows a read-only preview that opens the same editor fullscreen. Desktop editing stays inline.
+ * @attr {string} plugins - Enable or disable plugins by name: `"-image"` disables a built-in, `"mentions"` enables a registered plugin, `"none"` disables all defaults. See [Plugins](/docs/plugins).
  *
  * @fires {Event} input - The content changed.
  * @fires {Event} change - The editor lost focus after its content changed.
@@ -615,7 +824,7 @@ declare class VaniliaEditorElement extends BaseHTMLElement {
   isActive(name: FormatName, attrs?: {
     level?: HeadingLevel;
   }): boolean;
-  /** Labels, icons, theme tokens, shortcuts and custom buttons for this editor. Same options as `vanilia.setup()`, and they win over it; each call merges. See [Configuration](/docs/setup). */
+  /** Labels, icons, theme tokens, shortcuts, custom buttons and plugins for this editor. Same options as `vanilia.setup()`, and they win over it; each call merges. See [Configuration](/docs/setup). */
   setup(options?: VaniliaSetup): void;
   /** The shortcuts in effect, by command or button name: `{ bold: ["Mod+B"], ... }`. */
   getShortcuts(): Record<string, Shortcut[]>;
@@ -644,6 +853,14 @@ declare class VaniliaEditorElement extends BaseHTMLElement {
    * @squire
    */
   focus(options?: FocusOptions): void;
+  /**
+   * The live public API of an active plugin by name, e.g. `editor.getPlugin("image").setUpload(...)`.
+   * `undefined` when the plugin is not active. Third-party plugins type their API by augmenting
+   * `VaniliaPluginMap`.
+   */
+  getPlugin<K extends string>(name: K): (K extends keyof VaniliaPluginMap ? VaniliaPluginMap[K] : unknown) | undefined;
+  /** Names of the plugins currently active on this editor. */
+  getPlugins(): string[];
 }
 declare global {
   interface HTMLElementTagNameMap {
@@ -655,7 +872,7 @@ declare global {
   }
 }
 /** Names of the built-in toolbar buttons. Each runs the command of the same name. */
-type BuiltinButtonName = "bold" | "italic" | "underline" | "strike" | "code" | "paragraph" | "h1" | "h2" | "h3" | "bulletList" | "orderedList" | "blockquote" | "hr" | "alignLeft" | "alignCenter" | "alignRight" | "link" | "image" | "clearFormatting" | "undo" | "redo" | "find";
+type BuiltinButtonName = "bold" | "italic" | "underline" | "strike" | "code" | "paragraph" | "h1" | "h2" | "h3" | "bulletList" | "orderedList" | "blockquote" | "hr" | "alignLeft" | "alignCenter" | "alignRight" | "link" | "image" | "find" | "clearFormatting" | "undo" | "redo";
 /** One toolbar entry: a button name, or `"|"` for a separator between groups. */
 type ToolbarItem = BuiltinButtonName | "|" | (string & {});
 /**
@@ -686,20 +903,6 @@ interface ToolbarButton {
 }
 /** Custom buttons by name. `null` removes a button set at the same level. */
 type ButtonMap = Record<string, ToolbarButton | null | undefined>;
-/** Whether a URL is safe to keep in an `href` (`"link"`) or `src` (`"image"`). */
-declare function isSafeUrl(url: unknown, kind?: "link" | "image"): boolean;
-/**
- * Sanitize HTML into a fragment, as the editor does with pasted content. Parsing never runs
- * scripts or loads images. Also works as Squire's `sanitizeToDOMFragment` option.
- */
-declare function sanitizeToDOMFragment(html: string, editor?: Squire): DocumentFragment;
-/**
- * Clean HTML the way `getHTML()` does: `<b>` and `<i>` become `<strong>` and `<em>`, and
- * editor-only attributes are removed.
- */
-declare function normalizeExportHTML(rawHtml: string): string;
-/** Indent HTML for display, as `getFormattedHTML()` does. */
-declare function formatHTML(html: string): string;
 interface BubbleMenuOptions {
   squire: Squire;
   /** The editable element the selection must be inside. */
@@ -755,12 +958,23 @@ interface FindReplaceExtension {
   close(): void;
   toggle(): void;
   syncEditable(): void;
+  /** Re-apply labels and the match count after a label change. */
+  refresh(): void;
   destroy(): void;
 }
 /** Find & replace with CSS highlights, for a bare Squire instance. Returns `{ open, close, toggle, destroy, ... }`. */
 declare function createFindReplaceExtension({ surface, barSlot, squire, onChange, renderIcon, t, isEditable, withInternalFocus }: FindReplaceOptions): FindReplaceExtension;
 declare const vanilia: Readonly<{
   setup: typeof setup;
+  /**
+   * Register a plugin globally for every `<vanilia-editor>` on the page. Enable it with
+   * `setup({ plugins })` or the `plugins` attribute. See [Plugins](/docs/plugins).
+   */
+  definePlugin: typeof definePlugin;
+  /** Unregister a globally defined plugin. */
+  undefinePlugin: typeof undefinePlugin;
+  /** Names of all registered plugins (built-in and defined). */
+  getDefinedPlugins: typeof getDefinedPlugins;
   /** The element class, for `instanceof` checks and subclassing. */
   VaniliaEditorElement: typeof VaniliaEditorElement;
   /** The built-in defaults. */
@@ -850,10 +1064,10 @@ declare const vanilia: Readonly<{
   tokenVar: typeof tokenVar;
   formatHTML: typeof formatHTML;
   isSafeUrl: typeof isSafeUrl;
-  sanitizeToDOMFragment: typeof sanitizeToDOMFragment;
+  sanitizeToDOMFragment: (html: string, editor?: Squire) => DocumentFragment;
   normalizeExportHTML: typeof normalizeExportHTML;
   createImageResizeExtension: typeof createImageResizeExtension;
   createBubbleMenuExtension: typeof createBubbleMenuExtension;
   createFindReplaceExtension: typeof createFindReplaceExtension;
 }>;
-export { type BuiltinButtonName, type ButtonMap, type ColorScheme, type EditorActiveState, type EditorCommand, type FormatName, type HeadingLevel, type IconMap, type IconName, type IconRenderer, type ImageAlign, type Label, type LabelMap, type LabelName, type LabelVars, type Shortcut, type ShortcutMap, type ShortcutName, type ThemeToken, type ThemeTokens, type ToolbarButton, type ToolbarItem, type ToolbarLayout, type Translate, type UploadHandler, type VaniliaEditorDetail, type VaniliaEditorElement, type VaniliaSetup, vanilia as default };
+export { type BuiltinButtonName, type ButtonMap, type ColorScheme, type EditorActiveState, type EditorCommand, type FormatName, type HeadingLevel, type IconMap, type IconName, type IconRenderer, type ImageAlign, type Label, type LabelMap, type LabelName, type LabelVars, type PluginCommand, type PluginContext, type PluginMap, type PluginSetupResult, type SanitizeRules, type Shortcut, type ShortcutMap, type ShortcutName, type ThemeToken, type ThemeTokens, type ToolbarButton, type ToolbarItem, type ToolbarLayout, type Translate, type UploadHandler, type VaniliaEditorDetail, type VaniliaEditorElement, type VaniliaPlugin, type VaniliaPluginMap, type VaniliaSetup, vanilia as default };

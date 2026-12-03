@@ -100,7 +100,8 @@ export const DEFAULT_LABELS = Object.freeze({
 export type LabelName = keyof typeof DEFAULT_LABELS;
 
 /** Label overrides. `null` or `""` restores the built-in text. */
-export type LabelMap = Partial<Record<LabelName, Label | null | undefined>>;
+export type LabelMap = Partial<Record<LabelName, Label | null | undefined>> &
+  Record<string, Label | null | undefined>;
 
 /** Names of all built-in labels. */
 export const LABEL_NAMES: readonly LabelName[] = Object.freeze(
@@ -108,7 +109,10 @@ export const LABEL_NAMES: readonly LabelName[] = Object.freeze(
 );
 
 /** Looks up a label by name and fills in its `{placeholders}`. */
-export type Translate = (name: LabelName, vars?: LabelVars) => string;
+export type Translate = (
+  name: LabelName | (string & Record<never, never>),
+  vars?: LabelVars,
+) => string;
 
 /** Labels set with `vanilia.setup()`. */
 export const globalLabels = new Map<string, Label>();
@@ -125,10 +129,16 @@ export function mergeLabels(target: Map<string, Label>, map: LabelMap): void {
  * A label lookup, `(name, vars?) => string`: from `overrides`, then `vanilia.setup()`, then
  * English. Unknown names come back unchanged.
  */
-export function createTranslator(overrides?: ReadonlyMap<string, Label>): Translate {
+export function createTranslator(
+  overrides?: ReadonlyMap<string, Label>,
+  pluginLabels?: ReadonlyMap<string, Label>,
+): Translate {
   return (name, vars = {}) => {
     const label: Label | undefined =
-      overrides?.get(name) ?? globalLabels.get(name) ?? DEFAULT_LABELS[name];
+      overrides?.get(name) ??
+      globalLabels.get(name) ??
+      pluginLabels?.get(name) ??
+      (Object.hasOwn(DEFAULT_LABELS, name) ? DEFAULT_LABELS[name as LabelName] : undefined);
     if (label === undefined) return name;
     if (typeof label === "function") return label(vars);
     return label.replace(/\{(\w+)\}/g, (match, key: string) =>
