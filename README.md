@@ -37,10 +37,10 @@ No import map, no module, no build step: one stylesheet and one classic script, 
 ```html
 <link
   rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.css"
+  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.4/dist/vanilia-editor.css"
 />
 <script
-  src="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.iife.js"
+  src="https://cdn.jsdelivr.net/npm/vanilia-editor@0.4/dist/vanilia-editor.iife.js"
   defer
 ></script>
 
@@ -66,13 +66,13 @@ The same editor as one ES module: [`dist/vanilia-editor.js`](./dist/vanilia-edit
 <script type="importmap">
   {
     "imports": {
-      "vanilia-editor": "https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.js"
+      "vanilia-editor": "https://cdn.jsdelivr.net/npm/vanilia-editor@0.4/dist/vanilia-editor.js"
     }
   }
 </script>
 <link
   rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.3/dist/vanilia-editor.css"
+  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.4/dist/vanilia-editor.css"
 />
 <script type="module">
   import vanilia from "vanilia-editor";
