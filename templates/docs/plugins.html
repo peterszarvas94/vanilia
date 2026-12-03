@@ -26,15 +26,21 @@ editor.setup({ plugins: { find: null } }); // Inherit the page setting again`}}
 
 vanilia.definePlugin({
   name: "signature",
+  icons: {
+    signature:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+      '<path d="m4 20 4-1L20 7l-3-3L5 16l-1 4Z M14 7l3 3"/></svg>',
+  },
   buttons: {
     signature: {
       label: "Insert signature",
+      icon: "signature",
       text: "Signature",
       run: (editor) => editor.insertText("— Alex"),
     },
   },
   setup({ editor, setMetric, signal }) {
-    const update = () => setMetric("characters", String(editor.getText().length) + " characters");
+    const update = () => setMetric("characters", editor.getText().length + " characters");
     editor.addEventListener("ve:update", update, { signal });
     update();
     return { api: { count: () => editor.getText().length } };
@@ -55,4 +61,23 @@ console.log(editor.getPlugin("signature")?.count());`}}
   Sanitizer extensions are limited to passive formatting elements, supported text layout properties
   and <code>data-ve-content-*</code> metadata. Keep your server sanitizer in sync if you store this HTML.
 </p>
+
+<h3 id="button-icons">Button icons</h3>
+<p>
+  Use a built-in icon name, a name from the plugin’s <code>icons</code> map, or trusted markup such as inline
+  SVG or <code>&lt;img src="/icons/signature.png" alt=""&gt;</code>. To show only text, keep <code>text</code>
+  and omit <code>icon</code>. Keep <code>label</code> for the accessible name and tooltip.
+</p>
+{{template "code" `// Replace the plugin's named icon with a PNG for every editor.
+vanilia.setup({
+  icons: { signature: '<img src="/icons/signature.png" alt="">' },
+});`}}
+<p>
+  To keep the SVG in HTML, put it in <code>&lt;template id="signature-icon"&gt;</code> and read its markup
+  when you register the plugin. Try <strong>Sign</strong> in the
+  <a href="{{.BasePath}}/demos/script-tag">Script tag demo</a>.
+</p>
+{{template "code" `icons: {
+  signature: document.getElementById("signature-icon").innerHTML.trim(),
+}`}}
 {{end}}

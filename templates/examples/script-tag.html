@@ -1,6 +1,12 @@
 <link rel="stylesheet" href="/dist/vanilia-editor.css" />
 <script src="/dist/vanilia-editor.iife.js" defer></script>
 
+<template id="signature-icon">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <path d="m4 20 4-1L20 7l-3-3L5 16l-1 4Z M14 7l3 3" />
+  </svg>
+</template>
+
 <form id="reply-form">
   <vanilia-editor name="reply" required mobile-fullscreen upload-url="/api/upload" placeholder="Write a reply...">
     <template>
@@ -22,16 +28,22 @@
     const form = document.getElementById("reply-form");
     const editor = form.querySelector("vanilia-editor");
 
-    editor.setup({
+    Vanilia.definePlugin({
+      name: "signature",
+      icons: {
+        signature: document.getElementById("signature-icon").innerHTML.trim(),
+      },
       buttons: {
         signature: {
           label: "Add signature",
+          icon: "signature",
           text: "Sign",
           shortcut: "Mod+Alt+1",
           run: (editor) => editor.insertHTML("<p>— Sent from Vanilia</p>"),
         },
       },
     });
+    editor.setup({ plugins: { signature: true } });
 
     const german = { bold: "Fett", italic: "Kursiv", placeholder: "Antwort schreiben...", wordCount: "{count} Wörter" };
     document.getElementById("reply-language").onclick = (event) => {
