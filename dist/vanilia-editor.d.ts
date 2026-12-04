@@ -555,6 +555,8 @@ interface PluginContext {
   isDisabled(): boolean;
   /** Whether the editor is readonly. */
   isReadOnly(): boolean;
+  /** Handle an editing key unless an explicit shortcut takes precedence. */
+  onEditingKey(shortcut: string, handler: (event: KeyboardEvent, range: Range) => void): () => void;
   /** Run an internal focus/DOM move without firing an external `change` event. */
   withInternalFocus<T>(fn: () => T): T;
   /** Sync form state, toolbar, metrics, and emit `input` / `ve:update` after a content edit. */
@@ -624,6 +626,8 @@ interface VaniliaPlugin<Api = unknown> {
   icons?: IconMap;
   /** Default labels, overridden by page or editor setup. */
   labels?: LabelMap;
+  /** Native beforeinput types owned by this feature, blocked when the plugin is inactive. */
+  inputTypes?: readonly string[];
   /** Extra HTML tags, attributes or styles allowed by the sanitizer. */
   sanitize?: SanitizeRules;
   /** Called when the plugin mounts on an editor. */

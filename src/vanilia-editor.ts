@@ -3,7 +3,6 @@ import { icon, mergeIcons } from "./icons.js";
 import { applySetup, createLayer, onSetupChange, type VaniliaSetup } from "./setup.js";
 import { createSanitizeToDOMFragment, formatHTML, normalizeExportHTML } from "./sanitizer.js";
 import {
-  execCommand,
   getActiveState,
   isActive,
   type ActiveState,
@@ -20,9 +19,7 @@ import {
   type LabelName,
 } from "./labels.js";
 import {
-  BUILTIN_BUTTONS,
   BUTTON_NAMES,
-  BUTTONLESS_COMMANDS,
   DEFAULT_BUBBLE_MENU,
   DEFAULT_TOOLBAR,
   globalButtons,
@@ -59,9 +56,11 @@ import { linkPlugin } from "./plugins/link.js";
 import { findPlugin } from "./plugins/find.js";
 import { bubbleMenuPlugin } from "./plugins/bubble-menu.js";
 import { mobileFullscreenPlugin } from "./plugins/mobile-fullscreen.js";
+import { editingPlugins } from "./plugins/editing.js";
 
 // Register the built-in feature plugins once on module load.
 registerBuiltinPlugins([
+  ...editingPlugins(),
   imagePlugin(),
   linkPlugin(),
   findPlugin(),
@@ -73,23 +72,6 @@ registerBuiltinPlugins([
 export type EditorCommand = Command | "link" | "image" | "find";
 
 type KeyHandler = (squire: Squire, event: KeyboardEvent, range: Range) => void;
-
-/**
- * The list around a selection and the item where it starts, found the way Squire's
- * `increaseListLevel()` finds them; `null` when the selection isn't in a list.
- */
-function listSelection(range: Range, root: Element): { list: Element; start: Node } | null {
-  let list: Node | null = range.commonAncestorContainer;
-  while (list && list !== root && !/^[OU]L$/.test(list.nodeName)) list = list.parentNode;
-  if (!list || list === root) return null;
-  let start: Node | null =
-    range.startContainer === list ? list.childNodes[range.startOffset] : range.startContainer;
-  while (start && start.parentNode !== list) start = start.parentNode;
-  return start ? { list: list as Element, start } : null;
-}
-
-/** Built-in commands that a shortcut can run. */
-const COMMANDS = new Set<string>([...Object.keys(BUILTIN_BUTTONS), ...BUTTONLESS_COMMANDS]);
 
 /** Internal form/input events stopped at the Light DOM boundary so only normalized host events escape. */
 const INTERNAL_EVENTS = ["input", "change", "beforeinput", "submit", "invalid"] as const;
@@ -233,6 +215,8 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   );
 
   #beforeExecHandlers = new Set<(command: string, arg?: unknown) => boolean | void>();
+  #editingKeys = new Set<{ shortcut: Shortcut; handler: KeyHandler }>();
+  #inactiveInputTypes = new Set<string>();
   #activeStateHandlers = new Set<(state: EditorActiveState) => Partial<EditorActiveState> | void>();
   #editableChangeHandlers = new Set<() => void>();
   #selectionChangeHandlers = new Set<() => void>();
@@ -675,9 +659,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       return;
     }
 
-    if (command === "makeLink" || command === "removeLink") return;
-    execCommand(this.#squire, command, arg);
-    this.#afterChange();
+    // Unknown or inactive plugin commands intentionally have no core fallback.
   }
 
   /** Whether a format is active at the selection. `"heading"` takes an optional `{ level: 2 }`. */
@@ -841,6 +823,17 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       e.preventDefault();
       e.stopPropagation();
     };
+    const blockInactiveFormatting = (event: Event) => {
+      if (
+        event instanceof InputEvent &&
+        this.#inactiveInputTypes.has(event.inputType) &&
+        this.#surface?.contains(event.target as Node)
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    root.addEventListener("beforeinput", blockInactiveFormatting, true);
     for (const type of READONLY_BLOCKED_EVENTS) {
       root.addEventListener(type, blockReadOnlyEdit, true);
     }
@@ -1074,6 +1067,11 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       isEditable: () => !controller.signal.aborted && !this.#isDisabled() && !this.readOnly,
       isDisabled: () => controller.signal.aborted || this.#isDisabled(),
       isReadOnly: () => this.readOnly,
+      onEditingKey: (shortcut, handler) =>
+        subscribe(this.#editingKeys, {
+          shortcut,
+          handler: (_squire, event, range) => handler(event, range),
+        }),
       withInternalFocus: (fn) => this.#withInternalFocus(fn),
       notifyChange: () => this.#afterChange(),
       syncUI: () => {
@@ -1168,6 +1166,14 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   #refreshSetup() {
     if (!this.#mounted) return;
     this.#syncPlugins();
+    this.#inactiveInputTypes.clear();
+    for (const [name, plugin] of getPluginCatalog()) {
+      if (this.#pluginInstances.has(name)) continue;
+      for (const inputType of plugin.inputTypes ?? []) this.#inactiveInputTypes.add(inputType);
+    }
+    for (const { plugin } of this.#pluginInstances.values()) {
+      for (const inputType of plugin.inputTypes ?? []) this.#inactiveInputTypes.delete(inputType);
+    }
     this.#refreshIcons();
     this.#refreshLabels();
   }
@@ -1362,18 +1368,6 @@ export class VaniliaEditorElement extends BaseHTMLElement {
 
   #renderButton(name: string, size: number): string {
     const small = size < 16 ? " ve-btn--sm" : "";
-    const builtin = Object.hasOwn(BUILTIN_BUTTONS, name)
-      ? BUILTIN_BUTTONS[name as BuiltinButtonName]
-      : undefined;
-    if (builtin) {
-      return this.#buttonMarkup({
-        name,
-        label: this.#t(builtin.label),
-        shortcut: this.#shortcutFor(name),
-        iconHTML: this.#icon(builtin.icon, size),
-        className: `ve-btn${small}`,
-      });
-    }
     const custom = this.#namedButton(name);
     if (!custom) return "";
     const iconHTML = !custom.icon
@@ -1426,15 +1420,12 @@ export class VaniliaEditorElement extends BaseHTMLElement {
 
   /**
    * The shortcuts in effect, by command or button name. Lookup order: this editor's
-   * setup, `vanilia.setup()`, a button's own `shortcut`, the active plugins, the built-in defaults.
+   * setup, `vanilia.setup()`, a button's own `shortcut`, then active plugins.
    * Empty when the `shortcuts` attribute is `"none"`.
    */
   #effectiveShortcuts(): Map<string, Shortcut[]> {
     const result = new Map<string, Shortcut[]>();
     if (this.getAttribute("shortcuts") === "none") return result;
-    for (const [name, keys] of Object.entries(DEFAULT_SHORTCUTS)) {
-      if (COMMANDS.has(name)) result.set(name, [...keys]);
-    }
     for (const [name, keys] of this.#pluginShortcuts) result.set(name, [...keys]);
     const custom = new Map([...this.#pluginButtons, ...globalButtons, ...this.#layer.buttons]);
     for (const [name, button] of custom) {
@@ -1448,10 +1439,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     for (const [name, keys] of globalShortcuts) result.set(name, [...keys]);
     for (const [name, keys] of this.#layer.shortcuts) result.set(name, [...keys]);
     for (const [name, keys] of result) {
-      if (
-        !keys.length ||
-        (!this.#namedButton(name) && !this.#pluginCommands.has(name) && !COMMANDS.has(name))
-      ) {
+      if (!keys.length || (!this.#namedButton(name) && !this.#pluginCommands.has(name))) {
         result.delete(name);
       }
     }
@@ -1475,29 +1463,39 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       squire.setKeyHandler(key, NATIVE_EDITING_KEYS.has(key) ? block : null);
     for (const key of this.#boundKeys) reset(key);
     for (const key of SQUIRE_DEFAULT_KEYS.flatMap(squireKeys)) reset(key);
+    // Hide Squire's inherited list keys until an active feature contributes its own.
+    reset("Tab");
+    reset("Shift-Tab");
     this.#boundKeys = [];
+    if (!this.#pluginInstances.has("history") && this.getAttribute("shortcuts") !== "none") {
+      for (const [command, method] of [
+        ["undo", "undo"],
+        ["redo", "redo"],
+      ] as const) {
+        if (globalShortcuts.has(command) || this.#layer.shortcuts.has(command)) continue;
+        if (this.#namedButton(command) || this.#pluginCommands.has(command)) continue;
+        for (const key of (DEFAULT_SHORTCUTS[command] ?? []).flatMap(squireKeys)) {
+          squire.setKeyHandler(key, (_ed, event) => {
+            if (this.#isDisabled() || this.readOnly) return;
+            event.preventDefault();
+            squire[method]();
+          });
+          this.#boundKeys.push(key);
+        }
+      }
+    }
 
-    // Tab and Shift+Tab change a list item's level from anywhere in it, with or without a
-    // selection, like TipTap and ProseMirror. Where nothing would change (outside lists, the
-    // first item of a list), Tab keeps moving focus so keyboard users never get stuck.
-    const listLevel =
-      (indent: boolean): KeyHandler =>
-      (ed, event, range) => {
-        if (this.#isDisabled() || this.readOnly) return;
-        const items = listSelection(range, ed.getRoot());
-        if (!items || (indent && items.start === items.list.firstChild)) return;
-        event.preventDefault();
-        if (indent) ed.increaseListLevel(range);
-        else ed.decreaseListLevel(range);
-        this.#afterChange();
-      };
-    squire.setKeyHandler("Tab", listLevel(true));
-    squire.setKeyHandler("Shift-Tab", listLevel(false));
+    for (const { shortcut, handler } of this.#editingKeys) {
+      for (const key of squireKeys(shortcut)) {
+        squire.setKeyHandler(key, handler);
+        this.#boundKeys.push(key);
+      }
+    }
 
     for (const [name, shortcuts] of this.#effectiveShortcuts()) {
       const button = this.#namedButton(name);
       const cmd = this.#pluginCommands.get(name);
-      if (!button && !cmd && !(name in DEFAULT_SHORTCUTS) && !COMMANDS.has(name)) continue;
+      if (!button && !cmd) continue;
       for (const key of shortcuts.flatMap(squireKeys)) {
         squire.setKeyHandler(key, (_ed, event) => {
           if (this.#isDisabled() || (this.readOnly && !this.#allowsReadOnly(name))) return;
@@ -1521,9 +1519,12 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       const cmd = btn.dataset.cmd ?? "";
       let isOn: boolean | undefined;
       let enabled = true;
-      const custom = Object.hasOwn(BUILTIN_BUTTONS, cmd) ? undefined : this.#namedButton(cmd);
+      const custom = this.#namedButton(cmd);
       if (custom) {
-        isOn = custom.isActive ? Boolean(this.#safeCall(custom, "isActive")) : undefined;
+        isOn = custom.isActive ? this.#safeCall(custom, "isActive") : undefined;
+        if (isOn === undefined && active && cmd in active) {
+          isOn = active[cmd as keyof EditorActiveState];
+        }
         enabled = this.#safeCall(custom, "isEnabled") !== false;
       } else if (active && cmd in active) {
         isOn = active[cmd as keyof EditorActiveState];
@@ -1689,6 +1690,8 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     this.#pluginLabels.clear();
     this.#pluginIcons.clear();
     this.#beforeExecHandlers.clear();
+    this.#editingKeys.clear();
+    this.#inactiveInputTypes.clear();
     this.#activeStateHandlers.clear();
     this.#editableChangeHandlers.clear();
     this.#selectionChangeHandlers.clear();

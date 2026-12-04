@@ -238,12 +238,14 @@ export function imagePlugin(): VaniliaPlugin<ImagePluginApi> {
         return true;
       };
       ctx.onBeforeExec((command) => {
+        if (!editor.getPlugins().includes("alignment")) return false;
         if (command === "alignLeft") return alignImage("left");
         if (command === "alignCenter") return alignImage("center");
         if (command === "alignRight") return alignImage("right");
         return false;
       });
       ctx.onActiveState(() => {
+        if (!editor.getPlugins().includes("alignment")) return;
         const align = extension.getAlignment();
         if (align) {
           return {
