@@ -1,7 +1,7 @@
 /**
- * Zero-dependency allowlist HTML sanitizer for Squire (`sanitizeToDOMFragment`)
- * and semantic HTML cleanup / pretty printing.
+ * Formatting allowlists for DOMPurify and semantic HTML cleanup / pretty printing.
  */
+import DOMPurify, { type Config } from "dompurify";
 import type Squire from "squire-rte";
 
 /**
@@ -66,22 +66,6 @@ export const IMAGE_SANITIZE: SanitizeRules = {
   tags: ["IMG", "FIGURE", "FIGCAPTION"],
   attributes: { IMG: ["src", "alt", "title", "width", "height", "data-align", "data-width"] },
 };
-
-const DROP_CONTENT_TAGS = new Set([
-  "SCRIPT",
-  "STYLE",
-  "NOSCRIPT",
-  "IFRAME",
-  "OBJECT",
-  "EMBED",
-  "TEMPLATE",
-  "SVG",
-  "MATH",
-  "META",
-  "LINK",
-  "TITLE",
-  "HEAD",
-]);
 
 const CORE_ATTRS: Record<string, Set<string> | undefined> = {
   "*": new Set(["dir", "class", "style"]),
@@ -179,106 +163,6 @@ function composeRules(rulesList: readonly SanitizeRules[]): ComposedRules {
   return { tags, attrs, styles };
 }
 
-function sanitizeStyle(rawStyle: string, allowedStyles: Set<string>): string {
-  if (!rawStyle) return "";
-  const kept: string[] = [];
-  for (const decl of rawStyle.split(";")) {
-    const colon = decl.indexOf(":");
-    if (colon === -1) continue;
-    const prop = decl.slice(0, colon).trim().toLowerCase();
-    const val = decl.slice(colon + 1).trim();
-    if (!allowedStyles.has(prop)) continue;
-    if (!val || /url\s*\(|expression\s*\(|javascript:/i.test(val)) continue;
-    kept.push(`${prop}: ${val}`);
-  }
-  return kept.join("; ");
-}
-
-function sanitizeNode(node: Node, doc: Document, rules: ComposedRules): Node | null {
-  if (node.nodeType === Node.TEXT_NODE) {
-    return doc.createTextNode(node.nodeValue || "");
-  }
-
-  if (!(node instanceof Element)) {
-    return null;
-  }
-
-  const tag = node.nodeName.toUpperCase();
-  if (node.namespaceURI !== "http://www.w3.org/1999/xhtml" || DROP_CONTENT_TAGS.has(tag)) {
-    return null;
-  }
-
-  // Unwrap disallowed container elements while keeping safe text/children
-  if (!rules.tags.has(tag)) {
-    const frag = doc.createDocumentFragment();
-    for (const child of Array.from(node.childNodes)) {
-      const cleanChild = sanitizeNode(child, doc, rules);
-      if (cleanChild) frag.appendChild(cleanChild);
-    }
-    return frag;
-  }
-
-  const el = doc.createElement(tag.toLowerCase());
-  const globalAllowed = rules.attrs["*"]!;
-  const tagAllowed = rules.attrs[tag];
-
-  for (const attr of Array.from(node.attributes)) {
-    const name = attr.name.toLowerCase();
-    if (name.startsWith("on")) continue;
-    if (!globalAllowed.has(name) && !(tagAllowed && tagAllowed.has(name))) continue;
-
-    const val = attr.value;
-    if (name === "href") {
-      if (!isSafeUrl(val, "link")) continue;
-      el.setAttribute("href", val.trim());
-      continue;
-    }
-    if (name === "src") {
-      if (!isSafeUrl(val, "image")) continue;
-      el.setAttribute("src", val.trim());
-      continue;
-    }
-    if (name === "target") {
-      if (val === "_blank") {
-        el.setAttribute("target", "_blank");
-        el.setAttribute("rel", "noopener noreferrer");
-      }
-      continue;
-    }
-    if (name === "style") {
-      const safe = sanitizeStyle(val, rules.styles);
-      if (safe) el.setAttribute("style", safe);
-      continue;
-    }
-    if (name === "class") {
-      // Only allow our own alignment/editor classes, strip Word/Docs junk classes
-      const safeClasses = val
-        .split(/\s+/)
-        .filter((c) => /^align-(left|center|right|justify)$/.test(c));
-      if (safeClasses.length) el.setAttribute("class", safeClasses.join(" "));
-      continue;
-    }
-    if (name === "data-align") {
-      if (/^(left|center|right)$/.test(val)) el.setAttribute("data-align", val);
-      continue;
-    }
-    if (name === "width" || name === "height") {
-      if (/^\d+(\.\d+)?(%|px)?$/.test(val.trim())) {
-        el.setAttribute(name, val.trim());
-      }
-      continue;
-    }
-    el.setAttribute(name, val);
-  }
-
-  for (const child of Array.from(node.childNodes)) {
-    const cleanChild = sanitizeNode(child, doc, rules);
-    if (cleanChild) el.appendChild(cleanChild);
-  }
-
-  return el;
-}
-
 /**
  * Build a sanitizer from the core allowlists plus plugin rules. The returned function is a
  * drop-in for `sanitizeToDOMFragment` and Squire's `sanitizeToDOMFragment` option.
@@ -287,17 +171,65 @@ export function createSanitizeToDOMFragment(
   rulesList: readonly SanitizeRules[] = [],
 ): (html: string, editor?: Squire) => DocumentFragment {
   const rules = composeRules(rulesList);
+  const config = {
+    RETURN_DOM_FRAGMENT: true,
+    ALLOWED_TAGS: [...rules.tags],
+    ALLOWED_ATTR: [...rules.attrs["*"]!],
+    ADD_ATTR: (name, tag) => rules.attrs[tag.toUpperCase()]?.has(name) ?? false,
+    ADD_FORBID_CONTENTS: ["object"],
+    ALLOW_ARIA_ATTR: false,
+    ALLOW_DATA_ATTR: false,
+    // DOMPurify's default URI policy plus blob URLs for local image previews.
+    ALLOWED_URI_REGEXP:
+      /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|blob):|[^a-z]|[a-z+.-]+(?:[^a-z+.:-]|$))/i,
+  } satisfies Config;
+
   return (html, editor) => {
     const doc = editor?.getRoot().ownerDocument ?? document;
-    const tpl = doc.createElement("template");
-    tpl.innerHTML = html || "";
+    if (!DOMPurify.isSupported) return doc.createDocumentFragment();
+    const fragment = DOMPurify.sanitize(html || "", config);
+    if (!fragment) return doc.createDocumentFragment();
 
-    const out = doc.createDocumentFragment();
-    for (const child of Array.from(tpl.content.childNodes)) {
-      const clean = sanitizeNode(child, doc, rules);
-      if (clean) out.appendChild(clean);
+    // DOMPurify filters HTML; Vanilia still limits formatting and supported URL types.
+    for (const el of fragment.querySelectorAll<HTMLElement>("[style], [class]")) {
+      if (el.hasAttribute("style")) {
+        const declarations: string[] = [];
+        for (const property of rules.styles) {
+          const value = el.style.getPropertyValue(property);
+          const priority = el.style.getPropertyPriority(property);
+          if (value) declarations.push(`${property}: ${value}${priority ? " !important" : ""}`);
+        }
+        if (declarations.length) el.setAttribute("style", declarations.join("; "));
+        else el.removeAttribute("style");
+      }
+      if (el.hasAttribute("class")) {
+        const classes = [...el.classList].filter((name) =>
+          /^align-(left|center|right|justify)$/.test(name),
+        );
+        if (classes.length) el.className = classes.join(" ");
+        else el.removeAttribute("class");
+      }
     }
-    return out;
+
+    for (const link of fragment.querySelectorAll("a")) {
+      if (!isSafeUrl(link.getAttribute("href"))) link.removeAttribute("href");
+      if (link.getAttribute("target") === "_blank") link.setAttribute("rel", "noopener noreferrer");
+      else link.removeAttribute("target");
+    }
+
+    for (const image of fragment.querySelectorAll("img")) {
+      if (!isSafeUrl(image.getAttribute("src"), "image")) image.removeAttribute("src");
+      if (!/^(left|center|right)$/.test(image.getAttribute("data-align") ?? "")) {
+        image.removeAttribute("data-align");
+      }
+      for (const name of ["width", "height"]) {
+        if (!/^\d+(\.\d+)?(%|px)?$/.test(image.getAttribute(name) ?? "")) {
+          image.removeAttribute(name);
+        }
+      }
+    }
+
+    return doc.adoptNode(fragment);
   };
 }
 

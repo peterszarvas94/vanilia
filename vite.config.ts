@@ -9,11 +9,13 @@ export default defineConfig({
     platform: "browser",
     // Bundle Squire's unminified build so the output stays readable
     alias: { "squire-rte": "squire-rte/dist/squire-raw.mjs" },
-    deps: { onlyBundle: ["squire-rte"] },
-    banner: "/*! Vanilia | includes Squire, MIT License, Copyright (c) 2011-2023 Neil Jenkins */",
+    deps: { onlyBundle: ["squire-rte", "dompurify"], alwaysBundle: ["dompurify"] },
+    banner:
+      "/*! Vanilia | includes Squire (MIT) and DOMPurify (Apache-2.0) | see accompanying licenses */",
     copy: [
       { from: "src/styles/editor.css", rename: "vanilia-editor.css" },
       { from: "node_modules/squire-rte/LICENSE", rename: "SQUIRE-LICENSE.txt" },
+      { from: "node_modules/dompurify/LICENSE", rename: "DOMPURIFY-LICENSE.txt" },
     ],
   },
   lint: {
