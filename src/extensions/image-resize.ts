@@ -1,10 +1,10 @@
-import type Squire from "squire-rte";
+import type { PluginContext } from "../plugins.js";
 import { icon, type IconRenderer } from "../icons.js";
 import { isSafeUrl } from "../sanitizer.js";
 import { defaultTranslate, type Translate } from "../labels.js";
 
 /**
- * Custom TipTap-style Image Resize, Alignment, Alt-Text & Upload extension for Squire.
+ * Image resize, alignment, alt text and uploads for the image plugin.
  *
  * Keeps all selection handles, live dimension badge, and floating toolbar OUTSIDE
  * the `contenteditable` root so `getHTML()` stays 100% clean.
@@ -27,8 +27,10 @@ export type ImageAlign = "left" | "center" | "right";
 /** Uploads an image file and resolves to its public URL. */
 export type UploadHandler = (file: File) => Promise<string>;
 
-export interface ImageResizeOptions {
-  squire: Squire;
+interface ImageResizeOptions extends Pick<
+  PluginContext,
+  "saveUndoState" | "focusSurface" | "setSelection" | "insertImage" | "onImagePaste" | "onHTMLPaste"
+> {
   /** The editable element containing the images. */
   surface: HTMLElement;
   /** Where the selection box is mounted. */
@@ -84,9 +86,13 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
-/** Image resize handles, alignment, alt text and uploads, for a bare Squire instance. Returns `{ insertImageUrl, selectImage, destroy, ... }`. */
 export function createImageResizeExtension({
-  squire,
+  saveUndoState,
+  focusSurface,
+  setSelection,
+  insertImage,
+  onImagePaste,
+  onHTMLPaste,
   surface,
   overlayHost,
   editorToolbar,
@@ -100,11 +106,6 @@ export function createImageResizeExtension({
   canInsertImages = () => true,
   withInternalFocus = (fn) => fn(),
 }: ImageResizeOptions): ImageResizeExtension {
-  // Disable Squire's built-in DOM-polluting image resizer cleanly
-  if (squire._imageResizer && typeof squire._imageResizer.destroy === "function") {
-    squire._imageResizer.destroy();
-  }
-
   let selectedImg: HTMLImageElement | null = null;
   let dragState: DragState | null = null;
   let altEditing = false;
@@ -158,7 +159,7 @@ export function createImageResizeExtension({
       const input = toolbar.querySelector<HTMLInputElement>("input")!;
       const saveAlt = () => {
         if (!selectedImg || !isEditable()) return;
-        squire.saveUndoState();
+        saveUndoState();
         const val = input.value.trim();
         if (val) selectedImg.setAttribute("alt", val);
         else selectedImg.removeAttribute("alt");
@@ -166,7 +167,7 @@ export function createImageResizeExtension({
           altEditing = false;
           renderToolbar();
           positionOverlay();
-          squire.focus();
+          focusSurface();
         });
         onChange?.();
       };
@@ -175,7 +176,7 @@ export function createImageResizeExtension({
           altEditing = false;
           renderToolbar();
           positionOverlay();
-          squire.focus();
+          focusSurface();
         });
       };
       toolbar.querySelector('[data-action="save-alt"]')!.addEventListener("click", saveAlt);
@@ -248,7 +249,7 @@ export function createImageResizeExtension({
 
   function applyWidth(widthValue: string) {
     if (!selectedImg || !isEditable()) return;
-    squire.saveUndoState();
+    saveUndoState();
     selectedImg.style.width = widthValue;
     selectedImg.style.height = "auto";
     selectedImg.removeAttribute("width");
@@ -260,7 +261,7 @@ export function createImageResizeExtension({
 
   function applyAlignment(align: ImageAlign) {
     if (!selectedImg || !isEditable()) return;
-    squire.saveUndoState();
+    saveUndoState();
     selectedImg.setAttribute("data-align", align);
     selectedImg.style.display = "block";
     if (align === "center") {
@@ -281,7 +282,7 @@ export function createImageResizeExtension({
   function deleteSelectedImage() {
     if (!selectedImg || !isEditable()) return;
     const img = selectedImg;
-    squire.saveUndoState();
+    saveUndoState();
     const parent = img.parentNode;
     deselect();
     img.remove();
@@ -294,7 +295,7 @@ export function createImageResizeExtension({
     ) {
       parent.appendChild(document.createElement("br"));
     }
-    squire.focus();
+    focusSurface();
     onChange?.();
   }
 
@@ -392,8 +393,8 @@ export function createImageResizeExtension({
         ? selectedImg.naturalWidth / selectedImg.naturalHeight
         : imgRect.width / (imgRect.height || 1);
 
-    // Record pre-resize state in Squire's undo stack so Ctrl+Z reverts the resize
-    squire.saveUndoState();
+    // Record pre-resize state so Ctrl+Z reverts the resize.
+    saveUndoState();
 
     dragState = {
       handle,
@@ -525,7 +526,7 @@ export function createImageResizeExtension({
     if (e.key === "Escape") {
       e.preventDefault();
       deselect();
-      squire.focus();
+      focusSurface();
     } else if (e.key === "Backspace" || e.key === "Delete") {
       e.preventDefault();
       deleteSelectedImage();
@@ -537,7 +538,8 @@ export function createImageResizeExtension({
       else range.setStartAfter(img);
       range.collapse(true);
       deselect();
-      squire.setSelection(range).focus();
+      setSelection(range);
+      focusSurface();
     }
   }
 
@@ -555,10 +557,10 @@ export function createImageResizeExtension({
         return null;
       }
       if (!src || !isSafeUrl(src, "image")) {
-        throw new Error("Image URL rejected by sanitizer");
+        throw new Error("Invalid image URL");
       }
       const alt = (file.name || "").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
-      const img = squire.insertImage(src, { alt, style: "width: 75%; height: auto;" });
+      const img = insertImage(src, { alt, style: "width: 75%; height: auto;" });
       onStatus?.("");
       onChange?.();
       if (img) {
@@ -578,7 +580,7 @@ export function createImageResizeExtension({
 
   function insertImageUrl(url: string, alt = ""): HTMLImageElement | null {
     if (destroyed || !isEditable() || !isSafeUrl(url, "image")) return null;
-    const img = squire.insertImage(url.trim(), {
+    const img = insertImage(url.trim(), {
       alt: alt.trim(),
       style: "width: 75%; height: auto;",
     });
@@ -591,27 +593,15 @@ export function createImageResizeExtension({
     return img;
   }
 
-  function onPasteImage(e: Event) {
+  const stopImagePaste = onImagePaste((file) => {
     if (!isEditable() || !canInsertImages()) return;
-    const items = (e as CustomEvent<{ clipboardData?: DataTransfer }>).detail?.clipboardData?.items;
-    if (!items) return;
-    for (const item of items) {
-      if (item.type && item.type.startsWith("image/")) {
-        const file = item.getAsFile();
-        if (file) {
-          void insertImageFile(file);
-          return;
-        }
-      }
-    }
-  }
+    void insertImageFile(file);
+  });
 
-  function onWillPaste(e: Event) {
+  const stopHTMLPaste = onHTMLPaste((fragment) => {
     if (canInsertImages()) return;
-    const fragment = (e as CustomEvent<{ fragment?: DocumentFragment }>).detail?.fragment;
-    if (!fragment) return;
     for (const img of fragment.querySelectorAll("img")) img.remove();
-  }
+  });
 
   function onDragOver(e: DragEvent) {
     if (!isEditable() || !canInsertImages() || !e.dataTransfer?.types?.includes("Files")) return;
@@ -653,8 +643,6 @@ export function createImageResizeExtension({
   surface.addEventListener("dragover", onDragOver);
   surface.addEventListener("dragleave", onDragLeave);
   surface.addEventListener("drop", onDrop);
-  squire.addEventListener("pasteImage", onPasteImage);
-  squire.addEventListener("willPaste", onWillPaste);
   document.addEventListener("pointerdown", onDocPointerDown, true);
   document.addEventListener("keydown", onDocKeyDown, true);
   window.addEventListener("scroll", onViewportChange, true);
@@ -686,8 +674,8 @@ export function createImageResizeExtension({
       surface.removeEventListener("dragover", onDragOver);
       surface.removeEventListener("dragleave", onDragLeave);
       surface.removeEventListener("drop", onDrop);
-      squire.removeEventListener("pasteImage", onPasteImage);
-      squire.removeEventListener("willPaste", onWillPaste);
+      stopImagePaste();
+      stopHTMLPaste();
       document.removeEventListener("pointerdown", onDocPointerDown, true);
       document.removeEventListener("keydown", onDocKeyDown, true);
       window.removeEventListener("scroll", onViewportChange, true);

@@ -8,7 +8,6 @@ const API = ["setup", "VaniliaEditorElement", "defaults", "names", "formatShortc
 test("dist/vanilia-editor.js is one self-contained module with only a default export", () => {
   const js = read("vanilia-editor.js");
   expect(js).not.toMatch(/^import\s/m);
-  expect(js).toMatch(/var Squire = class/);
   expect(js).toMatch(/customElements\.define\("vanilia-editor"/);
   expect(js).not.toMatch(/<form\b[^>]*class="ve-/);
   expect(js.match(/^export .*/gm)).toEqual(["export { vanilia as default };"]);
@@ -19,6 +18,7 @@ test("dist/vanilia-editor.js is one self-contained module with only a default ex
 test("dist ships types, the stylesheet and Squire's license", () => {
   const dts = read("vanilia-editor.d.ts");
   expect(dts).toMatch(/declare class VaniliaEditorElement/);
+  expect(dts).not.toContain("squire-rte");
   for (const member of ["readOnly", "willValidate", "labels", "setCustomValidity", "setup"]) {
     expect(dts).toMatch(new RegExp(`\\b${member}\\b`));
   }

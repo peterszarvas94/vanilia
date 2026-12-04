@@ -7,23 +7,18 @@ export default defineConfig({
     format: { esm: {}, iife: { dts: false } },
     globalName: "Vanilia",
     platform: "browser",
-    // Bundle Squire's unminified build so the output stays readable
-    alias: { "squire-rte": "squire-rte/dist/squire-raw.mjs" },
-    deps: { onlyBundle: ["squire-rte", "dompurify"], alwaysBundle: ["dompurify"] },
-    banner:
-      "/*! Vanilia | includes Squire (MIT) and DOMPurify (Apache-2.0) | see accompanying licenses */",
+    banner: "/*! Vanilia | includes Squire (MIT) | see accompanying licenses */",
     copy: [
       { from: "src/styles/editor.css", rename: "vanilia-editor.css" },
-      { from: "node_modules/squire-rte/LICENSE", rename: "SQUIRE-LICENSE.txt" },
-      { from: "node_modules/dompurify/LICENSE", rename: "DOMPURIFY-LICENSE.txt" },
+      { from: "src/engine/upstream/LICENSE", rename: "SQUIRE-LICENSE.txt" },
     ],
   },
   lint: {
-    ignorePatterns: ["dist/**", "static/vendor/**"],
+    ignorePatterns: ["dist/**", "static/vendor/**", "src/engine/upstream/**"],
     options: { typeAware: true, typeCheck: true },
   },
   fmt: {
     // templates/ are Go templates, not plain HTML
-    ignorePatterns: ["dist/**", "static/vendor/**", "templates/**"],
+    ignorePatterns: ["dist/**", "static/vendor/**", "templates/**", "src/engine/upstream/**"],
   },
 });

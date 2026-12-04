@@ -1,15 +1,22 @@
-import Squire from "squire-rte";
+import { Squire as EditingEngine } from "./engine/upstream/Editor.js";
 import { icon, mergeIcons } from "./icons.js";
 import { applySetup, createLayer, onSetupChange, type VaniliaSetup } from "./setup.js";
-import { createSanitizeToDOMFragment, formatHTML, normalizeExportHTML } from "./sanitizer.js";
 import {
+  formatHTML,
+  isSafeUrl,
+  normalizeExportHTML,
+  sanitizeToDOMFragment,
+  supportsRichHTML,
+} from "./sanitizer.js";
+import {
+  execCommand,
   getActiveState,
   isActive,
   type ActiveState,
-  type Command,
+  type EditingCommand,
   type FormatName,
-} from "./extensions/formatting.js";
-import type { HeadingLevel } from "./extensions/headings.js";
+} from "./engine/formatting.js";
+import type { HeadingLevel } from "./engine/headings.js";
 import type { UploadHandler } from "./extensions/image-resize.js";
 import {
   applyLabels,
@@ -69,9 +76,9 @@ registerBuiltinPlugins([
 ]);
 
 /** Commands accepted by `editor.exec()`: formatting commands plus the link, image and find UIs. */
-export type EditorCommand = Command | "link" | "image" | "find";
+export type EditorCommand = EditingCommand | "makeLink" | "removeLink" | "link" | "image" | "find";
 
-type KeyHandler = (squire: Squire, event: KeyboardEvent, range: Range) => void;
+type KeyHandler = (event: KeyboardEvent, range: Range) => void;
 
 /** Internal form/input events stopped at the Light DOM boundary so only normalized host events escape. */
 const INTERNAL_EVENTS = ["input", "change", "beforeinput", "submit", "invalid"] as const;
@@ -201,7 +208,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   #unsubscribers: (() => void)[] = [];
 
   #internals: ElementInternals;
-  #squire: Squire | null = null;
+  #squire: EditingEngine | null = null;
 
   // ---- Plugins ----
   #pluginInstances = new Map<string, { plugin: VaniliaPlugin; api: unknown; destroy(): void }>();
@@ -210,9 +217,6 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   #pluginShortcuts = new Map<string, Shortcut[]>();
   #syncingPlugins = false;
   #pluginSyncQueued = false;
-  #sanitizeFn: (html: string, editor?: Squire) => DocumentFragment = createSanitizeToDOMFragment(
-    [],
-  );
 
   #beforeExecHandlers = new Set<(command: string, arg?: unknown) => boolean | void>();
   #editingKeys = new Set<{ shortcut: Shortcut; handler: KeyHandler }>();
@@ -328,14 +332,6 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   set theme(scheme: ColorScheme | null | undefined) {
     if (scheme === "light" || scheme === "dark") this.setAttribute("theme", scheme);
     else this.removeAttribute("theme");
-  }
-
-  /**
-   * The underlying [Squire](https://github.com/fastmail/Squire#api) instance, for anything the API doesn't cover. `null` until the editor is connected.
-   * @squire
-   */
-  get squire(): Squire | null {
-    return this.#squire;
   }
 
   /** The associated form, or `null`. Use the [`form` attribute](/docs/attributes#attr-form) to associate the editor by form ID. See [Forms](/docs/forms#submitting). */
@@ -874,12 +870,10 @@ export class VaniliaEditorElement extends BaseHTMLElement {
 
   #initEditor() {
     const surface = this.#surface!;
-    const squire = new Squire(surface, {
-      blockTag: "P",
-      addLinks: false,
-      sanitizeToDOMFragment: (html, editor) => this.#sanitizeFn(html, editor),
+    const squire = new EditingEngine(surface, {
+      sanitizeToDOMFragment: (html) => sanitizeToDOMFragment(html, surface.ownerDocument),
+      supportsRichHTML,
     });
-    squire._imageResizer.destroy();
     this.#squire = squire;
 
     const onEditorMutate = () => this.#afterChange();
@@ -989,12 +983,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     }
     if (this.#squire !== squire) return;
 
-    // Rebuild the sanitizer from the active plugins' rules.
-    const rules = [...enabled.values()]
-      .map((plugin) => plugin.sanitize)
-      .filter((r): r is NonNullable<typeof r> => Boolean(r));
-    this.#sanitizeFn = createSanitizeToDOMFragment(rules);
-    squire._config.addLinks = enabled.has("link");
+    squire.setAutoLink(enabled.has("link"));
     const applyResources = (plugins: Iterable<VaniliaPlugin>) => {
       this.#pluginIcons.clear();
       this.#pluginLabels.clear();
@@ -1015,12 +1004,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       }
     }
 
-    this.#sanitizeFn = createSanitizeToDOMFragment(
-      [...this.#pluginInstances.values()].flatMap(({ plugin }) =>
-        plugin.sanitize ? [plugin.sanitize] : [],
-      ),
-    );
-    squire._config.addLinks = this.#pluginInstances.has("link");
+    squire.setAutoLink(this.#pluginInstances.has("link"));
     applyResources([...this.#pluginInstances.values()].map(({ plugin }) => plugin));
 
     // Rebuild button, command and shortcut maps from the active plugins.
@@ -1043,6 +1027,8 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   }
 
   #mountPlugin(plugin: VaniliaPlugin) {
+    const engine = this.#squire!;
+    const surface = this.#surface!;
     const subs: (() => void)[] = [];
     const controller = new AbortController();
     const subscribe = <T>(set: Set<T>, handler: T): (() => void) => {
@@ -1051,27 +1037,83 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       subs.push(unsubscribe);
       return unsubscribe;
     };
+    const listen = (type: string, handler: (event: Event) => void) => {
+      engine.addEventListener(type, handler);
+      const unsubscribe = () => {
+        engine.removeEventListener(type, handler);
+      };
+      subs.push(unsubscribe);
+      return unsubscribe;
+    };
+    const isEditable = () => !controller.signal.aborted && !this.#isDisabled() && !this.readOnly;
 
     const ctx: PluginContext = {
       editor: this,
-      squire: this.#squire!,
       root: this.#root!,
-      surface: this.#surface!,
+      surface,
       overlayHost: this.#overlayHost!,
       toolbar: this.#toolbar!,
       barSlot: this.#findSlot!,
       signal: controller.signal,
-      sanitizeHTML: (html) => this.#sanitizeFn(html, this.#squire ?? undefined),
+      sanitizeHTML: (html) => sanitizeToDOMFragment(html, surface.ownerDocument),
+      runEditingCommand: (command) => {
+        if (!isEditable()) return;
+        execCommand(engine, command);
+        this.#afterChange();
+      },
+      changeListLevel: (direction, range) => {
+        if (!isEditable() || !surface.contains(range.commonAncestorContainer)) return;
+        if (direction === "indent") engine.increaseListLevel(range);
+        else engine.decreaseListLevel(range);
+        this.#afterChange();
+      },
+      saveUndoState: () => {
+        if (isEditable()) engine.saveUndoState();
+      },
+      insertImage: (src, { alt, style } = {}) => {
+        if (!isEditable() || !isSafeUrl(src, "image")) return null;
+        const attrs: Record<string, string> = {};
+        if (alt !== undefined) attrs.alt = alt;
+        if (style !== undefined) attrs.style = style;
+        return engine.insertImage(src, attrs);
+      },
+      makeLink: (href, { target, rel } = {}) => {
+        if (!isEditable() || !isSafeUrl(href, "link")) return;
+        const attrs: Record<string, string> = {};
+        if (target) attrs.target = target;
+        if (rel) attrs.rel = rel;
+        engine.makeLink(href, attrs);
+        this.#afterChange();
+      },
+      removeLink: () => {
+        if (!isEditable()) return;
+        engine.removeLink();
+        this.#afterChange();
+      },
+      onHTMLPaste: (handler) =>
+        listen("willPaste", (event) => {
+          const { fragment } = (event as CustomEvent<{ fragment?: DocumentFragment }>).detail;
+          if (fragment && !event.defaultPrevented && handler(fragment) === false) {
+            event.preventDefault();
+          }
+        }),
+      onImagePaste: (handler) =>
+        listen("pasteImage", (event) => {
+          const { clipboardData } = (event as CustomEvent<{ clipboardData: DataTransfer }>).detail;
+          for (const item of clipboardData.items) {
+            if (!item.type.startsWith("image/")) continue;
+            const file = item.getAsFile();
+            if (!file) continue;
+            handler(file);
+            return;
+          }
+        }),
       icon: this.#icon,
       t: this.#t,
-      isEditable: () => !controller.signal.aborted && !this.#isDisabled() && !this.readOnly,
+      isEditable,
       isDisabled: () => controller.signal.aborted || this.#isDisabled(),
       isReadOnly: () => this.readOnly,
-      onEditingKey: (shortcut, handler) =>
-        subscribe(this.#editingKeys, {
-          shortcut,
-          handler: (_squire, event, range) => handler(event, range),
-        }),
+      onEditingKey: (shortcut, handler) => subscribe(this.#editingKeys, { shortcut, handler }),
       withInternalFocus: (fn) => this.#withInternalFocus(fn),
       notifyChange: () => this.#afterChange(),
       syncUI: () => {
@@ -1085,7 +1127,13 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       syncButtons: (container) => this.#syncButtons(container),
       showPopover: (popover, anchor) => this.#showPopoverNearButton(popover, anchor ?? null),
       hidePopover: (popover) => this.#hidePopover(popover),
-      saveSelection: () => this.#squire?.getSelection()?.cloneRange() ?? null,
+      saveSelection: () => engine.getSelection().cloneRange(),
+      setSelection: (range) => {
+        if (surface.contains(range.commonAncestorContainer)) engine.setSelection(range);
+      },
+      focusSurface: () => {
+        engine.focus();
+      },
       restoreSelection: (range) => this.#restoreRange(range),
       onBeforeExec: (handler) => subscribe(this.#beforeExecHandlers, handler),
       onActiveState: (handler) => subscribe(this.#activeStateHandlers, handler),
@@ -1458,7 +1506,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
   #bindShortcuts() {
     const squire = this.#squire;
     if (!squire) return;
-    const block: KeyHandler = (_ed, event) => event.preventDefault();
+    const block: KeyHandler = (event) => event.preventDefault();
     const reset = (key: string) =>
       squire.setKeyHandler(key, NATIVE_EDITING_KEYS.has(key) ? block : null);
     for (const key of this.#boundKeys) reset(key);
@@ -1475,7 +1523,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
         if (globalShortcuts.has(command) || this.#layer.shortcuts.has(command)) continue;
         if (this.#namedButton(command) || this.#pluginCommands.has(command)) continue;
         for (const key of (DEFAULT_SHORTCUTS[command] ?? []).flatMap(squireKeys)) {
-          squire.setKeyHandler(key, (_ed, event) => {
+          squire.setKeyHandler(key, (event) => {
             if (this.#isDisabled() || this.readOnly) return;
             event.preventDefault();
             squire[method]();
@@ -1497,7 +1545,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       const cmd = this.#pluginCommands.get(name);
       if (!button && !cmd) continue;
       for (const key of shortcuts.flatMap(squireKeys)) {
-        squire.setKeyHandler(key, (_ed, event) => {
+        squire.setKeyHandler(key, (event) => {
           if (this.#isDisabled() || (this.readOnly && !this.#allowsReadOnly(name))) return;
           if (cmd?.onShortcut && this.#safeCommand(cmd, "isEnabled") === false) return;
           event.preventDefault();

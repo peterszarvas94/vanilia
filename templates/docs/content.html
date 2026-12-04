@@ -57,4 +57,5 @@ editor.insertHTML("<p><strong>Note:</strong> edits are saved automatically.</p>"
 </p>
 {{template "code" `<article class="ve-prose">{{ .Body }}</article>`}}
 <p>Sanitize the HTML on the server before you store or render it. See <a href="{{.BasePath}}/docs/sanitize">Sanitizing on the server</a>.</p>
+<p>Loading saved HTML keeps formatting allowed by the browser’s sanitizer. Inline styles, such as a custom image width, may be dropped. Browsers without the HTML Sanitizer API load the text only.</p>
 {{end}}

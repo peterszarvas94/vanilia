@@ -9,13 +9,13 @@
  * key is a letter, a digit, or a `KeyboardEvent.key` name such as `[`, `Enter` or `F2`.
  */
 
-import type { Command } from "./extensions/formatting.js";
+import type { EditorCommand } from "./vanilia-editor.js";
 
 /** A key combination like `"Mod+Shift+X"`. */
 export type Shortcut = string;
 
 /** A command that can have a shortcut: the `exec()` commands plus the link, image and find UIs. */
-export type ShortcutName = Command | "link" | "image" | "find";
+export type ShortcutName = EditorCommand;
 
 type ShortcutValue = Shortcut | readonly Shortcut[] | null | undefined;
 

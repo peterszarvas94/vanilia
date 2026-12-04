@@ -1,4 +1,4 @@
-import type Squire from "squire-rte";
+import type { PluginContext } from "../plugins.js";
 import type { Translate } from "../labels.js";
 
 const INTERNAL_EVENTS = ["input", "change", "beforeinput", "submit", "invalid"] as const;
@@ -8,10 +8,11 @@ export function createMobileFullscreenExtension({
   host,
   root,
   surface,
-  squire,
+  saveSelection,
+  setSelection,
+  focusSurface,
   t,
   getHTML,
-  sanitizeHTML,
   withInternalFocus = (fn) => fn(),
   onClose,
   isDisabled,
@@ -20,15 +21,13 @@ export function createMobileFullscreenExtension({
   host: HTMLElement;
   root: HTMLElement;
   surface: HTMLElement;
-  squire: Squire;
   t: Translate;
   getHTML: () => string;
-  sanitizeHTML: (html: string) => DocumentFragment;
   withInternalFocus?: <T>(fn: () => T) => T;
   onClose?: () => void;
   isDisabled?: () => boolean;
   isReadOnly?: () => boolean;
-}) {
+} & Pick<PluginContext, "saveSelection" | "setSelection" | "focusSurface">) {
   const mobile = window.matchMedia("(width < 640px) and (pointer: coarse)");
   const dialog = document.createElement("dialog");
   dialog.className = "ve-fullscreen";
@@ -89,7 +88,8 @@ export function createMobileFullscreenExtension({
   }
 
   function bookmark() {
-    const range = squire.getSelection();
+    const range = saveSelection();
+    if (!range) return () => {};
     // Ranges are live: even cloneRange() retargets its endpoints when an
     // ancestor is reparented. Keep the actual nodes and offsets instead.
     const { startContainer, startOffset, endContainer, endOffset } = range;
@@ -98,7 +98,7 @@ export function createMobileFullscreenExtension({
       const restored = document.createRange();
       restored.setStart(startContainer, startOffset);
       restored.setEnd(endContainer, endOffset);
-      squire.setSelection(restored);
+      setSelection(restored);
     };
   }
 
@@ -120,7 +120,9 @@ export function createMobileFullscreenExtension({
       if (html !== previewHTML || placeholder !== previewPlaceholder) {
         previewHTML = html;
         previewPlaceholder = placeholder;
-        const fragment = sanitizeHTML(html);
+        // The live surface already contains the editor's approved nodes.
+        const fragment = surface.ownerDocument.createDocumentFragment();
+        for (const node of surface.childNodes) fragment.appendChild(node.cloneNode(true));
         // This is static prose, not another editing surface or link destination.
         // Keep links styled as text, but never focusable or navigable.
         for (const link of fragment.querySelectorAll("a")) link.removeAttribute("href");
@@ -147,13 +149,13 @@ export function createMobileFullscreenExtension({
       const restoreSelection = bookmark();
       slot = document.createComment("editor");
       root.before(slot);
-      // Moving a plain container keeps the Squire instance and host's form owner.
+      // Moving a plain container keeps the engine and host's form owner.
       dialog.append(root);
       dialog.showModal();
       position();
       refresh();
       restoreSelection();
-      squire.focus();
+      focusSurface();
     });
     requestAnimationFrame(syncToolbarScroll);
     viewport?.addEventListener("resize", position);
@@ -239,7 +241,7 @@ export function createMobileFullscreenExtension({
     focus() {
       if (!enabled()) return false;
       open();
-      squire.focus();
+      focusSurface();
       return true;
     },
     open,

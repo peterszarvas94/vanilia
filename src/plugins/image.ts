@@ -1,11 +1,11 @@
 /**
  * Built-in Image plugin: insert popover, file picker, upload (via `upload-url` or a JS
  * handler), paste & drag-drop, TipTap-style resize handles, width presets, alignment,
- * alt-text editing, footer image count, and `IMG`/`FIGURE` sanitizer rules.
+ * alt-text editing and footer image count.
  */
 import { applyLabels } from "../labels.js";
 import type { VaniliaPlugin } from "../plugins.js";
-import { IMAGE_SANITIZE, isSafeUrl } from "../sanitizer.js";
+import { isSafeUrl } from "../sanitizer.js";
 import {
   createImageResizeExtension,
   type ImageAlign,
@@ -69,7 +69,6 @@ export function imagePlugin(): VaniliaPlugin<ImagePluginApi> {
   return {
     name: "image",
     defaultEnabled: true,
-    sanitize: IMAGE_SANITIZE,
     buttons: {
       image: {
         label: "image",
@@ -80,7 +79,7 @@ export function imagePlugin(): VaniliaPlugin<ImagePluginApi> {
       },
     },
     setup(ctx) {
-      const { editor, squire, surface, root, toolbar } = ctx;
+      const { editor, surface, root, toolbar } = ctx;
 
       let uploadOverride: UploadHandler | null = null;
       let savedRange: Range | null = null;
@@ -93,7 +92,12 @@ export function imagePlugin(): VaniliaPlugin<ImagePluginApi> {
       };
 
       const extension = createImageResizeExtension({
-        squire,
+        saveUndoState: ctx.saveUndoState,
+        focusSurface: ctx.focusSurface,
+        setSelection: ctx.setSelection,
+        insertImage: ctx.insertImage,
+        onImagePaste: ctx.onImagePaste,
+        onHTMLPaste: ctx.onHTMLPaste,
         surface,
         overlayHost: ctx.overlayHost,
         editorToolbar: toolbar,
@@ -220,7 +224,7 @@ export function imagePlugin(): VaniliaPlugin<ImagePluginApi> {
 
       // A single image alone in its block aligns the image itself rather than the text.
       const findImageOnlyBlock = (): HTMLImageElement | null => {
-        const node = squire.getSelection()?.commonAncestorContainer;
+        const node = ctx.saveSelection()?.commonAncestorContainer;
         const el = node instanceof Element ? node : node?.parentElement;
         const block = el?.closest("p, div, figure");
         if (!block || block === surface || !surface.contains(block)) return null;

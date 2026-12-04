@@ -4,7 +4,7 @@
  */
 import { applyLabels } from "../labels.js";
 import type { VaniliaPlugin } from "../plugins.js";
-import { isSafeUrl, LINK_SANITIZE } from "../sanitizer.js";
+import { isSafeUrl } from "../sanitizer.js";
 
 export interface LinkPluginOptions {
   /** Link `target` attribute applied on creation (default: `"_blank"`). */
@@ -38,7 +38,6 @@ export function linkPlugin(options: LinkPluginOptions = {}): VaniliaPlugin<LinkP
   return {
     name: "link",
     defaultEnabled: true,
-    sanitize: LINK_SANITIZE,
     shortcuts: {
       link: ["Mod+K"],
     },
@@ -47,7 +46,7 @@ export function linkPlugin(options: LinkPluginOptions = {}): VaniliaPlugin<LinkP
         label: "link",
         icon: "link",
         isActive(editor) {
-          return Boolean(editor.squire?.hasFormat("A"));
+          return editor.isActive("link");
         },
         run(editor) {
           editor.getPlugin("link")?.openPopover();
@@ -67,7 +66,7 @@ export function linkPlugin(options: LinkPluginOptions = {}): VaniliaPlugin<LinkP
       },
     },
     setup(ctx) {
-      const { squire, surface, root, toolbar } = ctx;
+      const { surface, root, toolbar } = ctx;
 
       let savedRange: Range | null = null;
       let linkRange: Range | null = null;
@@ -100,7 +99,7 @@ export function linkPlugin(options: LinkPluginOptions = {}): VaniliaPlugin<LinkP
       const removeLinkBtn = linkPopover.querySelector<HTMLButtonElement>("[data-remove-link]")!;
 
       function getSelectedLink(): HTMLAnchorElement | null {
-        const node = squire.getSelection()?.commonAncestorContainer;
+        const node = ctx.saveSelection()?.commonAncestorContainer;
         const el = node instanceof Element ? node : node?.parentElement;
         const anchor = el?.closest("a");
         return anchor && surface.contains(anchor) ? anchor : null;
@@ -112,7 +111,8 @@ export function linkPlugin(options: LinkPluginOptions = {}): VaniliaPlugin<LinkP
         if (range) {
           savedRange = null;
           try {
-            squire.setSelection(range).focus();
+            ctx.setSelection(range);
+            ctx.focusSurface();
             return;
           } catch {
             // Link is gone: fall back to savedRange
@@ -126,24 +126,19 @@ export function linkPlugin(options: LinkPluginOptions = {}): VaniliaPlugin<LinkP
         if (!ctx.isEditable()) return;
         const href = url.trim();
         if (!href || !isSafeUrl(href, "link")) return;
-        const attrs: Record<string, string> = {};
-        if (target) attrs.target = target;
-        if (rel) attrs.rel = rel;
-        squire.makeLink(href, attrs);
-        ctx.notifyChange();
+        ctx.makeLink(href, { target, rel });
       }
 
       function removeLink() {
         if (!ctx.isEditable()) return;
-        squire.removeLink();
-        ctx.notifyChange();
+        ctx.removeLink();
       }
 
       function closeLinkPopoverOutside(anchor: HTMLAnchorElement) {
         stopOutsideClose?.();
         const onSelectionChange = () => {
           if (linkPopover.contains(document.activeElement)) return;
-          const node = squire.getSelection()?.startContainer;
+          const node = ctx.saveSelection()?.startContainer;
           if (!node || !anchor.isConnected || !anchor.contains(node)) {
             ctx.hidePopover(linkPopover);
           }
@@ -168,8 +163,8 @@ export function linkPlugin(options: LinkPluginOptions = {}): VaniliaPlugin<LinkP
       }: { anchor?: HTMLAnchorElement; focus?: boolean } = {}) {
         if (!ctx.isEditable()) return;
         stopOutsideClose?.();
-        const selection = squire.getSelection();
-        savedRange = focus ? selection?.cloneRange() || null : null;
+        const selection = ctx.saveSelection();
+        savedRange = focus ? selection : null;
 
         const link = anchor ?? getSelectedLink();
         linkRange = null;

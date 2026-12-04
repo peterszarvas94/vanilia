@@ -1,6 +1,6 @@
 {
   "name": "vanilia-editor",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Drop-in rich text editor web component built on Squire",
   "keywords": [
     "custom-element",
@@ -43,13 +43,9 @@
     "release:prepare": "sh scripts/prepare-release.sh",
     "test": "vp test run"
   },
-  "dependencies": {
-    "dompurify": "^3.5.1"
-  },
   "devDependencies": {
     "@custom-elements-manifest/analyzer": "0.11.0",
     "@types/node": "26.6.6",
-    "squire-rte": "2.4.11",
     "typescript": "7.0.2",
     "vite-plus": "1.5.0"
   },

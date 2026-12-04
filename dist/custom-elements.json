@@ -291,16 +291,6 @@
             },
             {
               "kind": "field",
-              "name": "squire",
-              "type": {
-                "text": "Squire | null"
-              },
-              "description": "The underlying [Squire](https://github.com/fastmail/Squire#api) instance, for anything the API doesn't cover. `null` until the editor is connected.",
-              "readonly": true,
-              "squire": true
-            },
-            {
-              "kind": "field",
               "name": "form",
               "type": {
                 "text": "HTMLFormElement | null"
@@ -1538,12 +1528,33 @@
               "optional": true
             }
           ],
-          "description": "Whether a URL is safe to keep in an `href` (`\"link\"`) or `src` (`\"image\"`)."
+          "description": "Whether a URL is safe to use in an `href` (`\"link\"`) or `src` (`\"image\"`)."
         },
         {
-          "kind": "variable",
+          "kind": "function",
           "name": "vanilia.sanitizeToDOMFragment",
-          "description": "Sanitize HTML into a fragment, as the editor does with pasted content. Parsing never runs scripts or loads images. Also works as Squire's `sanitizeToDOMFragment` option."
+          "return": {
+            "type": {
+              "text": "DocumentFragment"
+            }
+          },
+          "parameters": [
+            {
+              "name": "html",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "name": "doc",
+              "default": "document",
+              "type": {
+                "text": "Document"
+              },
+              "optional": true
+            }
+          ],
+          "description": "Use the browser's HTML sanitizer, or return newly created paragraphs of plain text."
         },
         {
           "kind": "function",
@@ -1562,60 +1573,6 @@
             }
           ],
           "description": "Clean HTML the way `getHTML()` does: `<b>` and `<i>` become `<strong>` and `<em>`, and editor-only attributes are removed."
-        },
-        {
-          "kind": "function",
-          "name": "vanilia.createImageResizeExtension",
-          "return": {
-            "type": {
-              "text": "ImageResizeExtension"
-            }
-          },
-          "parameters": [
-            {
-              "name": "options",
-              "type": {
-                "text": "ImageResizeOptions"
-              }
-            }
-          ],
-          "description": "Image resize handles, alignment, alt text and uploads, for a bare Squire instance. Returns `{ insertImageUrl, selectImage, destroy, ... }`."
-        },
-        {
-          "kind": "function",
-          "name": "vanilia.createBubbleMenuExtension",
-          "return": {
-            "type": {
-              "text": "BubbleMenuExtension"
-            }
-          },
-          "parameters": [
-            {
-              "name": "options",
-              "type": {
-                "text": "BubbleMenuOptions"
-              }
-            }
-          ],
-          "description": "The selection menu, for a bare Squire instance: a popover anchored to the selected text. Returns `{ refresh, destroy, ... }`."
-        },
-        {
-          "kind": "function",
-          "name": "vanilia.createFindReplaceExtension",
-          "return": {
-            "type": {
-              "text": "FindReplaceExtension"
-            }
-          },
-          "parameters": [
-            {
-              "name": "options",
-              "type": {
-                "text": "FindReplaceOptions"
-              }
-            }
-          ],
-          "description": "Find & replace with CSS highlights, for a bare Squire instance. Returns `{ open, close, toggle, destroy, ... }`."
         }
       ],
       "exports": [
