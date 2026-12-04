@@ -1,0 +1,99 @@
+{{define "doc/api"}}{{$base := .BasePath}}{{$api := api}}
+<p>
+  The editor instance, the <code>vanilia</code> object, and the built-in plugin APIs.
+  Configuring in HTML? See the <a href="{{$base}}/docs/attributes">Attribute Reference</a>.
+</p>
+<ul>
+  <li><a href="#editor">Editor</a>: <a href="#properties">properties</a>, <a href="#methods">methods</a>, <a href="#events">events</a></li>
+  <li><a href="#vanilia">Package export</a>: <a href="#functions">functions</a>, <a href="#values">defaults and names</a>, <a href="#types">types</a></li>
+  <li><a href="#plugin-apis">Built-in plugin APIs</a></li>
+</ul>
+
+<h2 id="editor">Editor</h2>
+<p>
+  Wait for the element to be defined before calling its methods. Members marked {{template "squire" $base}}
+  pass through to Squire.
+</p>
+{{template "code" `await customElements.whenDefined("vanilia-editor");
+const editor = document.querySelector("vanilia-editor");`}}
+
+<h3 id="properties">Properties</h3>
+<div class="table-wrap ref-wrap" role="region" tabindex="0" aria-labelledby="properties">
+  <table class="ref-table">
+    <thead><tr><th>Property</th><th>Description</th></tr></thead>
+    <tbody>
+      {{range $api.Properties}}
+      <tr id="{{.ID}}">
+        <th scope="row"><code>{{wbr .Name}}</code></th>
+        <td>
+          {{if .Squire}}{{template "squire" $base}} {{end}}{{md $base .Description}}{{template "ref/meta" .}}
+          {{if .Attribute}}<span class="ref-meta">Reflects <a href="{{$base}}/docs/attributes#attr-{{.Attribute}}"><code>{{.Attribute}}</code></a></span>{{end}}
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+
+<h3 id="methods">Methods</h3>
+{{template "ref/callables" callables $base "methods" "Method" $api.Methods}}
+
+<h3 id="events">Events</h3>
+<p>All events bubble. See <a href="{{.BasePath}}/docs/events">Events</a> for the <code>detail</code> object and examples.</p>
+{{template "ref/events" .}}
+
+{{template "ref/vanilia" .}}
+
+<h2 id="plugin-apis">Built-in plugin APIs</h2>
+<p>
+  <a href="#method-getPlugin"><code>editor.getPlugin(name)</code></a> returns a plugin's API, or
+  <code>undefined</code> when it isn't active. See <a href="{{$base}}/docs/plugins">Plugins</a> for configuration.
+</p>
+<ul>
+  {{range $api.Plugins}}<li><a href="#plugin-{{.Name}}"><code>{{.Name}}</code></a></li>{{end}}
+</ul>
+{{range $api.Plugins}}
+  {{$id := printf "plugin-%s" .Name}}
+  <h3 id="{{$id}}"><code>editor.getPlugin("{{.Name}}")</code></h3>
+  {{template "ref/callables" callables $base $id "Method" .Methods}}
+{{end}}
+{{end}}
+
+{{define "ref/callables"}}
+<div class="table-wrap ref-wrap" role="region" tabindex="0" aria-labelledby="{{.Label}}">
+  <table class="ref-table">
+    <thead><tr><th>{{.Column}}</th><th>Description</th></tr></thead>
+    <tbody>
+      {{range .Rows}}
+      <tr id="{{.ID}}">
+        <th scope="row"><code>{{wbr .Name}}</code></th>
+        <td>{{if .Squire}}{{template "squire" $.BasePath}} {{end}}{{md $.BasePath .Description}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}
+
+{{define "ref/meta"}}{{if or .Type .Default .Readonly}}<span class="ref-meta">
+  {{- if .Type}}<span>{{if .SetterType}}Reads as{{else}}Type{{end}} <code>{{.Type}}</code></span>{{end}}
+  {{- if .SetterType}}<span>Accepts <code>{{.SetterType}}</code></span>{{end}}
+  {{- if .Default}}<span>Default <code>{{.Default}}</code></span>{{end}}
+  {{- if .Readonly}}<span>Read-only</span>{{end -}}
+</span>{{end}}{{end}}
+
+{{define "ref/events"}}{{$base := .BasePath}}
+<div class="table-wrap ref-wrap" role="region" tabindex="0" aria-label="Events">
+  <table class="ref-table">
+    <thead><tr><th>Event</th><th>When</th></tr></thead>
+    <tbody>
+      {{range api.Events}}
+      <tr id="event-{{.Name}}">
+        <th scope="row"><code>{{wbr .Name}}</code></th>
+        <td>{{md $base .Description}}{{template "ref/meta" .}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

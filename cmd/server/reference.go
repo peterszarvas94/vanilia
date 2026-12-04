@@ -33,6 +33,7 @@ type cemMember struct {
 	Name        string     `json:"name"`
 	Description string     `json:"description"`
 	Type        *cemType   `json:"type"`
+	SetterType  string     `json:"setterType"`
 	Default     string     `json:"default"`
 	Readonly    bool       `json:"readonly"`
 	Reflects    bool       `json:"reflects"`
@@ -65,6 +66,10 @@ type cemDeclaration struct {
 	Members       []cemMember    `json:"members"`
 	Events        []cemNamed     `json:"events"`
 	CSSProperties []cemNamed     `json:"cssProperties"`
+	PluginAPIs    []struct {
+		Name    string      `json:"name"`
+		Members []cemMember `json:"members"`
+	} `json:"pluginApis"`
 }
 
 type cemManifest struct {
@@ -76,8 +81,11 @@ type cemManifest struct {
 // refRow is one row of a reference table.
 type refRow struct {
 	Name        string // attribute, property, signature, event or CSS property
+	ID          string
 	Property    string // attribute rows: the property it maps to
+	Attribute   string // property rows: the attribute it reflects
 	Type        string
+	SetterType  string
 	Default     string
 	Reflects    bool
 	Readonly    bool
@@ -90,16 +98,21 @@ type apiReference struct {
 	Tag string
 	// Attributes, with the property each maps to
 	Attributes []refRow
-	// Properties without an attribute
 	Properties []refRow
 	Methods    []refRow
 	Events     []refRow
 	CSSProps   []refRow
+	Plugins    []pluginReference
 	// The vanilia object: functions and values
 	Functions []refRow
 	Values    []refRow
 	// Type names the package exports, from dist/vanilia-editor.d.ts
 	Types []string
+}
+
+type pluginReference struct {
+	Name    string
+	Methods []refRow
 }
 
 var reference apiReference
@@ -150,12 +163,10 @@ func loadReference(dist string) (apiReference, error) {
 			case d.CustomElement:
 				ref.addElement(d)
 			case strings.HasPrefix(d.Name, "vanilia."):
-				row := refRow{Name: d.Name, Type: typeText(d.Type), Description: d.Description}
 				if d.Kind == "function" {
-					row.Name = signature(d.Name, d.Parameters, d.Return)
-					ref.Functions = append(ref.Functions, row)
+					ref.Functions = append(ref.Functions, methodRow("", d.cemMember))
 				} else {
-					ref.Values = append(ref.Values, row)
+					ref.Values = append(ref.Values, refRow{ID: d.Name, Name: d.Name, Type: typeText(d.Type), Description: d.Description})
 				}
 			}
 		}
@@ -189,15 +200,14 @@ func (ref *apiReference) addElement(d cemDeclaration) {
 	}
 	for _, m := range d.Members {
 		switch {
-		case m.Kind == "field" && m.Attribute == "":
+		case m.Kind == "field":
 			ref.Properties = append(ref.Properties, refRow{
-				Name: m.Name, Type: typeText(m.Type), Default: m.Default,
+				ID: "prop-" + m.Name, Name: m.Name, Attribute: m.Attribute,
+				Type: typeText(m.Type), SetterType: m.SetterType, Default: m.Default,
 				Readonly: m.Readonly, Squire: m.Squire, Description: m.Description,
 			})
 		case m.Kind == "method":
-			ref.Methods = append(ref.Methods, refRow{
-				Name: signature(m.Name, m.Parameters, m.Return), Squire: m.Squire, Description: m.Description,
-			})
+			ref.Methods = append(ref.Methods, methodRow("method-", m))
 		}
 	}
 	for _, e := range d.Events {
@@ -205,6 +215,20 @@ func (ref *apiReference) addElement(d cemDeclaration) {
 	}
 	for _, p := range d.CSSProperties {
 		ref.CSSProps = append(ref.CSSProps, refRow{Name: p.Name, Default: p.Default, Description: p.Description})
+	}
+	for _, p := range d.PluginAPIs {
+		plugin := pluginReference{Name: p.Name}
+		for _, member := range p.Members {
+			plugin.Methods = append(plugin.Methods, methodRow("plugin-"+p.Name+"-", member))
+		}
+		ref.Plugins = append(ref.Plugins, plugin)
+	}
+}
+
+func methodRow(prefix string, m cemMember) refRow {
+	return refRow{
+		ID: prefix + m.Name, Name: signature(m.Name, m.Parameters, m.Return),
+		Squire: m.Squire, Description: m.Description,
 	}
 }
 
@@ -270,4 +294,10 @@ var referenceFuncs = template.FuncMap{
 	"api": func() apiReference { return reference },
 	"md":  refMarkdown,
 	"wbr": refBreakable,
+	"callables": func(basePath, label, column string, rows []refRow) any {
+		return struct {
+			BasePath, Label, Column string
+			Rows                    []refRow
+		}{basePath, label, column, rows}
+	},
 }

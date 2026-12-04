@@ -71,6 +71,13 @@ editor.setup({ labels: { bold: "Dick" }, theme: { accent: "#0ea5e9" } });`}}
   Each value comes from the editor's own <code>editor.setup()</code>, then <code>vanilia.setup()</code>, then the
   built-in default.
 </p>
+<p>
+  HTML can override individual settings: <a href="{{.BasePath}}/docs/labels"><code>placeholder</code></a>,
+  <a href="{{.BasePath}}/docs/shortcuts"><code>shortcuts="none"</code></a>, and
+  <a href="{{.BasePath}}/docs/plugins"><code>plugins</code></a>.
+  The <a href="{{.BasePath}}/docs/styling#dark-mode"><code>theme</code> attribute</a> picks a color scheme;
+  <code>setup({ theme })</code> sets CSS tokens.
+</p>
 
 <h2 id="options">Options</h2>
 <p>Every option is a map by name. Calls merge, so later calls only change the names they mention.</p>

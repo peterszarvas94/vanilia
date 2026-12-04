@@ -6,12 +6,20 @@ import type { VaniliaPlugin } from "../plugins.js";
 import { createBubbleMenuExtension } from "../extensions/bubble-menu.js";
 import type { ToolbarItem } from "../toolbar.js";
 
-/** Public methods returned by `editor.getPlugin("bubbleMenu")`. */
+/**
+ * Public methods returned by `editor.getPlugin("bubbleMenu")`.
+ * @pluginApi bubbleMenu
+ */
 export interface BubbleMenuPluginApi {
+  /** Override the menu layout until `unsetItems()` is called. */
   setItems(items: readonly ToolbarItem[]): void;
+  /** Restore the layout from `editor.bubbleMenu`. */
   unsetItems(): void;
+  /** Read the current menu layout. */
   getItems(): ToolbarItem[];
+  /** Hide the menu. */
   hide(): void;
+  /** Refresh the menu for the current selection. */
   update(): void;
 }
 

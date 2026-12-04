@@ -6,7 +6,7 @@
 
 <h2 id="layout">Layout</h2>
 <p>
-  The <code>toolbar</code> attribute lists button names in order, with <code>|</code> between groups. Without it,
+  The <a href="{{.BasePath}}/docs/attributes#attr-toolbar"><code>toolbar</code> attribute</a> lists button names in order, with <code>|</code> between groups. Without it,
   the editor shows every built-in button.
 </p>
 {{template "code" `<vanilia-editor toolbar="bold italic link | h2 h3 | bulletList orderedList | undo redo"></vanilia-editor>`}}
@@ -25,7 +25,7 @@
   </table>
 </div>
 <p>
-  The <code>toolbar</code> property takes the same layout as a string or an array, and reads back the items in
+  The <a href="{{.BasePath}}/docs/api#prop-toolbar"><code>editor.toolbar</code> property</a> takes the same layout as a string or an array, and reads back the items in
   use. <code>null</code> restores the default:
 </p>
 {{template "code" `import vanilia from "vanilia-editor";
@@ -42,7 +42,8 @@ editor.toolbar = [...vanilia.defaults.toolbar, "|", "signature"]; // default plu
 <h2 id="bubble-menu">Selection menu</h2>
 <p>
   Selecting text opens a small menu with bold, italic, underline, strike, code and link. Change it with
-  <code>bubble-menu</code> (or the <code>bubbleMenu</code> property), using the same syntax. It can hold any
+  <a href="{{.BasePath}}/docs/attributes#attr-bubble-menu"><code>bubble-menu</code></a> (or
+  <a href="{{.BasePath}}/docs/api#prop-bubbleMenu"><code>editor.bubbleMenu</code></a>), using the same syntax. It can hold any
   button, custom ones included. <code>"none"</code> turns it off.
 </p>
 {{template "code" `<vanilia-editor bubble-menu="bold italic | link sup"></vanilia-editor>
@@ -89,7 +90,7 @@ editor.setup({ buttons: { signature: null } }); // remove it`}}
 <p>
   Where a custom button shows up: with the default toolbar, in a group at the end; with a <code>toolbar</code>
   or <code>bubble-menu</code> layout, wherever its name appears. Inside <code>run()</code> you have the whole
-  <a href="{{.BasePath}}/docs/element#methods">element API</a> (<code>insertHTML</code>, <code>insertText</code>,
+  <a href="{{.BasePath}}/docs/api#methods">editor methods</a> (<code>insertHTML</code>, <code>insertText</code>,
   <code>getSelectedText</code>, <code>exec</code>, ...) and, for formatting the API doesn't cover, the underlying
   <code>editor.squire</code>. A button for the <code>superscript</code> command, which has no built-in button:
 </p>

@@ -1,5 +1,9 @@
 {{define "doc/plugins"}}
-<p>Enable or disable editor features with <code>setup()</code> or the <code>plugins</code> attribute.</p>
+<p>
+  Enable or disable features with the <a href="{{.BasePath}}/docs/attributes#attr-plugins"><code>plugins</code> attribute</a>
+  or <a href="{{.BasePath}}/docs/setup#options"><code>setup({ plugins })</code></a>.
+  See the <a href="{{.BasePath}}/docs/api#plugin-apis">built-in plugin APIs</a> for their JavaScript methods.
+</p>
 
 <h2 id="built-in">Built-in plugins</h2>
 <ul>
@@ -22,6 +26,10 @@ editor.setup({ plugins: { find: null } }); // Inherit the page setting again`}}
 </p>
 
 <h2 id="custom">Custom plugins</h2>
+<p>
+  Register a plugin with <a href="{{.BasePath}}/docs/api#vanilia.definePlugin"><code>vanilia.definePlugin()</code></a>.
+  Once registered, enable it in JavaScript as below or in HTML with <code>plugins="signature"</code>.
+</p>
 {{template "code" `import vanilia from "vanilia-editor";
 
 vanilia.definePlugin({

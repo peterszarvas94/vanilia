@@ -12,20 +12,36 @@ import {
   type UploadHandler,
 } from "../extensions/image-resize.js";
 
-/** Public methods returned by `editor.getPlugin("image")`. */
+/**
+ * Public methods returned by `editor.getPlugin("image")`.
+ * @pluginApi image
+ */
 export interface ImagePluginApi {
+  /** Insert an image by URL at the cursor. */
   insertImage(url: string, alt?: string): HTMLImageElement | null;
+  /** Upload or inline a file, then insert it. */
   insertImageFile(file: File): Promise<HTMLImageElement | null>;
+  /** Open the image insertion popover. */
   openPopover(): void;
+  /** Close the image insertion popover. */
   closePopover(): void;
+  /** Select an image for editing. */
   selectImage(img: HTMLImageElement): void;
+  /** Clear the image selection. */
   deselect(): void;
+  /** Get the selected image, or `null`. */
   getSelectedImage(): HTMLImageElement | null;
+  /** Set the selected image's alignment. */
   setAlignment(align: ImageAlign): void;
+  /** Get the selected image's alignment, or `null` if none is selected. */
   getAlignment(): ImageAlign | null;
+  /** Set the selected image's width. */
   setWidth(width: string): void;
+  /** Set an upload handler that takes priority over `editor.onImageUpload` and `upload-url`. */
   setUpload(handler: UploadHandler): void;
+  /** Remove the plugin's upload override. */
   unsetUpload(): void;
+  /** Get the effective upload handler, or `null` when files are inlined. */
   getUpload(): UploadHandler | null;
 }
 

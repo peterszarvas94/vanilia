@@ -10,6 +10,16 @@
   on a phone (or in device emulation) to try the preview and fullscreen editor.
 </p>
 
+<h2 id="configuration">Configuration</h2>
+<p>
+  The <a href="{{.BasePath}}/docs/attributes#attr-mobile-fullscreen"><code>mobile-fullscreen</code> attribute</a>
+  opts in when no plugin setting overrides it. Use <code>plugins="mobileFullscreen"</code> in HTML for an explicit
+  override, or configure the plugin in JavaScript:
+</p>
+{{template "code" `vanilia.setup({ plugins: { mobileFullscreen: true } }); // All editors
+editor.setup({ plugins: { mobileFullscreen: false } }); // This editor`}}
+<p>To control it after activation, see the <a href="{{.BasePath}}/docs/api#plugin-mobileFullscreen">mobile fullscreen API</a>.</p>
+
 <h2 id="how">How it works</h2>
 <p>
   Below 640px on a touch screen, the editor shows a preview of the saved content (or the placeholder when

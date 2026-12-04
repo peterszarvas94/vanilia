@@ -6,10 +6,16 @@
 import type { VaniliaPlugin } from "../plugins.js";
 import { createFindReplaceExtension } from "../extensions/find-replace.js";
 
-/** Public methods returned by `editor.getPlugin("find")`. */
+/**
+ * Public methods returned by `editor.getPlugin("find")`.
+ * @pluginApi find
+ */
 export interface FindPluginApi {
+  /** Open the Find & Replace bar. */
   open(): void;
+  /** Close the Find & Replace bar. */
   close(): void;
+  /** Open or close the Find & Replace bar. */
   toggle(): void;
 }
 
