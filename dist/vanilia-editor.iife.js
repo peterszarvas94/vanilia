@@ -5374,12 +5374,14 @@ var Vanilia = (function() {
 					return true;
 				};
 				ctx.onBeforeExec((command) => {
+					if (!editor.getPlugins().includes("alignment")) return false;
 					if (command === "alignLeft") return alignImage("left");
 					if (command === "alignCenter") return alignImage("center");
 					if (command === "alignRight") return alignImage("right");
 					return false;
 				});
 				ctx.onActiveState(() => {
+					if (!editor.getPlugins().includes("alignment")) return;
 					const align = extension.getAlignment();
 					if (align) return {
 						alignLeft: align === "left",
@@ -6414,18 +6416,62 @@ var Vanilia = (function() {
 			}
 		};
 	}
-	// src/vanilia-editor.ts
-	registerBuiltinPlugins([
-		imagePlugin(),
-		linkPlugin(),
-		findPlugin(),
-		bubbleMenuPlugin(),
-		mobileFullscreenPlugin()
-	]);
-	/**
-	* The list around a selection and the item where it starts, found the way Squire's
-	* `increaseListLevel()` finds them; `null` when the selection isn't in a list.
-	*/
+	// src/plugins/editing.ts
+	const groups = {
+		inlineFormatting: [
+			"bold",
+			"italic",
+			"underline",
+			"strike",
+			"code",
+			"subscript",
+			"superscript"
+		],
+		headings: [
+			"paragraph",
+			"h1",
+			"h2",
+			"h3"
+		],
+		lists: [
+			"bulletList",
+			"orderedList",
+			"indent",
+			"outdent"
+		],
+		blockquote: ["blockquote"],
+		horizontalRule: ["hr"],
+		alignment: [
+			"alignLeft",
+			"alignCenter",
+			"alignRight"
+		],
+		clearFormatting: ["clearFormatting"],
+		history: ["undo", "redo"]
+	};
+	const inputTypes = {
+		inlineFormatting: [
+			"formatBold",
+			"formatItalic",
+			"formatUnderline",
+			"formatStrikeThrough",
+			"formatSubscript",
+			"formatSuperscript"
+		],
+		lists: [
+			"insertUnorderedList",
+			"insertUnoderedList",
+			"insertOrderedList"
+		],
+		clearFormatting: ["formatRemove"],
+		horizontalRule: ["insertHorizontalRule"],
+		alignment: [
+			"formatJustifyLeft",
+			"formatJustifyCenter",
+			"formatJustifyRight",
+			"formatJustifyFull"
+		]
+	};
 	function listSelection(range, root) {
 		let list = range.commonAncestorContainer;
 		while (list && list !== root && !/^[OU]L$/.test(list.nodeName)) list = list.parentNode;
@@ -6437,8 +6483,61 @@ var Vanilia = (function() {
 			start
 		} : null;
 	}
-	/** Built-in commands that a shortcut can run. */
-	const COMMANDS = /* @__PURE__ */ new Set([...Object.keys(BUILTIN_BUTTONS), ...BUTTONLESS_COMMANDS]);
+	/** Built-in editing features contribute their commands, toolbar buttons and shortcut defaults. */
+	function editingPlugins() {
+		return Object.entries(groups).map(([name, commands]) => {
+			const notifyChange = /* @__PURE__ */ new WeakMap();
+			const run = (command, editor) => {
+				if (!editor.squire) return;
+				execCommand(editor.squire, command);
+				notifyChange.get(editor)?.();
+			};
+			const buttons = Object.fromEntries(commands.filter((command) => Object.hasOwn(BUILTIN_BUTTONS, command)).map((command) => {
+				const definition = BUILTIN_BUTTONS[command];
+				return [command, {
+					label: definition.label,
+					icon: definition.icon,
+					run: (editor) => run(command, editor)
+				}];
+			}));
+			return {
+				name,
+				defaultEnabled: true,
+				buttons,
+				commands: Object.fromEntries(commands.filter((command) => !Object.hasOwn(buttons, command)).map((command) => [command, { run: (editor) => run(command, editor) }])),
+				shortcuts: Object.fromEntries(commands.filter((command) => command in DEFAULT_SHORTCUTS).map((command) => [command, DEFAULT_SHORTCUTS[command]])),
+				inputTypes: inputTypes[name],
+				setup(ctx) {
+					notifyChange.set(ctx.editor, () => ctx.notifyChange());
+					if (name === "lists") {
+						const listLevel = (indent) => (event, range) => {
+							if (!ctx.isEditable()) return;
+							const items = listSelection(range, ctx.squire.getRoot());
+							if (!items || indent && items.start === items.list.firstChild) return;
+							event.preventDefault();
+							if (indent) ctx.squire.increaseListLevel(range);
+							else ctx.squire.decreaseListLevel(range);
+							ctx.notifyChange();
+						};
+						ctx.onEditingKey("Tab", listLevel(true));
+						ctx.onEditingKey("Shift+Tab", listLevel(false));
+					}
+					return () => {
+						notifyChange.delete(ctx.editor);
+					};
+				}
+			};
+		});
+	}
+	// src/vanilia-editor.ts
+	registerBuiltinPlugins([
+		...editingPlugins(),
+		imagePlugin(),
+		linkPlugin(),
+		findPlugin(),
+		bubbleMenuPlugin(),
+		mobileFullscreenPlugin()
+	]);
 	/** Internal form/input events stopped at the Light DOM boundary so only normalized host events escape. */
 	const INTERNAL_EVENTS = [
 		"input",
@@ -6564,6 +6663,8 @@ var Vanilia = (function() {
 		#pluginSyncQueued = false;
 		#sanitizeFn = createSanitizeToDOMFragment([]);
 		#beforeExecHandlers = /* @__PURE__ */ new Set();
+		#editingKeys = /* @__PURE__ */ new Set();
+		#inactiveInputTypes = /* @__PURE__ */ new Set();
 		#activeStateHandlers = /* @__PURE__ */ new Set();
 		#editableChangeHandlers = /* @__PURE__ */ new Set();
 		#selectionChangeHandlers = /* @__PURE__ */ new Set();
@@ -6911,9 +7012,6 @@ var Vanilia = (function() {
 				this.#queueStateEvent();
 				return;
 			}
-			if (command === "makeLink" || command === "removeLink") return;
-			execCommand(this.#squire, command, arg);
-			this.#afterChange();
 		}
 		/** Whether a format is active at the selection. `"heading"` takes an optional `{ level: 2 }`. */
 		isActive(name, attrs) {
@@ -7047,6 +7145,13 @@ var Vanilia = (function() {
 				e.preventDefault();
 				e.stopPropagation();
 			};
+			const blockInactiveFormatting = (event) => {
+				if (event instanceof InputEvent && this.#inactiveInputTypes.has(event.inputType) && this.#surface?.contains(event.target)) {
+					event.preventDefault();
+					event.stopPropagation();
+				}
+			};
+			root.addEventListener("beforeinput", blockInactiveFormatting, true);
 			for (const type of READONLY_BLOCKED_EVENTS) root.addEventListener(type, blockReadOnlyEdit, true);
 			root.innerHTML = `
       <div class="ve-toolbar" role="toolbar" data-ve-aria-label="toolbar"></div>
@@ -7220,6 +7325,10 @@ var Vanilia = (function() {
 				isEditable: () => !controller.signal.aborted && !this.#isDisabled() && !this.readOnly,
 				isDisabled: () => controller.signal.aborted || this.#isDisabled(),
 				isReadOnly: () => this.readOnly,
+				onEditingKey: (shortcut, handler) => subscribe(this.#editingKeys, {
+					shortcut,
+					handler: (_squire, event, range) => handler(event, range)
+				}),
 				withInternalFocus: (fn) => this.#withInternalFocus(fn),
 				notifyChange: () => this.#afterChange(),
 				syncUI: () => {
@@ -7306,6 +7415,12 @@ var Vanilia = (function() {
 		#refreshSetup() {
 			if (!this.#mounted) return;
 			this.#syncPlugins();
+			this.#inactiveInputTypes.clear();
+			for (const [name, plugin] of getPluginCatalog()) {
+				if (this.#pluginInstances.has(name)) continue;
+				for (const inputType of plugin.inputTypes ?? []) this.#inactiveInputTypes.add(inputType);
+			}
+			for (const { plugin } of this.#pluginInstances.values()) for (const inputType of plugin.inputTypes ?? []) this.#inactiveInputTypes.delete(inputType);
 			this.#refreshIcons();
 			this.#refreshLabels();
 		}
@@ -7464,14 +7579,6 @@ var Vanilia = (function() {
 		}
 		#renderButton(name, size) {
 			const small = size < 16 ? " ve-btn--sm" : "";
-			const builtin = Object.hasOwn(BUILTIN_BUTTONS, name) ? BUILTIN_BUTTONS[name] : void 0;
-			if (builtin) return this.#buttonMarkup({
-				name,
-				label: this.#t(builtin.label),
-				shortcut: this.#shortcutFor(name),
-				iconHTML: this.#icon(builtin.icon, size),
-				className: `ve-btn${small}`
-			});
 			const custom = this.#namedButton(name);
 			if (!custom) return "";
 			const iconHTML = !custom.icon ? "" : custom.icon.includes("<") ? `<span class="ve-icon ve-icon--custom" aria-hidden="true">${custom.icon}</span>` : this.#icon(custom.icon, size);
@@ -7508,13 +7615,12 @@ var Vanilia = (function() {
 		#boundKeys = [];
 		/**
 		* The shortcuts in effect, by command or button name. Lookup order: this editor's
-		* setup, `vanilia.setup()`, a button's own `shortcut`, the active plugins, the built-in defaults.
+		* setup, `vanilia.setup()`, a button's own `shortcut`, then active plugins.
 		* Empty when the `shortcuts` attribute is `"none"`.
 		*/
 		#effectiveShortcuts() {
 			const result = /* @__PURE__ */ new Map();
 			if (this.getAttribute("shortcuts") === "none") return result;
-			for (const [name, keys] of Object.entries(DEFAULT_SHORTCUTS)) if (COMMANDS.has(name)) result.set(name, [...keys]);
 			for (const [name, keys] of this.#pluginShortcuts) result.set(name, [...keys]);
 			const custom = new Map([
 				...this.#pluginButtons,
@@ -7524,7 +7630,7 @@ var Vanilia = (function() {
 			for (const [name, button] of custom) if (button.shortcut) result.set(name, typeof button.shortcut === "string" ? [button.shortcut] : [...button.shortcut]);
 			for (const [name, keys] of globalShortcuts) result.set(name, [...keys]);
 			for (const [name, keys] of this.#layer.shortcuts) result.set(name, [...keys]);
-			for (const [name, keys] of result) if (!keys.length || !this.#namedButton(name) && !this.#pluginCommands.has(name) && !COMMANDS.has(name)) result.delete(name);
+			for (const [name, keys] of result) if (!keys.length || !this.#namedButton(name) && !this.#pluginCommands.has(name)) result.delete(name);
 			return result;
 		}
 		/** First shortcut of a command or button, for its tooltip. */
@@ -7542,22 +7648,29 @@ var Vanilia = (function() {
 			const reset = (key) => squire.setKeyHandler(key, NATIVE_EDITING_KEYS.has(key) ? block : null);
 			for (const key of this.#boundKeys) reset(key);
 			for (const key of SQUIRE_DEFAULT_KEYS.flatMap(squireKeys)) reset(key);
+			reset("Tab");
+			reset("Shift-Tab");
 			this.#boundKeys = [];
-			const listLevel = (indent) => (ed, event, range) => {
-				if (this.#isDisabled() || this.readOnly) return;
-				const items = listSelection(range, ed.getRoot());
-				if (!items || indent && items.start === items.list.firstChild) return;
-				event.preventDefault();
-				if (indent) ed.increaseListLevel(range);
-				else ed.decreaseListLevel(range);
-				this.#afterChange();
-			};
-			squire.setKeyHandler("Tab", listLevel(true));
-			squire.setKeyHandler("Shift-Tab", listLevel(false));
+			if (!this.#pluginInstances.has("history") && this.getAttribute("shortcuts") !== "none") for (const [command, method] of [["undo", "undo"], ["redo", "redo"]]) {
+				if (globalShortcuts.has(command) || this.#layer.shortcuts.has(command)) continue;
+				if (this.#namedButton(command) || this.#pluginCommands.has(command)) continue;
+				for (const key of (DEFAULT_SHORTCUTS[command] ?? []).flatMap(squireKeys)) {
+					squire.setKeyHandler(key, (_ed, event) => {
+						if (this.#isDisabled() || this.readOnly) return;
+						event.preventDefault();
+						squire[method]();
+					});
+					this.#boundKeys.push(key);
+				}
+			}
+			for (const { shortcut, handler } of this.#editingKeys) for (const key of squireKeys(shortcut)) {
+				squire.setKeyHandler(key, handler);
+				this.#boundKeys.push(key);
+			}
 			for (const [name, shortcuts] of this.#effectiveShortcuts()) {
 				const button = this.#namedButton(name);
 				const cmd = this.#pluginCommands.get(name);
-				if (!button && !cmd && !(name in DEFAULT_SHORTCUTS) && !COMMANDS.has(name)) continue;
+				if (!button && !cmd) continue;
 				for (const key of shortcuts.flatMap(squireKeys)) {
 					squire.setKeyHandler(key, (_ed, event) => {
 						if (this.#isDisabled() || this.readOnly && !this.#allowsReadOnly(name)) return;
@@ -7579,9 +7692,10 @@ var Vanilia = (function() {
 				const cmd = btn.dataset.cmd ?? "";
 				let isOn;
 				let enabled = true;
-				const custom = Object.hasOwn(BUILTIN_BUTTONS, cmd) ? void 0 : this.#namedButton(cmd);
+				const custom = this.#namedButton(cmd);
 				if (custom) {
-					isOn = custom.isActive ? Boolean(this.#safeCall(custom, "isActive")) : void 0;
+					isOn = custom.isActive ? this.#safeCall(custom, "isActive") : void 0;
+					if (isOn === void 0 && active && cmd in active) isOn = active[cmd];
 					enabled = this.#safeCall(custom, "isEnabled") !== false;
 				} else if (active && cmd in active) isOn = active[cmd];
 				if (cmd === "undo") enabled = this.#canUndo;
@@ -7724,6 +7838,8 @@ var Vanilia = (function() {
 			this.#pluginLabels.clear();
 			this.#pluginIcons.clear();
 			this.#beforeExecHandlers.clear();
+			this.#editingKeys.clear();
+			this.#inactiveInputTypes.clear();
 			this.#activeStateHandlers.clear();
 			this.#editableChangeHandlers.clear();
 			this.#selectionChangeHandlers.clear();

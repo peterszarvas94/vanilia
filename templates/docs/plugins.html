@@ -6,7 +6,16 @@
 </p>
 
 <h2 id="built-in">Built-in plugins</h2>
+<p>Enabled by default unless marked as opt-in.</p>
 <ul>
+  <li><code>inlineFormatting</code>: bold, italic, underline, strike, code, subscript and superscript.</li>
+  <li><code>headings</code>: heading and paragraph commands.</li>
+  <li><code>lists</code>: bullet and numbered lists, indent and outdent, and list indentation with Tab.</li>
+  <li><code>blockquote</code>: block quotes.</li>
+  <li><code>horizontalRule</code>: horizontal rules.</li>
+  <li><code>alignment</code>: text and image alignment.</li>
+  <li><code>clearFormatting</code>: clear formatting on the selection.</li>
+  <li><code>history</code>: Undo and Redo controls and commands.</li>
   <li><code>image</code>: insert, upload and resize images.</li>
   <li><code>link</code>: insert and edit links.</li>
   <li><code>find</code>: find and replace text.</li>
@@ -16,8 +25,10 @@
 
 <h2 id="html">HTML</h2>
 {{template "code" `<vanilia-editor plugins="-image -find"></vanilia-editor>
-<vanilia-editor plugins="none link"></vanilia-editor>`}}
+<vanilia-editor plugins="none inlineFormatting link"></vanilia-editor>
+<vanilia-editor plugins="none"></vanilia-editor>`}}
 <p>Prefix a name with <code>-</code> to disable it. Use <code>none</code> to enable only explicitly listed names.</p>
+<p>With no plugins, you can still type, paste, undo typing, load HTML and submit the editor in a form.</p>
 
 <h2 id="javascript">JavaScript</h2>
 {{template "code" `vanilia.setup({ plugins: { find: false } });
@@ -26,8 +37,8 @@ editor.setup({ plugins: { find: true, image: false } });
 editor.setup({ plugins: { find: null } }); // Inherit the page setting again`}}
 <p>
   The attribute wins over editor setup, then page setup, then built-in defaults.
-  Disabling a plugin leaves the mounted document intact. Its rules no longer apply when HTML is
-  imported, pasted, or loaded again after a reconnect.
+  Disabling a plugin removes its controls and commands without rewriting the mounted document.
+  If it also supplies sanitizer rules, those rules no longer apply when HTML is imported or pasted.
 </p>
 
 <h2 id="custom">Custom plugins</h2>
