@@ -16,7 +16,7 @@ const editor = document.querySelector("vanilia-editor");
 editor.setup({ labels: { placeholder: "Antwort schreiben...", bold: null } });`}}
 <p>
   Lookup order: the editor's own labels, then <code>vanilia.setup()</code>, then English. The
-  <code>placeholder</code> attribute wins over the <code>placeholder</code> label. See
+  <a href="{{.BasePath}}/docs/attributes#attr-placeholder"><code>placeholder</code> attribute</a> wins over the <code>placeholder</code> label when nonempty. See
   <a href="{{.BasePath}}/docs/setup">Configuration</a>.
 </p>
 

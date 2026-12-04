@@ -13,12 +13,20 @@ export interface LinkPluginOptions {
   rel?: string;
 }
 
-/** Public methods returned by `editor.getPlugin("link")`. */
+/**
+ * Public methods returned by `editor.getPlugin("link")`.
+ * @pluginApi link
+ */
 export interface LinkPluginApi {
+  /** Open the link editor at the selection. */
   openPopover(): void;
+  /** Close the link editor. */
   closePopover(): void;
+  /** Create or update a link at the selection. */
   makeLink(url: string): void;
+  /** Remove the link formatting at the selection. */
   removeLink(): void;
+  /** Get the link at the selection, or `null`. */
   getSelectedLink(): HTMLAnchorElement | null;
 }
 

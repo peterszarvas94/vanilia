@@ -416,48 +416,92 @@ interface ImageResizeExtension {
 }
 /** Image resize handles, alignment, alt text and uploads, for a bare Squire instance. Returns `{ insertImageUrl, selectImage, destroy, ... }`. */
 declare function createImageResizeExtension({ squire, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon, t, isEditable, canInsertImages, withInternalFocus }: ImageResizeOptions): ImageResizeExtension;
-/** Public methods returned by `editor.getPlugin("image")`. */
+/**
+ * Public methods returned by `editor.getPlugin("image")`.
+ * @pluginApi image
+ */
 interface ImagePluginApi {
+  /** Insert an image by URL at the cursor. */
   insertImage(url: string, alt?: string): HTMLImageElement | null;
+  /** Upload or inline a file, then insert it. */
   insertImageFile(file: File): Promise<HTMLImageElement | null>;
+  /** Open the image insertion popover. */
   openPopover(): void;
+  /** Close the image insertion popover. */
   closePopover(): void;
+  /** Select an image for editing. */
   selectImage(img: HTMLImageElement): void;
+  /** Clear the image selection. */
   deselect(): void;
+  /** Get the selected image, or `null`. */
   getSelectedImage(): HTMLImageElement | null;
+  /** Set the selected image's alignment. */
   setAlignment(align: ImageAlign): void;
+  /** Get the selected image's alignment, or `null` if none is selected. */
   getAlignment(): ImageAlign | null;
+  /** Set the selected image's width. */
   setWidth(width: string): void;
+  /** Set an upload handler that takes priority over `editor.onImageUpload` and `upload-url`. */
   setUpload(handler: UploadHandler): void;
+  /** Remove the plugin's upload override. */
   unsetUpload(): void;
+  /** Get the effective upload handler, or `null` when files are inlined. */
   getUpload(): UploadHandler | null;
 }
-/** Public methods returned by `editor.getPlugin("link")`. */
+/**
+ * Public methods returned by `editor.getPlugin("link")`.
+ * @pluginApi link
+ */
 interface LinkPluginApi {
+  /** Open the link editor at the selection. */
   openPopover(): void;
+  /** Close the link editor. */
   closePopover(): void;
+  /** Create or update a link at the selection. */
   makeLink(url: string): void;
+  /** Remove the link formatting at the selection. */
   removeLink(): void;
+  /** Get the link at the selection, or `null`. */
   getSelectedLink(): HTMLAnchorElement | null;
 }
-/** Public methods returned by `editor.getPlugin("find")`. */
+/**
+ * Public methods returned by `editor.getPlugin("find")`.
+ * @pluginApi find
+ */
 interface FindPluginApi {
+  /** Open the Find & Replace bar. */
   open(): void;
+  /** Close the Find & Replace bar. */
   close(): void;
+  /** Open or close the Find & Replace bar. */
   toggle(): void;
 }
-/** Public methods returned by `editor.getPlugin("bubbleMenu")`. */
+/**
+ * Public methods returned by `editor.getPlugin("bubbleMenu")`.
+ * @pluginApi bubbleMenu
+ */
 interface BubbleMenuPluginApi {
+  /** Override the menu layout until `unsetItems()` is called. */
   setItems(items: readonly ToolbarItem[]): void;
+  /** Restore the layout from `editor.bubbleMenu`. */
   unsetItems(): void;
+  /** Read the current menu layout. */
   getItems(): ToolbarItem[];
+  /** Hide the menu. */
   hide(): void;
+  /** Refresh the menu for the current selection. */
   update(): void;
 }
-/** Public methods returned by `editor.getPlugin("mobileFullscreen")`. */
+/**
+ * Public methods returned by `editor.getPlugin("mobileFullscreen")`.
+ * @pluginApi mobileFullscreen
+ */
 interface MobileFullscreenPluginApi {
+  /** Open the fullscreen editor when available. */
   open(): void;
+  /** Close the fullscreen editor. */
   close(): void;
+  /** Return whether the fullscreen editor is open. */
   isOpen(): boolean;
 }
 /**
@@ -647,15 +691,16 @@ declare const BaseHTMLElement: typeof HTMLElement;
  *
  * @tag vanilia-editor
  *
- * @attr {string} value - Initial HTML, like a native input's default value. An alternative to a child `<template>`; it only replaces the content while the user hasn't edited it.
- * @attr {string} placeholder - Text shown while the editor is empty. Wins over the `placeholder` label.
- * @attr {string} upload-url - Endpoint that receives image uploads as a raw binary `POST` and returns `{ "url": "..." }`. Without it, images are inlined as `data:` URLs. See [Image uploads](/docs/uploads).
- * @attr {"none"} shortcuts - `"none"` turns off every keyboard shortcut, built-in and custom. See [Keyboard shortcuts](/docs/shortcuts).
- * @attr {string} toolbar
- * @attr {string} bubble-menu
+ * @attr {string} value - Initial HTML and form reset value. Overrides a child `<template>`. Changing it on a mounted editor updates the content only if it still matches the previous default. Use [`editor.value`](/docs/api#prop-value) for live content. See [Usage](/docs/usage#initial-content).
+ * @attr {string} placeholder - Text shown while the editor is empty. A nonempty attribute overrides the `placeholder` label from [`setup({ labels })`](/docs/setup#options). See [Labels & translation](/docs/labels).
+ * @attr {string} upload-url - Endpoint that receives image uploads as a raw binary `POST` and returns `{ "url": "..." }`. A [JavaScript upload handler](/docs/api#prop-onImageUpload) overrides it. With neither, images are inlined as `data:` URLs. See [Image uploads](/docs/uploads).
+ * @attr {"none"} shortcuts - `"none"` disables all Vanilia shortcuts, including custom ones. Omit it to use the configured shortcuts. Use [`setup({ shortcuts })`](/docs/setup#options) to change individual bindings. See [Keyboard shortcuts](/docs/shortcuts).
+ * @attr {string} toolbar - Space-separated button names, with `|` between groups. Omit for the default layout or use `none` to hide it. See [Toolbar](/docs/toolbar).
+ * @attr {string} bubble-menu - Layout of the menu over selected text, using the toolbar syntax. Omit for the default layout or use `none` to hide it. See [Toolbar](/docs/toolbar#bubble-menu).
  * @attr {"light" | "dark" | "auto"} theme
- * @attr {boolean} mobile-fullscreen - On touch screens narrower than 640px, shows a read-only preview that opens the same editor fullscreen. Desktop editing stays inline.
- * @attr {string} plugins - Enable or disable plugins by name: `"-image"` disables a built-in, `"mentions"` enables a registered plugin, `"none"` disables all defaults. See [Plugins](/docs/plugins).
+ * @attr {boolean} mobile-fullscreen - Opt in to fullscreen editing on touch screens narrower than 640px. Plugin settings can override it. See [Mobile editing](/docs/mobile#configuration).
+ * @attr {string} plugins - Space-separated plugin names. Prefix a name with `-` to disable it; `none` disables all except explicitly enabled names. Overrides [`setup({ plugins })`](/docs/setup#options). See [Plugins](/docs/plugins).
+ * @attr {string} form - ID of the associated form, if it is not the closest ancestor form. [`editor.form`](/docs/api#prop-form) reads the associated form. See [Forms](/docs/forms#submitting).
  *
  * @fires {Event} input - The content changed.
  * @fires {Event} change - The editor lost focus after its content changed.
@@ -714,28 +759,28 @@ declare class VaniliaEditorElement extends BaseHTMLElement {
   static formAssociated: boolean;
   static observedAttributes: string[];
   constructor();
-  /** Upload hook, `async (file) => url`. Wins over `upload-url`. See [Image uploads](/docs/uploads). */
+  /** Upload hook, `async (file) => url`. Wins over [`upload-url`](/docs/attributes#attr-upload-url); the [image plugin's override](/docs/api#plugin-image-setUpload) wins over both. See [Image uploads](/docs/uploads). */
   get onImageUpload(): UploadHandler | null;
   set onImageUpload(fn: UploadHandler | null);
-  /** The content as HTML. Writing the current value again does nothing, so two-way bindings keep the caret. */
+  /** Live content as HTML. Writing the current value again keeps the caret in place. The [`value` attribute](/docs/attributes#attr-value) sets the initial and reset content. See [Usage](/docs/usage#reading). */
   get value(): string;
   set value(html: string | null | undefined);
   /**
-   * The toolbar layout. Reads back the items in use, with `"|"` between groups. Set a string like `"bold italic | link"`, an array, `"none"`, or `null` for the default. See [Toolbar](/docs/toolbar).
+   * The toolbar layout. Reads back the items in use, with `"|"` between groups. Set a layout string or array, `"none"` to hide it, or `null` for the default. See [Toolbar](/docs/toolbar).
    * @attr toolbar
    * @reflect
    */
   get toolbar(): ToolbarItem[];
   set toolbar(layout: ToolbarLayout | null | undefined);
   /**
-   * The layout of the menu over selected text. Same values as `toolbar`; `"none"` turns it off.
+   * The layout of the menu over selected text. Same values as `toolbar`; `"none"` turns it off. See [Toolbar](/docs/toolbar#bubble-menu).
    * @attr bubble-menu
    * @reflect
    */
   get bubbleMenu(): ToolbarItem[];
   set bubbleMenu(layout: ToolbarLayout | null | undefined);
   /**
-   * `"light"` or `"dark"` pins the color scheme; `"auto"` follows the page's `color-scheme`.
+   * `"light"` or `"dark"` pins the color scheme; `"auto"` follows the page's `color-scheme`. See [Styling & themes](/docs/styling#dark-mode).
    * @attr theme
    * @reflect
    * @default "auto"
@@ -747,17 +792,17 @@ declare class VaniliaEditorElement extends BaseHTMLElement {
    * @squire
    */
   get squire(): Squire | null;
-  /** The form the editor belongs to. */
+  /** The associated form, or `null`. Use the [`form` attribute](/docs/attributes#attr-form) to associate the editor by form ID. See [Forms](/docs/forms#submitting). */
   get form(): HTMLFormElement | null;
   /**
-   * Form field name.
+   * Form field name. See [Forms](/docs/forms#submitting).
    * @attr name
    * @reflect
    */
   get name(): string;
   set name(value: string);
   /**
-   * Turns editing off and leaves the editor out of form submission.
+   * Turns editing off and leaves the editor out of form submission. See [Forms](/docs/forms#disabled-reset).
    * @attr disabled
    * @reflect
    * @default false
@@ -765,7 +810,7 @@ declare class VaniliaEditorElement extends BaseHTMLElement {
   get disabled(): boolean;
   set disabled(value: boolean);
   /**
-   * Fails form validation while the editor has no text or image.
+   * Fails form validation while the editor has no text or image. See [Forms](/docs/forms#validation).
    * @attr required
    * @reflect
    * @default false
@@ -773,7 +818,7 @@ declare class VaniliaEditorElement extends BaseHTMLElement {
   get required(): boolean;
   set required(value: boolean);
   /**
-   * Turns editing off but keeps the editor focusable, selectable and in form submission.
+   * Turns editing off but keeps the editor focusable, selectable and in form submission. See [Forms](/docs/forms#disabled-reset).
    * @attr readonly
    * @reflect
    * @default false
@@ -826,7 +871,7 @@ declare class VaniliaEditorElement extends BaseHTMLElement {
   }): boolean;
   /** Labels, icons, theme tokens, shortcuts, custom buttons and plugins for this editor. Same options as `vanilia.setup()`, and they win over it; each call merges. See [Configuration](/docs/setup). */
   setup(options?: VaniliaSetup): void;
-  /** The shortcuts in effect, by command or button name: `{ bold: ["Mod+B"], ... }`. */
+  /** The shortcuts in effect, by command or button name: `{ bold: ["Mod+B"], ... }`. See [Keyboard shortcuts](/docs/shortcuts). */
   getShortcuts(): Record<string, Shortcut[]>;
   /**
    * Insert an image at the cursor. Returns the `<img>`, or `null` for an unsafe URL.

@@ -16,24 +16,27 @@
 
 <vanilia-editor name="summary" value="<p>Short and sweet.</p>"></vanilia-editor>`}}
 <p>
-  The template is optional. Use <code>value</code> for a short HTML string, or omit both to start empty.
-  If you supply both, <code>value</code> takes precedence.
+  The template is optional. Use the <a href="{{.BasePath}}/docs/attributes#attr-value"><code>value</code> attribute</a>
+  for a short HTML string, or omit both to start empty. If you supply both, the attribute takes precedence.
 </p>
 <p>
   The <a href="{{.BasePath}}/demos/script-tag">Script tag demo</a> uses a template to prefill the editor.
   Its <strong>Code</strong> tab shows the setup.
 </p>
 
-<h2 id="reading">Reading the content</h2>
+<h2 id="reading">Reading and writing content</h2>
 <p>
   The editor's HTML is its <code>value</code>. Inside a <code>&lt;form&gt;</code> it's submitted under its
   <code>name</code> like any field (see <a href="{{.BasePath}}/docs/forms">Forms</a>); from JavaScript, read
-  <code>editor.value</code> and listen for <code>input</code> (see <a href="{{.BasePath}}/docs/events">Events</a>):
+  <a href="{{.BasePath}}/docs/api#prop-value"><code>editor.value</code></a> and listen for <code>input</code>
+  (see <a href="{{.BasePath}}/docs/events">Events</a>). Assign to the property to replace the current content:
 </p>
 {{template "code" `const editor = document.querySelector("vanilia-editor");
+editor.value = "<p>A new draft.</p>";
 editor.addEventListener("input", () => {
-  console.log(editor.value); // "<h2>Hello</h2><p>Initial <strong>content</strong>.</p>"
+  console.log(editor.value);
 });`}}
+<p>On a mounted editor, assigning to <code>editor.value</code> leaves the form's reset value unchanged.</p>
 
 <h2 id="showing">Showing saved HTML</h2>
 <p>

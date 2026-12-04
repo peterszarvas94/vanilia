@@ -6,10 +6,16 @@
 import type { VaniliaPlugin } from "../plugins.js";
 import { createMobileFullscreenExtension } from "../extensions/mobile-fullscreen.js";
 
-/** Public methods returned by `editor.getPlugin("mobileFullscreen")`. */
+/**
+ * Public methods returned by `editor.getPlugin("mobileFullscreen")`.
+ * @pluginApi mobileFullscreen
+ */
 export interface MobileFullscreenPluginApi {
+  /** Open the fullscreen editor when available. */
   open(): void;
+  /** Close the fullscreen editor. */
   close(): void;
+  /** Return whether the fullscreen editor is open. */
   isOpen(): boolean;
 }
 

@@ -15,6 +15,10 @@
   <button>Publish</button>
 </form>`}}
 <p>An empty editor submits an empty string, not <code>&lt;p&gt;&lt;br&gt;&lt;/p&gt;</code>.</p>
+<p>
+  Use the <a href="{{.BasePath}}/docs/attributes#attr-form"><code>form</code> attribute</a> to associate an
+  editor outside the form by ID. Read the owner with <a href="{{.BasePath}}/docs/api#prop-form"><code>editor.form</code></a>.
+</p>
 
 <h2 id="validation">Validation</h2>
 <p>
@@ -33,6 +37,8 @@ editor.validationMessage;   // the "valueMissing" label, translatable`}}
 <p>
   <code>disabled</code>, on the editor or a parent <code>&lt;fieldset&gt;</code>, makes it read-only and leaves it
   out of the submission. <code>form.reset()</code> restores the initial content.
+  See the <a href="{{.BasePath}}/docs/attributes#attr-disabled">form attributes</a> and
+  <a href="{{.BasePath}}/docs/api#method-checkValidity">validation methods</a>.
 </p>
 <p>See the <a href="{{.BasePath}}/examples/form">form example</a>.</p>
 {{end}}

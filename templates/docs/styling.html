@@ -1,4 +1,4 @@
-{{define "doc/styling"}}
+{{define "doc/styling"}}{{$base := .BasePath}}{{$api := api}}
 <p>
   All styles live in the cascade layers <code>ve-tokens, ve-base, ve-chrome, ve-surface, ve-popovers</code>, so
   any unlayered CSS of yours wins. Most of the time you only set variables, globally or per editor:
@@ -12,18 +12,16 @@
 }`}}
 
 <h2 id="tokens">Tokens</h2>
-<div class="table-wrap">
-  <table>
-    <thead><tr><th>Group</th><th>Variables</th></tr></thead>
+<div id="css" class="table-wrap ref-wrap" role="region" tabindex="0" aria-labelledby="tokens">
+  <table class="ref-table">
+    <thead><tr><th>Property</th><th>Description</th></tr></thead>
     <tbody>
-      <tr><td>Accent</td><td><code>--ve-accent</code> <code>--ve-accent-contrast</code> <code>--ve-accent-soft</code> <code>--ve-accent-ring</code> <code>--ve-accent-border</code> <code>--ve-accent-hover</code> <code>--ve-danger</code> <code>--ve-danger-soft</code></td></tr>
-      <tr><td>Surfaces</td><td><code>--ve-bg</code> <code>--ve-surface-bg</code> <code>--ve-chrome-bg</code> <code>--ve-popover-bg</code> <code>--ve-hover-bg</code> <code>--ve-code-bg</code> <code>--ve-shadow</code></td></tr>
-      <tr><td>Lines &amp; text</td><td><code>--ve-border</code> <code>--ve-border-strong</code> <code>--ve-text</code> <code>--ve-text-muted</code></td></tr>
-      <tr><td>Size</td><td><code>--ve-radius</code> <code>--ve-radius-sm</code> <code>--ve-min-height</code> <code>--ve-max-height</code> <code>--ve-padding-x</code> <code>--ve-padding-y</code></td></tr>
-      <tr><td>Type</td><td><code>--ve-font-size</code> <code>--ve-line-height</code> <code>--ve-font-sans</code> <code>--ve-font-mono</code></td></tr>
-      <tr><td>Find</td><td><code>--ve-highlight-bg</code> <code>--ve-highlight-active-bg</code> <code>--ve-highlight-active-text</code></td></tr>
-      <tr><td>Icons</td><td><code>--ve-icon-size</code> <code>--ve-icon-size-sm</code> <code>--ve-icon-stroke</code></td></tr>
-      <tr><td>Content</td><td><code>--ve-h1-size</code> <code>--ve-h2-size</code> <code>--ve-h3-size</code> <code>--ve-h1-weight</code> <code>--ve-h2-weight</code> <code>--ve-h3-weight</code> <code>--ve-block-gap</code> <code>--ve-list-indent</code> <code>--ve-item-gap</code> <code>--ve-link-color</code></td></tr>
+      {{range $api.CSSProps}}
+      <tr id="css{{.Name}}">
+        <th scope="row"><code>{{wbr .Name}}</code></th>
+        <td>{{md $base .Description}}{{template "ref/meta" .}}</td>
+      </tr>
+      {{end}}
     </tbody>
   </table>
 </div>
@@ -40,7 +38,8 @@
 <h2 id="dark-mode">Dark mode</h2>
 <p>
   Colors use <code>light-dark()</code>, so the editor follows the page's <code>color-scheme</code>. To pin one
-  editor, set <code>theme</code>:
+  editor, set <a href="{{$base}}/docs/attributes#attr-theme"><code>theme</code></a> or
+  <a href="{{$base}}/docs/api#prop-theme"><code>editor.theme</code></a>:
 </p>
 {{template "code" `<vanilia-editor theme="dark"></vanilia-editor>  <!-- "light", "dark" or "auto" (default) -->`}}
 <p>To use different colors per scheme, set your own tokens with <code>light-dark()</code>:</p>

@@ -244,7 +244,7 @@
               "type": {
                 "text": "UploadHandler | null"
               },
-              "description": "Upload hook, `async (file) => url`. Wins over `upload-url`. See [Image uploads](https://vanilia.peterszarvas.hu/docs/uploads)."
+              "description": "Upload hook, `async (file) => url`. Wins over [`upload-url`](https://vanilia.peterszarvas.hu/docs/attributes#attr-upload-url); the [image plugin's override](https://vanilia.peterszarvas.hu/docs/api#plugin-image-setUpload) wins over both. See [Image uploads](https://vanilia.peterszarvas.hu/docs/uploads)."
             },
             {
               "kind": "field",
@@ -252,7 +252,8 @@
               "type": {
                 "text": "string"
               },
-              "description": "The content as HTML. Writing the current value again does nothing, so two-way bindings keep the caret."
+              "description": "Live content as HTML. Writing the current value again keeps the caret in place. The [`value` attribute](https://vanilia.peterszarvas.hu/docs/attributes#attr-value) sets the initial and reset content. See [Usage](https://vanilia.peterszarvas.hu/docs/usage#reading).",
+              "setterType": "string | null | undefined"
             },
             {
               "kind": "field",
@@ -260,9 +261,10 @@
               "type": {
                 "text": "ToolbarItem[]"
               },
-              "description": "The toolbar layout. Reads back the items in use, with `\"|\"` between groups. Set a string like `\"bold italic | link\"`, an array, `\"none\"`, or `null` for the default. See [Toolbar](https://vanilia.peterszarvas.hu/docs/toolbar).",
+              "description": "The toolbar layout. Reads back the items in use, with `\"|\"` between groups. Set a layout string or array, `\"none\"` to hide it, or `null` for the default. See [Toolbar](https://vanilia.peterszarvas.hu/docs/toolbar).",
               "reflects": true,
-              "attribute": "toolbar"
+              "attribute": "toolbar",
+              "setterType": "ToolbarLayout | null | undefined"
             },
             {
               "kind": "field",
@@ -270,9 +272,10 @@
               "type": {
                 "text": "ToolbarItem[]"
               },
-              "description": "The layout of the menu over selected text. Same values as `toolbar`; `\"none\"` turns it off.",
+              "description": "The layout of the menu over selected text. Same values as `toolbar`; `\"none\"` turns it off. See [Toolbar](https://vanilia.peterszarvas.hu/docs/toolbar#bubble-menu).",
               "reflects": true,
-              "attribute": "bubble-menu"
+              "attribute": "bubble-menu",
+              "setterType": "ToolbarLayout | null | undefined"
             },
             {
               "kind": "field",
@@ -280,10 +283,11 @@
               "type": {
                 "text": "ColorScheme"
               },
-              "description": "`\"light\"` or `\"dark\"` pins the color scheme; `\"auto\"` follows the page's `color-scheme`.",
+              "description": "`\"light\"` or `\"dark\"` pins the color scheme; `\"auto\"` follows the page's `color-scheme`. See [Styling & themes](https://vanilia.peterszarvas.hu/docs/styling#dark-mode).",
               "reflects": true,
               "default": "\"auto\"",
-              "attribute": "theme"
+              "attribute": "theme",
+              "setterType": "ColorScheme | null | undefined"
             },
             {
               "kind": "field",
@@ -301,7 +305,7 @@
               "type": {
                 "text": "HTMLFormElement | null"
               },
-              "description": "The form the editor belongs to.",
+              "description": "The associated form, or `null`. Use the [`form` attribute](https://vanilia.peterszarvas.hu/docs/attributes#attr-form) to associate the editor by form ID. See [Forms](https://vanilia.peterszarvas.hu/docs/forms#submitting).",
               "readonly": true
             },
             {
@@ -310,7 +314,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Form field name.",
+              "description": "Form field name. See [Forms](https://vanilia.peterszarvas.hu/docs/forms#submitting).",
               "reflects": true,
               "attribute": "name"
             },
@@ -320,7 +324,7 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Turns editing off and leaves the editor out of form submission.",
+              "description": "Turns editing off and leaves the editor out of form submission. See [Forms](https://vanilia.peterszarvas.hu/docs/forms#disabled-reset).",
               "reflects": true,
               "default": "false",
               "attribute": "disabled"
@@ -331,7 +335,7 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Fails form validation while the editor has no text or image.",
+              "description": "Fails form validation while the editor has no text or image. See [Forms](https://vanilia.peterszarvas.hu/docs/forms#validation).",
               "reflects": true,
               "default": "false",
               "attribute": "required"
@@ -342,7 +346,7 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Turns editing off but keeps the editor focusable, selectable and in form submission.",
+              "description": "Turns editing off but keeps the editor focusable, selectable and in form submission. See [Forms](https://vanilia.peterszarvas.hu/docs/forms#disabled-reset).",
               "reflects": true,
               "default": "false",
               "attribute": "readonly"
@@ -564,7 +568,7 @@
                   "text": "Record<string, Shortcut[]>"
                 }
               },
-              "description": "The shortcuts in effect, by command or button name: `{ bold: [\"Mod+B\"], ... }`."
+              "description": "The shortcuts in effect, by command or button name: `{ bold: [\"Mod+B\"], ... }`. See [Keyboard shortcuts](https://vanilia.peterszarvas.hu/docs/shortcuts)."
             },
             {
               "kind": "method",
@@ -727,14 +731,14 @@
               "type": {
                 "text": "string"
               },
-              "description": "Text shown while the editor is empty. Wins over the `placeholder` label."
+              "description": "Text shown while the editor is empty. A nonempty attribute overrides the `placeholder` label from [`setup({ labels })`](https://vanilia.peterszarvas.hu/docs/setup#options). See [Labels & translation](https://vanilia.peterszarvas.hu/docs/labels)."
             },
             {
               "name": "disabled",
               "type": {
                 "text": "boolean"
               },
-              "description": "Turns editing off and leaves the editor out of form submission.",
+              "description": "Turns editing off and leaves the editor out of form submission. See [Forms](https://vanilia.peterszarvas.hu/docs/forms#disabled-reset).",
               "default": "false",
               "fieldName": "disabled"
             },
@@ -743,7 +747,7 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Turns editing off but keeps the editor focusable, selectable and in form submission.",
+              "description": "Turns editing off but keeps the editor focusable, selectable and in form submission. See [Forms](https://vanilia.peterszarvas.hu/docs/forms#disabled-reset).",
               "default": "false",
               "fieldName": "readOnly"
             },
@@ -752,7 +756,7 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Fails form validation while the editor has no text or image.",
+              "description": "Fails form validation while the editor has no text or image. See [Forms](https://vanilia.peterszarvas.hu/docs/forms#validation).",
               "default": "false",
               "fieldName": "required"
             },
@@ -761,21 +765,21 @@
               "type": {
                 "text": "string"
               },
-              "description": "Initial HTML, like a native input's default value. An alternative to a child `<template>`; it only replaces the content while the user hasn't edited it."
+              "description": "Initial HTML and form reset value. Overrides a child `<template>`. Changing it on a mounted editor updates the content only if it still matches the previous default. Use [`editor.value`](https://vanilia.peterszarvas.hu/docs/api#prop-value) for live content. See [Usage](https://vanilia.peterszarvas.hu/docs/usage#initial-content)."
             },
             {
               "name": "upload-url",
               "type": {
                 "text": "string"
               },
-              "description": "Endpoint that receives image uploads as a raw binary `POST` and returns `{ \"url\": \"...\" }`. Without it, images are inlined as `data:` URLs. See [Image uploads](https://vanilia.peterszarvas.hu/docs/uploads)."
+              "description": "Endpoint that receives image uploads as a raw binary `POST` and returns `{ \"url\": \"...\" }`. A [JavaScript upload handler](https://vanilia.peterszarvas.hu/docs/api#prop-onImageUpload) overrides it. With neither, images are inlined as `data:` URLs. See [Image uploads](https://vanilia.peterszarvas.hu/docs/uploads)."
             },
             {
               "name": "toolbar",
               "type": {
                 "text": "string"
               },
-              "description": "The toolbar layout. Reads back the items in use, with `\"|\"` between groups. Set a string like `\"bold italic | link\"`, an array, `\"none\"`, or `null` for the default. See [Toolbar](https://vanilia.peterszarvas.hu/docs/toolbar).",
+              "description": "Space-separated button names, with `|` between groups. Omit for the default layout or use `none` to hide it. See [Toolbar](https://vanilia.peterszarvas.hu/docs/toolbar).",
               "fieldName": "toolbar"
             },
             {
@@ -783,7 +787,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "The layout of the menu over selected text. Same values as `toolbar`; `\"none\"` turns it off.",
+              "description": "Layout of the menu over selected text, using the toolbar syntax. Omit for the default layout or use `none` to hide it. See [Toolbar](https://vanilia.peterszarvas.hu/docs/toolbar#bubble-menu).",
               "fieldName": "bubbleMenu"
             },
             {
@@ -791,28 +795,28 @@
               "type": {
                 "text": "\"none\""
               },
-              "description": "`\"none\"` turns off every keyboard shortcut, built-in and custom. See [Keyboard shortcuts](https://vanilia.peterszarvas.hu/docs/shortcuts)."
+              "description": "`\"none\"` disables all Vanilia shortcuts, including custom ones. Omit it to use the configured shortcuts. Use [`setup({ shortcuts })`](https://vanilia.peterszarvas.hu/docs/setup#options) to change individual bindings. See [Keyboard shortcuts](https://vanilia.peterszarvas.hu/docs/shortcuts)."
             },
             {
               "name": "mobile-fullscreen",
               "type": {
                 "text": "boolean"
               },
-              "description": "On touch screens narrower than 640px, shows a read-only preview that opens the same editor fullscreen. Desktop editing stays inline."
+              "description": "Opt in to fullscreen editing on touch screens narrower than 640px. Plugin settings can override it. See [Mobile editing](https://vanilia.peterszarvas.hu/docs/mobile#configuration)."
             },
             {
               "name": "plugins",
               "type": {
                 "text": "string"
               },
-              "description": "Enable or disable plugins by name: `\"-image\"` disables a built-in, `\"mentions\"` enables a registered plugin, `\"none\"` disables all defaults. See [Plugins](https://vanilia.peterszarvas.hu/docs/plugins)."
+              "description": "Space-separated plugin names. Prefix a name with `-` to disable it; `none` disables all except explicitly enabled names. Overrides [`setup({ plugins })`](https://vanilia.peterszarvas.hu/docs/setup#options). See [Plugins](https://vanilia.peterszarvas.hu/docs/plugins)."
             },
             {
               "name": "theme",
               "type": {
                 "text": "\"light\" | \"dark\" | \"auto\""
               },
-              "description": "`\"light\"` or `\"dark\"` pins the color scheme; `\"auto\"` follows the page's `color-scheme`.",
+              "description": "`\"light\"` or `\"dark\"` pins the color scheme; `\"auto\"` follows the page's `color-scheme`. See [Styling & themes](https://vanilia.peterszarvas.hu/docs/styling#dark-mode).",
               "default": "\"auto\"",
               "fieldName": "theme"
             },
@@ -821,8 +825,15 @@
               "type": {
                 "text": "string"
               },
-              "description": "Form field name.",
+              "description": "Form field name. See [Forms](https://vanilia.peterszarvas.hu/docs/forms#submitting).",
               "fieldName": "name"
+            },
+            {
+              "type": {
+                "text": "string"
+              },
+              "description": "ID of the associated form, if it is not the closest ancestor form. [`editor.form`](https://vanilia.peterszarvas.hu/docs/api#prop-form) reads the associated form. See [Forms](https://vanilia.peterszarvas.hu/docs/forms#submitting).",
+              "name": "form"
             }
           ],
           "superclass": {
@@ -830,7 +841,424 @@
             "module": "src/vanilia-editor.ts"
           },
           "tagName": "vanilia-editor",
-          "customElement": true
+          "customElement": true,
+          "pluginApis": [
+            {
+              "name": "bubbleMenu",
+              "members": [
+                {
+                  "kind": "method",
+                  "name": "setItems",
+                  "description": "Override the menu layout until `unsetItems()` is called.",
+                  "parameters": [
+                    {
+                      "name": "items",
+                      "optional": false,
+                      "type": {
+                        "text": "readonly ToolbarItem[]"
+                      }
+                    }
+                  ],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "unsetItems",
+                  "description": "Restore the layout from `editor.bubbleMenu`.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "getItems",
+                  "description": "Read the current menu layout.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "ToolbarItem[]"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "hide",
+                  "description": "Hide the menu.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "update",
+                  "description": "Refresh the menu for the current selection.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "find",
+              "members": [
+                {
+                  "kind": "method",
+                  "name": "open",
+                  "description": "Open the Find & Replace bar.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "close",
+                  "description": "Close the Find & Replace bar.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "toggle",
+                  "description": "Open or close the Find & Replace bar.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "image",
+              "members": [
+                {
+                  "kind": "method",
+                  "name": "insertImage",
+                  "description": "Insert an image by URL at the cursor.",
+                  "parameters": [
+                    {
+                      "name": "url",
+                      "optional": false,
+                      "type": {
+                        "text": "string"
+                      }
+                    },
+                    {
+                      "name": "alt",
+                      "optional": true,
+                      "type": {
+                        "text": "string"
+                      }
+                    }
+                  ],
+                  "return": {
+                    "type": {
+                      "text": "HTMLImageElement | null"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "insertImageFile",
+                  "description": "Upload or inline a file, then insert it.",
+                  "parameters": [
+                    {
+                      "name": "file",
+                      "optional": false,
+                      "type": {
+                        "text": "File"
+                      }
+                    }
+                  ],
+                  "return": {
+                    "type": {
+                      "text": "Promise<HTMLImageElement | null>"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "openPopover",
+                  "description": "Open the image insertion popover.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "closePopover",
+                  "description": "Close the image insertion popover.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "selectImage",
+                  "description": "Select an image for editing.",
+                  "parameters": [
+                    {
+                      "name": "img",
+                      "optional": false,
+                      "type": {
+                        "text": "HTMLImageElement"
+                      }
+                    }
+                  ],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "deselect",
+                  "description": "Clear the image selection.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "getSelectedImage",
+                  "description": "Get the selected image, or `null`.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "HTMLImageElement | null"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "setAlignment",
+                  "description": "Set the selected image's alignment.",
+                  "parameters": [
+                    {
+                      "name": "align",
+                      "optional": false,
+                      "type": {
+                        "text": "ImageAlign"
+                      }
+                    }
+                  ],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "getAlignment",
+                  "description": "Get the selected image's alignment, or `null` if none is selected.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "ImageAlign | null"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "setWidth",
+                  "description": "Set the selected image's width.",
+                  "parameters": [
+                    {
+                      "name": "width",
+                      "optional": false,
+                      "type": {
+                        "text": "string"
+                      }
+                    }
+                  ],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "setUpload",
+                  "description": "Set an upload handler that takes priority over `editor.onImageUpload` and `upload-url`.",
+                  "parameters": [
+                    {
+                      "name": "handler",
+                      "optional": false,
+                      "type": {
+                        "text": "UploadHandler"
+                      }
+                    }
+                  ],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "unsetUpload",
+                  "description": "Remove the plugin's upload override.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "getUpload",
+                  "description": "Get the effective upload handler, or `null` when files are inlined.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "UploadHandler | null"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "link",
+              "members": [
+                {
+                  "kind": "method",
+                  "name": "openPopover",
+                  "description": "Open the link editor at the selection.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "closePopover",
+                  "description": "Close the link editor.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "makeLink",
+                  "description": "Create or update a link at the selection.",
+                  "parameters": [
+                    {
+                      "name": "url",
+                      "optional": false,
+                      "type": {
+                        "text": "string"
+                      }
+                    }
+                  ],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "removeLink",
+                  "description": "Remove the link formatting at the selection.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "getSelectedLink",
+                  "description": "Get the link at the selection, or `null`.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "HTMLAnchorElement | null"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "mobileFullscreen",
+              "members": [
+                {
+                  "kind": "method",
+                  "name": "open",
+                  "description": "Open the fullscreen editor when available.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "close",
+                  "description": "Close the fullscreen editor.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "void"
+                    }
+                  }
+                },
+                {
+                  "kind": "method",
+                  "name": "isOpen",
+                  "description": "Return whether the fullscreen editor is open.",
+                  "parameters": [],
+                  "return": {
+                    "type": {
+                      "text": "boolean"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "kind": "variable",

@@ -1,4 +1,5 @@
-{{define "doc/exports"}}{{$base := .BasePath}}{{$api := api}}
+{{define "ref/vanilia"}}{{$base := .BasePath}}{{$api := api}}
+<h2 id="vanilia">Package export</h2>
 <p>
   Importing <code>vanilia-editor</code> registers the element. Its one export is the <code>vanilia</code> object; with the
   script tag it's <code>window.Vanilia</code>. Everything else the package exports is a TypeScript type.
@@ -7,28 +8,16 @@
 
 vanilia.setup({ labels: { bold: "Fett" } });`}}
 
-<h2 id="functions">Functions</h2>
-<div class="table-wrap ref-wrap" role="region" tabindex="0" aria-labelledby="functions">
-  <table class="ref-table">
-    <thead><tr><th>Function</th><th>Description</th></tr></thead>
-    <tbody>
-      {{range $api.Functions}}
-      <tr>
-        <th scope="row"><code>{{wbr .Name}}</code></th>
-        <td>{{md $base .Description}}</td>
-      </tr>
-      {{end}}
-    </tbody>
-  </table>
-</div>
+<h3 id="functions">Functions</h3>
+{{template "ref/callables" callables $base "functions" "Function" $api.Functions}}
 
-<h2 id="values">Defaults and names</h2>
+<h3 id="values">Defaults and names</h3>
 <div class="table-wrap ref-wrap" role="region" tabindex="0" aria-labelledby="values">
   <table class="ref-table">
     <thead><tr><th>Value</th><th>Description</th></tr></thead>
     <tbody>
       {{range $api.Values}}
-      <tr>
+      <tr id="{{.ID}}">
         <th scope="row"><code>{{wbr .Name}}</code></th>
         <td>{{md $base .Description}}{{template "ref/meta" .}}</td>
       </tr>
@@ -37,7 +26,7 @@ vanilia.setup({ labels: { bold: "Fett" } });`}}
   </table>
 </div>
 
-<h2 id="types">Types</h2>
+<h3 id="types">Types</h3>
 <p>
   {{range $i, $t := $api.Types}}{{if $i}}, {{end}}<code>{{$t}}</code>{{end}}. See
   <a href="{{.BasePath}}/docs/typescript">TypeScript</a>.

@@ -16,8 +16,8 @@ func TestPagesRender(t *testing.T) {
 		"/":                   "A rich text editor",
 		"/docs/install":       `<h2 id="script-tag">Script tag</h2>`,
 		"/docs/labels":        `vanilia.setup()`,
-		"/docs/exports":       `<code>vanilia.<wbr>setup(<wbr>options?: VaniliaSetup): void</code>`,
-		"/docs/element":       `<tr id="attr-toolbar">`,
+		"/docs/api":           `<tr id="plugin-image-setUpload">`,
+		"/docs/attributes":    `href="/docs/api#prop-toolbar"`,
 		"/docs/events":        `<tr id="event-ve:update">`,
 		"/docs/setup":         `<h2 id="precedence">Precedence</h2>`,
 		"/examples/basic":     `id="basic"`,
@@ -55,8 +55,8 @@ func TestSectionIndexesRedirect(t *testing.T) {
 
 	for path, want := range map[string]string{
 		"/docs":                "/docs/install",
-		"/docs/attributes":     "/docs/element#attributes",
-		"/docs/api":            "/docs/element#properties",
+		"/docs/element":        "/docs/api",
+		"/docs/exports":        "/docs/api",
 		"/examples":            "/examples/basic",
 		"/examples/datastar":   "/demos/datastar",
 		"/examples/htmx":       "/demos/htmx",

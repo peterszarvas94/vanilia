@@ -29,11 +29,46 @@ function classMembers() {
       if (classDoc?.members)
         classDoc.members = classDoc.members.filter((m) => declared.has(m.name));
       for (const member of node.members) {
-        const tagged = ts.getJSDocTags(member).some((tag) => tag.tagName.getText() === "squire");
-        if (!tagged) continue;
         const doc = classDoc?.members?.find((m) => m.name === member.name?.getText());
-        if (doc) doc.squire = true;
+        if (!doc) continue;
+        if (ts.isSetAccessorDeclaration(member)) {
+          const type = member.parameters[0]?.type?.getText();
+          if (type && type !== doc.type?.text) doc.setterType = type;
+        }
+        const tagged = ts.getJSDocTags(member).some((tag) => tag.tagName.getText() === "squire");
+        if (tagged) doc.squire = true;
       }
+    },
+  };
+}
+
+/** Collect the typed handles exposed by `editor.getPlugin()`. */
+function pluginApis() {
+  const plugins = [];
+  return {
+    name: "vanilia-plugin-apis",
+    analyzePhase({ ts, node }) {
+      if (!ts.isInterfaceDeclaration(node)) return;
+      const name = ts
+        .getJSDocTags(node)
+        .find((tag) => tag.tagName.getText() === "pluginApi")?.comment;
+      if (typeof name !== "string") return;
+      const members = node.members.map((member) => ({
+        kind: "method",
+        name: member.name.getText(),
+        description: member.jsDoc?.[0]?.comment,
+        parameters: member.parameters.map((param) => ({
+          name: param.name.getText(),
+          optional: Boolean(param.questionToken),
+          type: { text: param.type.getText() },
+        })),
+        return: { type: { text: member.type.getText() } },
+      }));
+      plugins.push({ name, members });
+    },
+    packageLinkPhase({ customElementsManifest }) {
+      const element = declarations(customElementsManifest).find((d) => d.customElement);
+      element.pluginApis = plugins;
     },
   };
 }
@@ -139,6 +174,9 @@ function checkAndLink() {
         ...element.events.map((e) => [`event ${e.name}`, e]),
         ...element.cssProperties.map((p) => [`CSS property ${p.name}`, p]),
         ...index.declarations.map((d) => [`vanilia.${d.name}`, d]),
+        ...element.pluginApis.flatMap(({ name, members }) =>
+          members.map((member) => [`${name}.${member.name}`, member]),
+        ),
       ];
       const undocumented = parts.filter(([, part]) => !part.description).map(([label]) => label);
       if (undocumented.length) fail(`add JSDoc for ${undocumented.join(", ")}`);
@@ -177,7 +215,10 @@ function publish() {
       element.members = element.members.filter(
         (m) => !m.name.startsWith("#") && m.privacy !== "private",
       );
-      const members = index.declarations.map((d) => ({ ...d, name: `vanilia.${d.name}` }));
+      const members = index.declarations.map((d) => ({
+        ...d,
+        name: `vanilia.${d.name}`,
+      }));
       for (const fn of [...element.members, ...members]) params(fn);
       customElementsManifest.modules = [
         {
@@ -198,7 +239,11 @@ function publish() {
               name: element.tagName,
               declaration: { name: element.name, module: PATH },
             },
-            { kind: "js", name: "default", declaration: { name: "vanilia", module: PATH } },
+            {
+              kind: "js",
+              name: "default",
+              declaration: { name: "vanilia", module: PATH },
+            },
           ],
         },
       ];
@@ -211,5 +256,12 @@ export default {
   exclude: ["src/**/*.test.ts"],
   outdir: "dist",
   packagejson: false,
-  plugins: [classMembers(), vaniliaObject(), cssDefaults(), checkAndLink(), publish()],
+  plugins: [
+    classMembers(),
+    pluginApis(),
+    vaniliaObject(),
+    cssDefaults(),
+    checkAndLink(),
+    publish(),
+  ],
 };

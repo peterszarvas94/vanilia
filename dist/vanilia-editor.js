@@ -6468,15 +6468,16 @@ const BaseHTMLElement = typeof HTMLElement !== "undefined" ? HTMLElement : class
 *
 * @tag vanilia-editor
 *
-* @attr {string} value - Initial HTML, like a native input's default value. An alternative to a child `<template>`; it only replaces the content while the user hasn't edited it.
-* @attr {string} placeholder - Text shown while the editor is empty. Wins over the `placeholder` label.
-* @attr {string} upload-url - Endpoint that receives image uploads as a raw binary `POST` and returns `{ "url": "..." }`. Without it, images are inlined as `data:` URLs. See [Image uploads](/docs/uploads).
-* @attr {"none"} shortcuts - `"none"` turns off every keyboard shortcut, built-in and custom. See [Keyboard shortcuts](/docs/shortcuts).
-* @attr {string} toolbar
-* @attr {string} bubble-menu
+* @attr {string} value - Initial HTML and form reset value. Overrides a child `<template>`. Changing it on a mounted editor updates the content only if it still matches the previous default. Use [`editor.value`](/docs/api#prop-value) for live content. See [Usage](/docs/usage#initial-content).
+* @attr {string} placeholder - Text shown while the editor is empty. A nonempty attribute overrides the `placeholder` label from [`setup({ labels })`](/docs/setup#options). See [Labels & translation](/docs/labels).
+* @attr {string} upload-url - Endpoint that receives image uploads as a raw binary `POST` and returns `{ "url": "..." }`. A [JavaScript upload handler](/docs/api#prop-onImageUpload) overrides it. With neither, images are inlined as `data:` URLs. See [Image uploads](/docs/uploads).
+* @attr {"none"} shortcuts - `"none"` disables all Vanilia shortcuts, including custom ones. Omit it to use the configured shortcuts. Use [`setup({ shortcuts })`](/docs/setup#options) to change individual bindings. See [Keyboard shortcuts](/docs/shortcuts).
+* @attr {string} toolbar - Space-separated button names, with `|` between groups. Omit for the default layout or use `none` to hide it. See [Toolbar](/docs/toolbar).
+* @attr {string} bubble-menu - Layout of the menu over selected text, using the toolbar syntax. Omit for the default layout or use `none` to hide it. See [Toolbar](/docs/toolbar#bubble-menu).
 * @attr {"light" | "dark" | "auto"} theme
-* @attr {boolean} mobile-fullscreen - On touch screens narrower than 640px, shows a read-only preview that opens the same editor fullscreen. Desktop editing stays inline.
-* @attr {string} plugins - Enable or disable plugins by name: `"-image"` disables a built-in, `"mentions"` enables a registered plugin, `"none"` disables all defaults. See [Plugins](/docs/plugins).
+* @attr {boolean} mobile-fullscreen - Opt in to fullscreen editing on touch screens narrower than 640px. Plugin settings can override it. See [Mobile editing](/docs/mobile#configuration).
+* @attr {string} plugins - Space-separated plugin names. Prefix a name with `-` to disable it; `none` disables all except explicitly enabled names. Overrides [`setup({ plugins })`](/docs/setup#options). See [Plugins](/docs/plugins).
+* @attr {string} form - ID of the associated form, if it is not the closest ancestor form. [`editor.form`](/docs/api#prop-form) reads the associated form. See [Forms](/docs/forms#submitting).
 *
 * @fires {Event} input - The content changed.
 * @fires {Event} change - The editor lost focus after its content changed.
@@ -6600,14 +6601,14 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		this.#internals = this.attachInternals();
 		this.#internals.role = "group";
 	}
-	/** Upload hook, `async (file) => url`. Wins over `upload-url`. See [Image uploads](/docs/uploads). */
+	/** Upload hook, `async (file) => url`. Wins over [`upload-url`](/docs/attributes#attr-upload-url); the [image plugin's override](/docs/api#plugin-image-setUpload) wins over both. See [Image uploads](/docs/uploads). */
 	get onImageUpload() {
 		return this.#uploadHandler;
 	}
 	set onImageUpload(fn) {
 		this.#uploadHandler = typeof fn === "function" ? fn : null;
 	}
-	/** The content as HTML. Writing the current value again does nothing, so two-way bindings keep the caret. */
+	/** Live content as HTML. Writing the current value again keeps the caret in place. The [`value` attribute](/docs/attributes#attr-value) sets the initial and reset content. See [Usage](/docs/usage#reading). */
 	get value() {
 		if (!this.#squire) return this.#pendingValue ?? this.getAttribute("value") ?? "";
 		return this.getHTML();
@@ -6622,7 +6623,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		this.setHTML(str);
 	}
 	/**
-	* The toolbar layout. Reads back the items in use, with `"|"` between groups. Set a string like `"bold italic | link"`, an array, `"none"`, or `null` for the default. See [Toolbar](/docs/toolbar).
+	* The toolbar layout. Reads back the items in use, with `"|"` between groups. Set a layout string or array, `"none"` to hide it, or `null` for the default. See [Toolbar](/docs/toolbar).
 	* @attr toolbar
 	* @reflect
 	*/
@@ -6633,7 +6634,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		this.#reflectLayout("toolbar", layout);
 	}
 	/**
-	* The layout of the menu over selected text. Same values as `toolbar`; `"none"` turns it off.
+	* The layout of the menu over selected text. Same values as `toolbar`; `"none"` turns it off. See [Toolbar](/docs/toolbar#bubble-menu).
 	* @attr bubble-menu
 	* @reflect
 	*/
@@ -6644,7 +6645,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		this.#reflectLayout("bubble-menu", layout);
 	}
 	/**
-	* `"light"` or `"dark"` pins the color scheme; `"auto"` follows the page's `color-scheme`.
+	* `"light"` or `"dark"` pins the color scheme; `"auto"` follows the page's `color-scheme`. See [Styling & themes](/docs/styling#dark-mode).
 	* @attr theme
 	* @reflect
 	* @default "auto"
@@ -6664,12 +6665,12 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 	get squire() {
 		return this.#squire;
 	}
-	/** The form the editor belongs to. */
+	/** The associated form, or `null`. Use the [`form` attribute](/docs/attributes#attr-form) to associate the editor by form ID. See [Forms](/docs/forms#submitting). */
 	get form() {
 		return this.#internals.form;
 	}
 	/**
-	* Form field name.
+	* Form field name. See [Forms](/docs/forms#submitting).
 	* @attr name
 	* @reflect
 	*/
@@ -6680,7 +6681,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		this.setAttribute("name", value);
 	}
 	/**
-	* Turns editing off and leaves the editor out of form submission.
+	* Turns editing off and leaves the editor out of form submission. See [Forms](/docs/forms#disabled-reset).
 	* @attr disabled
 	* @reflect
 	* @default false
@@ -6692,7 +6693,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		this.toggleAttribute("disabled", Boolean(value));
 	}
 	/**
-	* Fails form validation while the editor has no text or image.
+	* Fails form validation while the editor has no text or image. See [Forms](/docs/forms#validation).
 	* @attr required
 	* @reflect
 	* @default false
@@ -6704,7 +6705,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		this.toggleAttribute("required", Boolean(value));
 	}
 	/**
-	* Turns editing off but keeps the editor focusable, selectable and in form submission.
+	* Turns editing off but keeps the editor focusable, selectable and in form submission. See [Forms](/docs/forms#disabled-reset).
 	* @attr readonly
 	* @reflect
 	* @default false
@@ -6923,7 +6924,7 @@ var VaniliaEditorElement = class extends BaseHTMLElement {
 		if (theme) applyTokens(this.style, theme);
 		this.#refreshSetup();
 	}
-	/** The shortcuts in effect, by command or button name: `{ bold: ["Mod+B"], ... }`. */
+	/** The shortcuts in effect, by command or button name: `{ bold: ["Mod+B"], ... }`. See [Keyboard shortcuts](/docs/shortcuts). */
 	getShortcuts() {
 		return Object.fromEntries(this.#effectiveShortcuts());
 	}
