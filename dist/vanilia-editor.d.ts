@@ -1,4 +1,4 @@
-/*! Vanilia | includes Squire, MIT License, Copyright (c) 2011-2023 Neil Jenkins */
+/*! Vanilia | includes Squire (MIT) and DOMPurify (Apache-2.0) | see accompanying licenses */
 /**
  * User-facing text: button labels, popovers, find & replace, status messages.
  * Override any of them for the page with `vanilia.setup({ labels })` or per editor
