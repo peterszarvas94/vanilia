@@ -31,6 +31,7 @@
     <link rel="modulepreload" href="{{.BasePath}}{{asset "/static/vendor/datastar.js"}}" />
     <link rel="modulepreload" href="{{.BasePath}}{{asset "/static/site.js"}}" />
     <link rel="stylesheet" href="{{.BasePath}}{{asset "/dist/vanilia-editor.css"}}" />
+    <link rel="stylesheet" href="{{.BasePath}}{{asset "/static/shared/site.css"}}" />
     <link rel="stylesheet" href="{{.BasePath}}{{asset "/static/site.css"}}" />
     {{if .ClassicEditor}}
     <!-- This page loads the editor itself, as a classic script (see the page's code) -->
@@ -84,7 +85,7 @@
 {{end}}
 
 {{define "squire"}}<a class="badge badge--squire" href="{{.}}/docs/squire" title="Behavior from Squire, the editing engine Vanilia is built on">Squire</a>{{end}}
-{{define "vanilia"}}<a class="badge badge--vanilia" href="{{.}}/docs/squire" title="Built in Vanilia, on top of Squire">Vanilia</a>{{end}}
+{{define "vanilia"}}<a class="badge badge--product" href="{{.}}/docs/squire" title="Built in Vanilia, on top of Squire">Vanilia</a>{{end}}
 {{define "code"}}<div class="code-block"><button type="button" class="copy-btn" data-on:click="@copy(el)">Copy</button><pre><code data-highlight>{{formatSnippet .}}</code></pre></div>{{end}}
 
 {{define "sidebar"}}<button type="button" class="sidebar-toggle" popovertarget="sidebar" aria-controls="sidebar" aria-label="{{.Heading}} — {{.Section}} menu">
