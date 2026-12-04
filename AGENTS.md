@@ -22,6 +22,10 @@
 - Site JavaScript is Datastar plugins in `static/site.js`. Pages load everything through the import map and one module script in `templates/_layout.html`.
 - Pages link `/static`, `/dist` and `/assets` files through `{{asset "/path"}}` (content-hash `?v=`, see `cmd/server/assets.go`): fingerprinted URLs are cached as immutable, plain ones revalidate. Never hard-code those paths in page templates.
 
+## Website design
+
+- Read [DESIGN.md](DESIGN.md) before changing site UI. `static/shared/site.css` is the canonical shared stylesheet for Vanilia and Tint; `static/site.css` only holds Vanilia branding and editor settings. If the shared design changes, sync the merged Vanilia revision into Tint rather than editing Tint's copy.
+
 ## Releases
 
 - **Prepare the release.** `package.json` is the source of truth for the version. Check the last published `vanilia-editor` version with `npm view vanilia-editor version` and pick a new version based on what changed: before 1.0.0, breaking changes bump minor; other changes bump patch. Run `npm run release:prepare -- <version>` to update the manifest and lockfile, rebuild `dist` and the README’s CDN links, and run npm checks. This step only changes local files. Site docs derive the exact package version and the `major.minor` CDN selector from the same manifest.
