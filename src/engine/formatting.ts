@@ -1,4 +1,4 @@
-import type Squire from "squire-rte";
+import type { Squire } from "./upstream/Editor.js";
 import { isHeadingActive, setParagraph, toggleHeading, type HeadingLevel } from "./headings.js";
 
 /**
@@ -21,8 +21,8 @@ export type FormatName =
   | "heading"
   | "paragraph";
 
-/** Commands accepted by `editor.exec()`. */
-export type Command =
+/** Editing operations that plugins can expose as editor commands. */
+export type EditingCommand =
   | "bold"
   | "italic"
   | "underline"
@@ -45,9 +45,7 @@ export type Command =
   | "alignRight"
   | "clearFormatting"
   | "undo"
-  | "redo"
-  | "makeLink"
-  | "removeLink";
+  | "redo";
 
 /** Which formats are active at the selection. */
 export interface ActiveState {
@@ -132,8 +130,7 @@ export function getActiveState(squire: Squire | null): ActiveState {
   };
 }
 
-export function execCommand(squire: Squire | null, command: string, arg?: string): void {
-  if (!squire) return;
+export function execCommand(squire: Squire, command: EditingCommand): void {
   switch (command) {
     case "bold":
       if (isActive(squire, "bold")) squire.removeBold();
@@ -218,12 +215,6 @@ export function execCommand(squire: Squire | null, command: string, arg?: string
       break;
     case "redo":
       squire.redo();
-      break;
-    case "makeLink":
-      if (arg) squire.makeLink(arg, { target: "_blank", rel: "noopener noreferrer" });
-      break;
-    case "removeLink":
-      squire.removeLink();
       break;
     default:
       break;

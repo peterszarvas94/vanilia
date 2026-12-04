@@ -25,7 +25,7 @@ type example struct {
 	Group string
 	// Stack names the setup the demo runs on, shown as a badge on the demo page
 	Stack string
-	// Modules are extra import-map specifiers the demo page imports (htmx, Alpine.js)
+	// Modules are extra import-map specifiers the demo page imports.
 	Modules []string
 	// Classic demos load the editor as a classic script (vanilia-editor.iife.js) instead of the ES module
 	Classic bool
@@ -50,7 +50,7 @@ var exampleIndex = []example{
 
 var demoIndex = []example{
 	{Group: "Stacks", Slug: "script-tag", Title: "Script tag", Stack: "Script tag", Classic: true, Description: "No import map and no modules: one classic <code>&lt;script&gt;</code>, with the API on <code>window.Vanilia</code>."},
-	{Group: "Stacks", Slug: "datastar", Title: "Datastar", Stack: "Datastar + Go", Description: "Bind the editor to a signal and save it over SSE."},
+	{Group: "Stacks", Slug: "datastar", Title: "Datastar", Stack: "Datastar + Go", Modules: []string{"datastar"}, Description: "Bind the editor to a signal and save it over SSE."},
 	{Group: "Stacks", Slug: "htmx", Title: "htmx", Stack: "htmx + Go", Modules: []string{"htmx.org"}, Description: "Post the editor like any form field and swap in the server's HTML."},
 	{Group: "Stacks", Slug: "alpine", Title: "Alpine.js", Stack: "Alpine.js", Modules: []string{"alpine"}, Description: "Bind the content both ways with <code>x-model</code> and react to editor events."},
 }

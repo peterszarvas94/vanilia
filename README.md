@@ -1,6 +1,6 @@
 # Vanilia
 
-A drop-in, framework-agnostic `<vanilia-editor>` Web Component powered by a pinned, bundled [Fastmail Squire](https://github.com/fastmail/Squire) 2.4.11 core (MIT) and modern Web & CSS Platform APIs — paired with a lightweight **Go + Datastar SSE** demo backend.
+A drop-in, framework-agnostic `<vanilia-editor>` Web Component with an editing engine adapted from [Fastmail Squire](https://github.com/fastmail/Squire) (MIT), plus a lightweight Go + Datastar demo backend.
 
 **Live demo:** https://vanilia.peterszarvas.hu
 
@@ -16,7 +16,7 @@ A drop-in, framework-agnostic `<vanilia-editor>` Web Component powered by a pinn
 - **One Setup API**: labels, icons, theme tokens, shortcuts and buttons through `vanilia.setup()` for the page and `editor.setup()` for one editor.
 - **Floating Selection Bubble Toolbar** ([`src/extensions/bubble-menu.ts`](./src/extensions/bubble-menu.ts)): Native Popover API + CSS Anchor Positioning.
 - **Non-Destructive Find & Replace** ([`src/extensions/find-replace.ts`](./src/extensions/find-replace.ts)): Native CSS Custom Highlight API (`CSS.highlights`).
-- **Defense-in-Depth Sanitization**: Client-side allowlist `<template>` sanitizer ([`src/sanitizer.ts`](./src/sanitizer.ts)) + server-side `bluemonday` allowlist sanitizer ([`cmd/server/utils.go`](./cmd/server/utils.go)).
+- **HTML Sanitization**: The browser’s HTML Sanitizer API handles rich imports. Browsers without it import plain text. The demo server uses `bluemonday` when saving HTML.
 - **Go Demo Server** ([`cmd/server/`](./cmd/server/)): Hosts the docs, generic examples and interactive stack demos (script tag, Datastar SSE, htmx, Alpine.js), plus server-side HTML sanitization and bounded in-memory image uploads (`POST /api/upload`, `GET /uploads/:id`).
 
 ## Install from npm
@@ -32,15 +32,15 @@ import "vanilia-editor/vanilia-editor.css";
 
 ## Script tag
 
-No import map, no module, no build step: one stylesheet and one classic script, [`dist/vanilia-editor.iife.js`](./dist/vanilia-editor.iife.js) (~53 kB gzipped, readable, Squire built in). It registers `<vanilia-editor>` and puts the API on `window.Vanilia`. Link it from jsDelivr (or unpkg), or copy the files into your project:
+No import map, no module, no build step: one stylesheet and one classic script, [`dist/vanilia-editor.iife.js`](./dist/vanilia-editor.iife.js). It registers `<vanilia-editor>` and puts the API on `window.Vanilia`. Link it from jsDelivr (or unpkg), or copy the files into your project:
 
 ```html
 <link
   rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.5/dist/vanilia-editor.css"
+  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.6/dist/vanilia-editor.css"
 />
 <script
-  src="https://cdn.jsdelivr.net/npm/vanilia-editor@0.5/dist/vanilia-editor.iife.js"
+  src="https://cdn.jsdelivr.net/npm/vanilia-editor@0.6/dist/vanilia-editor.iife.js"
   defer
 ></script>
 
@@ -66,13 +66,13 @@ The same editor as one ES module: [`dist/vanilia-editor.js`](./dist/vanilia-edit
 <script type="importmap">
   {
     "imports": {
-      "vanilia-editor": "https://cdn.jsdelivr.net/npm/vanilia-editor@0.5/dist/vanilia-editor.js"
+      "vanilia-editor": "https://cdn.jsdelivr.net/npm/vanilia-editor@0.6/dist/vanilia-editor.js"
     }
   }
 </script>
 <link
   rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.5/dist/vanilia-editor.css"
+  href="https://cdn.jsdelivr.net/npm/vanilia-editor@0.6/dist/vanilia-editor.css"
 />
 <script type="module">
   import vanilia from "vanilia-editor";
@@ -184,7 +184,7 @@ go run ./cmd/server
 ./scripts/dev-server.sh start
 ```
 
-The editor is TypeScript in `src/`, built with [Vite+](https://viteplus.dev) (`vp`): `vp pack` bundles it into `dist/`, `vp check` formats (Oxfmt), lints and type-checks (Oxlint), `vp test` runs Vitest. Squire comes from npm at a pinned version (`squire-rte` in `package.json`).
+The editor is TypeScript in `src/`, built with [Vite+](https://viteplus.dev) (`vp`): `vp pack` bundles it into `dist/`, `vp check` formats, lints and type-checks, and `vp test` runs Vitest. The [private editing engine](./src/engine/upstream/README.md) tracks its Squire source and license. See [the migration guide](https://vanilia.peterszarvas.hu/docs/squire#migrating) if you used the raw Squire instance.
 
 ```bash
 npm install

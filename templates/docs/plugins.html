@@ -38,7 +38,6 @@ editor.setup({ plugins: { find: null } }); // Inherit the page setting again`}}
 <p>
   The attribute wins over editor setup, then page setup, then built-in defaults.
   Disabling a plugin removes its controls and commands without rewriting the mounted document.
-  If it also supplies sanitizer rules, those rules no longer apply when HTML is imported or pasted.
 </p>
 
 <h2 id="custom">Custom plugins</h2>
@@ -81,9 +80,12 @@ console.log(editor.getPlugin("signature")?.count());`}}
   <code>VaniliaPluginMap</code> to type a custom plugin's API.
 </p>
 <p>
-  Plugins can contribute buttons, commands, shortcuts, labels, icons and sanitizer rules.
-  Sanitizer extensions are limited to passive formatting elements, supported text layout properties
-  and <code>data-ve-content-*</code> metadata. Keep your server sanitizer in sync if you store this HTML.
+  Use the editor's public methods for common commands. <code>PluginContext</code> also provides
+  selection, undo, link, image and paste helpers for plugins that edit content directly.
+</p>
+<p>
+  Plugins can contribute buttons, commands, shortcuts, labels and icons.
+  Rich imports use the browser’s sanitizer.
 </p>
 
 <h3 id="button-icons">Button icons</h3>

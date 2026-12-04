@@ -1,7 +1,3 @@
-import type Squire from "squire-rte";
-import { icon, type IconRenderer } from "../icons.js";
-import { execCommand, getActiveState, type ActiveState } from "./formatting.js";
-
 /**
  * Floating selection toolbar powered by native Popover API (`popover="manual"`)
  * and CSS Anchor Positioning (with automatic rect fallback).
@@ -10,29 +6,22 @@ import { execCommand, getActiveState, type ActiveState } from "./formatting.js";
 const SUPPORTS_ANCHOR = typeof CSS !== "undefined" && CSS.supports("anchor-name: --a");
 let anchorCounter = 0;
 
-export interface BubbleMenuOptions {
-  squire: Squire;
+interface BubbleMenuOptions {
   /** The editable element the selection must be inside. */
   surface: HTMLElement;
   /** Where the menu and its anchor are mounted. */
   overlayHost: HTMLElement;
   /** The editor's main toolbar; the bubble menu flips below line 1 rather than covering it. */
   editorToolbar?: HTMLElement | null;
-  onCommand?: () => void;
-  onOpenLink?: () => void;
   isImageSelected?: () => boolean;
-  renderIcon?: IconRenderer;
   /** Accessible name of the menu. */
   label?: string;
   /**
-   * The menu's buttons as markup (`<button data-cmd="...">`). An empty string disables
-   * the menu. Defaults to bold, italic, underline, strike, code and link.
+   * The menu's buttons as markup (`<button data-cmd="...">`). An empty string disables it.
    */
-  renderButtons?: () => string;
-  /** Run a button's command. Defaults to the built-in formatting commands. */
-  runCommand?: (name: string) => void;
-  /** Update the buttons' pressed / disabled state. Defaults to the built-in formats. */
-  syncButtons?: (menu: HTMLElement) => void;
+  renderButtons: () => string;
+  runCommand: (name: string) => void;
+  syncButtons: (menu: HTMLElement) => void;
 }
 
 export interface BubbleMenuExtension {
@@ -47,16 +36,11 @@ export interface BubbleMenuExtension {
 /** Commands that open a popover or panel: the menu closes instead of following the selection. */
 const OPENS_UI = new Set(["link", "image", "find"]);
 
-/** The selection menu, for a bare Squire instance: a popover anchored to the selected text. Returns `{ refresh, destroy, ... }`. */
 export function createBubbleMenuExtension({
-  squire,
   surface,
   overlayHost,
   editorToolbar,
-  onCommand,
-  onOpenLink,
   isImageSelected,
-  renderIcon = icon,
   label = "Text formatting",
   renderButtons,
   runCommand,
@@ -80,20 +64,11 @@ export function createBubbleMenuExtension({
     menu.style.setProperty("position-anchor", anchorName);
   }
 
-  const defaultButtons = () => `
-    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="bold" title="Bold (Ctrl+B)">${renderIcon("bold", 14)}</button>
-    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="italic" title="Italic (Ctrl+I)">${renderIcon("italic", 14)}</button>
-    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="underline" title="Underline (Ctrl+U)">${renderIcon("underline", 14)}</button>
-    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="strike" title="Strikethrough">${renderIcon("strike", 14)}</button>
-    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="code" title="Code">${renderIcon("code", 14)}</button>
-    <span class="ve-sep"></span>
-    <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm" data-cmd="link" title="Link (Ctrl+K)">${renderIcon("link", 14)}</button>
-  `;
   let empty = false;
   let visible = false;
   let rafId = 0;
   function refresh() {
-    const html = (renderButtons ?? defaultButtons)().trim();
+    const html = renderButtons().trim();
     empty = !html;
     menu.innerHTML = html;
     if (empty) hide();
@@ -110,31 +85,11 @@ export function createBubbleMenuExtension({
     const cmd = btn?.dataset.cmd;
     if (!cmd || btn?.disabled) return;
     if (OPENS_UI.has(cmd)) hide();
-    if (runCommand) {
-      runCommand(cmd);
-    } else if (cmd === "link") {
-      onOpenLink?.();
-    } else {
-      execCommand(squire, cmd);
-      onCommand?.();
-    }
+    runCommand(cmd);
     if (OPENS_UI.has(cmd)) return;
-    syncActive();
+    syncButtons(menu);
     scheduleUpdate();
   });
-
-  function syncActive() {
-    if (syncButtons) {
-      syncButtons(menu);
-      return;
-    }
-    const active = getActiveState(squire);
-    for (const btn of menu.querySelectorAll<HTMLButtonElement>("button[data-cmd]")) {
-      const isOn = Boolean(active[btn.dataset.cmd as keyof ActiveState]);
-      btn.classList.toggle("is-active", isOn);
-      btn.setAttribute("aria-pressed", String(isOn));
-    }
-  }
 
   function show() {
     if (surface.closest("dialog.ve-fullscreen[open]")) return hide();
@@ -190,7 +145,7 @@ export function createBubbleMenuExtension({
       return;
     }
 
-    syncActive();
+    syncButtons(menu);
 
     const touch = window.matchMedia("(pointer: coarse)").matches;
     const viewport = window.visualViewport;
@@ -256,7 +211,7 @@ export function createBubbleMenuExtension({
   window.addEventListener("resize", scheduleUpdate);
   window.visualViewport?.addEventListener("resize", scheduleUpdate);
   window.visualViewport?.addEventListener("scroll", scheduleUpdate);
-  squire.addEventListener("blur", onBlur);
+  surface.addEventListener("blur", onBlur);
 
   return {
     name: "bubbleMenu",
@@ -264,7 +219,7 @@ export function createBubbleMenuExtension({
     update: scheduleUpdate,
     refresh() {
       refresh();
-      if (visible) syncActive();
+      if (visible) syncButtons(menu);
     },
     destroy() {
       cancelAnimationFrame(rafId);
@@ -274,7 +229,7 @@ export function createBubbleMenuExtension({
       window.removeEventListener("resize", scheduleUpdate);
       window.visualViewport?.removeEventListener("resize", scheduleUpdate);
       window.visualViewport?.removeEventListener("scroll", scheduleUpdate);
-      squire.removeEventListener("blur", onBlur);
+      surface.removeEventListener("blur", onBlur);
       anchor.remove();
       menu.remove();
     },

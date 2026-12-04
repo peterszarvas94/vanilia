@@ -15,9 +15,6 @@ import { DEFAULT_SHORTCUTS, formatShortcut } from "./shortcuts.js";
 import { THEME_TOKENS, tokenVar } from "./theme.js";
 import { formatHTML, isSafeUrl, normalizeExportHTML, sanitizeToDOMFragment } from "./sanitizer.js";
 import { definePlugin, getDefinedPlugins, undefinePlugin } from "./plugins.js";
-import { createImageResizeExtension } from "./extensions/image-resize.js";
-import { createBubbleMenuExtension } from "./extensions/bubble-menu.js";
-import { createFindReplaceExtension } from "./extensions/find-replace.js";
 
 const vanilia = Object.freeze({
   setup,
@@ -54,9 +51,6 @@ const vanilia = Object.freeze({
   isSafeUrl,
   sanitizeToDOMFragment,
   normalizeExportHTML,
-  createImageResizeExtension,
-  createBubbleMenuExtension,
-  createFindReplaceExtension,
 });
 
 export default vanilia;
@@ -74,7 +68,6 @@ export type { Label, LabelMap, LabelName, LabelVars, Translate } from "./labels.
 export type { BuiltinButtonName, ButtonMap, ToolbarButton, ToolbarItem } from "./toolbar.js";
 export type { Shortcut, ShortcutMap, ShortcutName } from "./shortcuts.js";
 export type { ColorScheme, ThemeToken, ThemeTokens } from "./theme.js";
-export type { SanitizeRules } from "./sanitizer.js";
 export type {
   PluginCommand,
   PluginContext,
@@ -83,6 +76,6 @@ export type {
   VaniliaPlugin,
   VaniliaPluginMap,
 } from "./plugins.js";
-export type { FormatName } from "./extensions/formatting.js";
-export type { HeadingLevel } from "./extensions/headings.js";
+export type { EditingCommand, FormatName } from "./engine/formatting.js";
+export type { HeadingLevel } from "./engine/headings.js";
 export type { ImageAlign, UploadHandler } from "./extensions/image-resize.js";

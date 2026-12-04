@@ -32,12 +32,10 @@ export function bubbleMenuPlugin(): VaniliaPlugin<BubbleMenuPluginApi> {
       const getItems = () => ctx.editor.bubbleMenu;
 
       const extension = createBubbleMenuExtension({
-        squire: ctx.squire,
         surface: ctx.surface,
         overlayHost: ctx.overlayHost,
         editorToolbar: ctx.toolbar,
         isImageSelected: () => Boolean(ctx.editor.getPlugin("image")?.getSelectedImage()),
-        renderIcon: ctx.icon,
         label: ctx.t("bubbleMenu"),
         renderButtons: () => ctx.renderToolbarItems(getItems(), 14),
         runCommand: (name) => ctx.editor.exec(name),

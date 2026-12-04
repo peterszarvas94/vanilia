@@ -1,7 +1,6 @@
 {{define "doc/install"}}
 <p>
-  Vanilia is a stylesheet plus one script, with <a href="https://github.com/fastmail/Squire" target="_blank" rel="noopener noreferrer">Squire</a>
-  built in. Pick how you load it: a plain <code>&lt;script&gt;</code> tag, an ES module with an import map, or npm.
+  Vanilia is a stylesheet plus one script. Pick how you load it: a plain <code>&lt;script&gt;</code> tag, an ES module with an import map, or npm.
   They're the same editor.
 </p>
 
@@ -10,14 +9,14 @@
   <table>
     <thead><tr><th>File</th><th>Size (gzip)</th><th>What</th></tr></thead>
     <tbody>
-      <tr><td><a href="{{.BasePath}}/dist/vanilia-editor.css"><code>vanilia-editor.css</code></a></td><td>~4 kB</td><td>All styles, in cascade layers. Always needed.</td></tr>
-      <tr><td><a href="{{.BasePath}}/dist/vanilia-editor.iife.js"><code>vanilia-editor.iife.js</code></a></td><td>~53 kB</td><td>Classic script for a plain <code>&lt;script&gt;</code> tag. Registers the element and exposes the API as <code>window.Vanilia</code>.</td></tr>
-      <tr><td><a href="{{.BasePath}}/dist/vanilia-editor.js"><code>vanilia-editor.js</code></a></td><td>~52 kB</td><td>ES module, for import maps and bundlers.</td></tr>
+      <tr><td><a href="{{.BasePath}}/dist/vanilia-editor.css"><code>vanilia-editor.css</code></a></td><td>~5 kB</td><td>All styles, in cascade layers. Always needed.</td></tr>
+      <tr><td><a href="{{.BasePath}}/dist/vanilia-editor.iife.js"><code>vanilia-editor.iife.js</code></a></td><td>~62 kB</td><td>Classic script for a plain <code>&lt;script&gt;</code> tag. Registers the element and exposes the API as <code>window.Vanilia</code>.</td></tr>
+      <tr><td><a href="{{.BasePath}}/dist/vanilia-editor.js"><code>vanilia-editor.js</code></a></td><td>~62 kB</td><td>ES module, for import maps and bundlers.</td></tr>
       <tr><td><a href="{{.BasePath}}/dist/vanilia-editor.d.ts"><code>vanilia-editor.d.ts</code></a></td><td></td><td>TypeScript types for the ES module (optional).</td></tr>
     </tbody>
   </table>
 </div>
-<p>Both scripts are readable, not minified, and include a pinned Squire 2.4.11 (MIT). Load one of them, not both.</p>
+<p>Both scripts include the <a href="{{.BasePath}}/docs/squire">editing engine</a>. Load one of them.</p>
 
 <h2 id="script-tag">Script tag</h2>
 <p>The simplest setup: no import map, no module script, no build step. Put this in your page's <code>&lt;head&gt;</code> (the files come from <a href="https://www.jsdelivr.com/package/npm/vanilia-editor" target="_blank" rel="noopener noreferrer">jsDelivr</a>):</p>
@@ -102,7 +101,7 @@ curl -LO https://cdn.jsdelivr.net/npm/vanilia-editor@VERSION/dist/vanilia-editor
 import "vanilia-editor/vanilia-editor.css";
 
 const editor = document.querySelector("vanilia-editor"); // typed: VaniliaEditorElement | null`}}
-<p>Vanilia bundles Squire and DOMPurify and includes TypeScript types.</p>
+<p>Vanilia includes TypeScript types.</p>
 
 <h3 id="bundler-copied">Copied files with a bundler</h3>
 <p>

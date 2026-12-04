@@ -1,7 +1,7 @@
 /**
  * Headings extension for Squire (`toggleHeading(1|2|3)` and `setParagraph()`).
  */
-import type Squire from "squire-rte";
+import type { Squire } from "./upstream/Editor.js";
 
 export type HeadingLevel = 1 | 2 | 3;
 

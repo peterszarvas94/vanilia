@@ -24,7 +24,7 @@
             <section role="tabpanel" id="output" aria-labelledby="{{.Slug}}-output-tab" data-output-panel hidden="until-found">
               <div class="demo-panel">
                 <p class="hint" role="status">Current editor HTML · open this tab to inspect it</p>
-                <div class="code-block"><button type="button" class="copy-btn" data-on:click="@copy(el)">Copy</button><pre><code></code></pre></div>
+                <div class="code-block">{{template "copy-button"}}<pre><code></code></pre></div>
               </div>
             </section>
             <section role="tabpanel" id="code" aria-labelledby="{{.Slug}}-code-tab" hidden="until-found">

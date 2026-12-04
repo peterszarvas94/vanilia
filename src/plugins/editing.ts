@@ -1,5 +1,4 @@
-import { execCommand } from "../extensions/formatting.js";
-import type { VaniliaPlugin } from "../plugins.js";
+import type { PluginContext, VaniliaPlugin } from "../plugins.js";
 import type { VaniliaEditorElement } from "../vanilia-editor.js";
 import { BUILTIN_BUTTONS, type BuiltinButtonName } from "../toolbar.js";
 import { DEFAULT_SHORTCUTS } from "../shortcuts.js";
@@ -48,12 +47,9 @@ function listSelection(range: Range, root: Element): { list: Element; start: Nod
 /** Built-in editing features contribute their commands, toolbar buttons and shortcut defaults. */
 export function editingPlugins(): VaniliaPlugin[] {
   return Object.entries(groups).map(([name, commands]) => {
-    const notifyChange = new WeakMap<VaniliaEditorElement, () => void>();
-    const run = (command: string, editor: VaniliaEditorElement) => {
-      if (!editor.squire) return;
-      execCommand(editor.squire, command);
-      // Core exec commands historically synchronized form state before returning.
-      notifyChange.get(editor)?.();
+    const runCommand = new WeakMap<VaniliaEditorElement, PluginContext["runEditingCommand"]>();
+    const run = (command: (typeof commands)[number], editor: VaniliaEditorElement) => {
+      runCommand.get(editor)?.(command);
     };
     const buttons = Object.fromEntries(
       commands
@@ -92,22 +88,20 @@ export function editingPlugins(): VaniliaPlugin[] {
       shortcuts,
       inputTypes: inputTypes[name],
       setup(ctx) {
-        notifyChange.set(ctx.editor, () => ctx.notifyChange());
+        runCommand.set(ctx.editor, ctx.runEditingCommand);
         if (name === "lists") {
           const listLevel = (indent: boolean) => (event: KeyboardEvent, range: Range) => {
             if (!ctx.isEditable()) return;
-            const items = listSelection(range, ctx.squire.getRoot());
+            const items = listSelection(range, ctx.surface);
             if (!items || (indent && items.start === items.list.firstChild)) return;
             event.preventDefault();
-            if (indent) ctx.squire.increaseListLevel(range);
-            else ctx.squire.decreaseListLevel(range);
-            ctx.notifyChange();
+            ctx.changeListLevel(indent ? "indent" : "outdent", range);
           };
           ctx.onEditingKey("Tab", listLevel(true));
           ctx.onEditingKey("Shift+Tab", listLevel(false));
         }
         return () => {
-          notifyChange.delete(ctx.editor);
+          runCommand.delete(ctx.editor);
         };
       },
     };

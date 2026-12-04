@@ -77,8 +77,7 @@ editor.setup({ buttons: { signature: null } }); // remove it`}}
   Where a custom button shows up: with the default toolbar, in a group at the end; with a <code>toolbar</code>
   or <code>bubble-menu</code> layout, wherever its name appears. Inside <code>run()</code> you have the whole
   <a href="{{.BasePath}}/docs/api#methods">editor methods</a> (<code>insertHTML</code>, <code>insertText</code>,
-  <code>getSelectedText</code>, <code>exec</code>, ...) and, for formatting the API doesn't cover, the underlying
-  <code>editor.squire</code>. A button for the <code>superscript</code> command, which has no built-in button:
+  <code>getSelectedText</code>, <code>exec</code>, ...). A custom button for the <code>superscript</code> command:
 </p>
 {{template "code" `import vanilia from "vanilia-editor";
 

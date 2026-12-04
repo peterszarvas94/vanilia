@@ -148,7 +148,6 @@ var javascriptGuides = map[string]string{
 	"prop-willValidate":           "forms#validation",
 	"prop-validity":               "forms#validation",
 	"prop-validationMessage":      "forms#validation",
-	"prop-squire":                 "squire",
 	"method-setCustomValidity":    "forms#validation",
 	"method-checkValidity":        "forms#validation",
 	"method-reportValidity":       "forms#validation",

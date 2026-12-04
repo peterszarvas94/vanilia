@@ -1,11 +1,4 @@
-// Vanilia website behaviour, as Datastar plugins. Markup wires them up:
-//   @theme()              cycle and remember the color theme
-//   @copy(el)             copy the code block next to a button
-//   data-highlight        syntax-highlight a <code> element
-//   data-hash-redirect    send an old one-page #anchor link to its own page
-
-// No editor import here: pages load it themselves, as a module or a classic script
-import { action, attribute } from "datastar";
+// Pages load the editor themselves, as a module or a classic script.
 
 // The color-scheme <meta> is the one source of truth: CSS follows it, and the
 // inline script in the layout sets it before first paint.
@@ -18,80 +11,77 @@ function applyTheme(theme) {
 
 const NEXT_THEME = { "light dark": "light", light: "dark", dark: "system" };
 
-action({
-  name: "theme",
-  apply(_ctx) {
-    // Cycle system → light → dark from what the page shows now, so a change
-    // made in another tab is respected.
-    const theme = NEXT_THEME[schemeMeta()?.content] ?? "system";
-    applyTheme(theme);
-    try {
-      if (theme === "light" || theme === "dark") localStorage.setItem("vanilia-theme", theme);
-      else localStorage.removeItem("vanilia-theme");
-    } catch {}
-  },
+document.querySelector("[data-theme-toggle]")?.addEventListener("click", () => {
+  // Start from the visible theme so changes from another tab are respected.
+  const theme = NEXT_THEME[schemeMeta()?.content] ?? "system";
+  applyTheme(theme);
+  try {
+    if (theme === "light" || theme === "dark") localStorage.setItem("vanilia-theme", theme);
+    else localStorage.removeItem("vanilia-theme");
+  } catch {}
 });
 
 window.addEventListener("storage", (e) => {
   if (e.key === "vanilia-theme") applyTheme(e.newValue);
 });
 
-action({
-  name: "copy",
-  async apply(_ctx, btn) {
-    const code = btn.parentElement.querySelector("code");
+for (const button of document.querySelectorAll(".code-block > .copy-btn")) {
+  const code = button.parentElement.querySelector("code");
+  let resetLabel;
+  button.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(code.textContent);
-      btn.textContent = "Copied";
+      button.textContent = "Copied";
     } catch {
-      btn.textContent = "Press Ctrl+C";
-      getSelection().selectAllChildren(code);
+      button.textContent = "Copy selection";
+      getSelection()?.selectAllChildren(code);
     }
-    setTimeout(() => (btn.textContent = "Copy"), 1500);
-  },
-});
+    clearTimeout(resetLabel);
+    resetLabel = setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+}
 
-attribute({
-  name: "highlight",
-  requirement: { key: "denied", value: "denied" },
-  apply({ el }) {
-    const src = el.textContent;
-    el.innerHTML = /^\s*</.test(src) ? highlightHTML(src) : highlightCode(src);
-  },
-});
+function redirectOldHash(sidebar) {
+  // Old single-page links like /docs#sanitize land on the first page with
+  // the fragment kept; forward them to the page that is now /docs/sanitize.
+  let slug;
+  try {
+    slug = decodeURIComponent(location.hash.slice(1));
+  } catch {
+    return;
+  }
+  if (!slug || document.getElementById(slug)) return;
+  const docsPage = location.pathname.match(/\/docs\/([^/]+)$/)?.[1];
+  let moved;
+  if (docsPage === "api") {
+    // Old /docs/element redirects here with its fragment intact.
+    if (slug === "attributes" || slug.startsWith("attr-")) moved = "attributes" + location.hash;
+    if (slug === "css" || slug.startsWith("css--")) moved = "styling" + location.hash;
+    if (slug === "content") moved = "content#initial-content";
+  } else if (docsPage === "usage" && ["initial-content", "reading", "showing"].includes(slug)) {
+    moved = "content" + location.hash;
+  } else if (docsPage === "toolbar" && slug === "bubble-menu") {
+    moved = "selection-menu#html";
+  } else if (docsPage === "install" && ["attributes", "api", "commands"].includes(slug)) {
+    moved = slug;
+  }
+  if (moved) {
+    location.replace(new URL(moved, location.href));
+    return;
+  }
+  const link = [...sidebar.querySelectorAll('a[href]:not([href^="#"])')].find((a) =>
+    a.pathname.endsWith("/" + slug),
+  );
+  if (link && !link.ariaCurrent) location.replace(link.href);
+}
 
-attribute({
-  name: "hash-redirect",
-  requirement: { key: "denied", value: "denied" },
-  apply({ el }) {
-    // Old single-page links like /docs#sanitize land on the first page with
-    // the fragment kept; forward them to the page that is now /docs/sanitize.
-    const slug = decodeURIComponent(location.hash.slice(1));
-    if (!slug || document.getElementById(slug)) return;
-    const docsPage = location.pathname.match(/\/docs\/([^/]+)$/)?.[1];
-    let moved;
-    if (docsPage === "api") {
-      // Old /docs/element redirects here with its fragment intact.
-      if (slug === "attributes" || slug.startsWith("attr-")) moved = "attributes" + location.hash;
-      if (slug === "css" || slug.startsWith("css--")) moved = "styling" + location.hash;
-      if (slug === "content") moved = "content#initial-content";
-    } else if (docsPage === "usage" && ["initial-content", "reading", "showing"].includes(slug)) {
-      moved = "content" + location.hash;
-    } else if (docsPage === "toolbar" && slug === "bubble-menu") {
-      moved = "selection-menu#html";
-    } else if (docsPage === "install" && ["attributes", "api", "commands"].includes(slug)) {
-      moved = slug;
-    }
-    if (moved) {
-      location.replace(new URL(moved, location.href));
-      return;
-    }
-    const link = [...el.querySelectorAll('a[href]:not([href^="#"])')].find((a) =>
-      a.pathname.endsWith("/" + slug),
-    );
-    if (link && !link.ariaCurrent) location.replace(link.href);
-  },
-});
+const sidebar = document.querySelector("[data-hash-redirect]");
+if (sidebar) {
+  sidebar.addEventListener("click", (event) => {
+    if (event.target.closest("[data-close-sidebar]")) sidebar.hidePopover();
+  });
+  redirectOldHash(sidebar);
+}
 
 // Minimal syntax highlighting for code blocks. HTML gets its own tokenizer;
 // everything else (JS, CSS, Go, JSON, shell) shares one generic C-like one.
@@ -150,4 +140,9 @@ export function highlightHTML(src) {
     last = m.index + m[0].length;
   }
   return out + esc(src.slice(last));
+}
+
+for (const code of document.querySelectorAll("code[data-highlight]")) {
+  const src = code.textContent;
+  code.innerHTML = /^\s*</.test(src) ? highlightHTML(src) : highlightCode(src);
 }

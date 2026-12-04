@@ -12,7 +12,7 @@
 <h2 id="editor">Editor</h2>
 <p>
   Wait for the element to be defined before calling its methods. Members marked {{template "squire" $base}}
-  pass through to Squire.
+  are implemented by the Squire-derived editing engine.
 </p>
 {{template "code" `await customElements.whenDefined("vanilia-editor");
 const editor = document.querySelector("vanilia-editor");`}}

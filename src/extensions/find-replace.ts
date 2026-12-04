@@ -1,4 +1,4 @@
-import type Squire from "squire-rte";
+import type { PluginContext } from "../plugins.js";
 import { icon, type IconRenderer } from "../icons.js";
 import { applyLabels, defaultTranslate, type Translate } from "../labels.js";
 
@@ -13,12 +13,14 @@ const SUPPORTS_HIGHLIGHTS =
 const allHighlights = SUPPORTS_HIGHLIGHTS ? new Highlight() : null;
 const activeHighlights = SUPPORTS_HIGHLIGHTS ? new Highlight() : null;
 
-export interface FindReplaceOptions {
+interface FindReplaceOptions extends Pick<
+  PluginContext,
+  "saveUndoState" | "focusSurface" | "onContentChange"
+> {
   /** The editable element to search in. */
   surface: HTMLElement;
   /** Where the find bar is mounted. */
   barSlot: HTMLElement;
-  squire: Squire;
   onChange?: () => void;
   renderIcon?: IconRenderer;
   /** Label lookup (defaults to English). */
@@ -40,11 +42,12 @@ export interface FindReplaceExtension {
   destroy(): void;
 }
 
-/** Find & replace with CSS highlights, for a bare Squire instance. Returns `{ open, close, toggle, destroy, ... }`. */
 export function createFindReplaceExtension({
   surface,
   barSlot,
-  squire,
+  saveUndoState,
+  focusSurface,
+  onContentChange,
   onChange,
   renderIcon = icon,
   t = defaultTranslate,
@@ -168,8 +171,8 @@ export function createFindReplaceExtension({
   function replaceCurrent() {
     if (!isEditable() || activeIndex < 0 || !matches[activeIndex]) return;
     const replacement = replaceInput.value;
-    squire.saveUndoState();
-    // Squire's undo bookmarks split/merge text nodes, moving live ranges.
+    saveUndoState();
+    // Undo bookmarks split/merge text nodes, moving live ranges.
     // Rebuild offsets before editing rather than replacing those stale ranges.
     computeMatches();
     const range = matches[activeIndex];
@@ -185,7 +188,7 @@ export function createFindReplaceExtension({
   function replaceAll() {
     if (!isEditable() || !matches.length) return;
     const replacement = replaceInput.value;
-    squire.saveUndoState();
+    saveUndoState();
     computeMatches();
     // Replace from end to start so earlier offsets remain valid
     for (let i = matches.length - 1; i >= 0; i -= 1) {
@@ -218,7 +221,7 @@ export function createFindReplaceExtension({
       clearHighlights();
       matches = [];
       activeIndex = -1;
-      if (isEditable()) squire.focus();
+      if (isEditable()) focusSurface();
       else surface.focus();
     });
   }
@@ -272,10 +275,9 @@ export function createFindReplaceExtension({
     }
   });
 
-  const onEditorInput = () => {
+  const stopContentChange = onContentChange(() => {
     if (!bar.hidden && findInput.value) computeMatches();
-  };
-  squire.addEventListener("input", onEditorInput);
+  });
 
   return {
     name: "findReplace",
@@ -286,7 +288,7 @@ export function createFindReplaceExtension({
     refresh,
     destroy() {
       clearHighlights();
-      squire.removeEventListener("input", onEditorInput);
+      stopContentChange();
       bar.remove();
     },
   };

@@ -51,7 +51,9 @@ export function findPlugin(): VaniliaPlugin<FindPluginApi> {
       const extension = createFindReplaceExtension({
         surface: ctx.surface,
         barSlot: ctx.barSlot,
-        squire: ctx.squire,
+        saveUndoState: ctx.saveUndoState,
+        focusSurface: ctx.focusSurface,
+        onContentChange: ctx.onContentChange,
         onChange: () => ctx.notifyChange(),
         renderIcon: ctx.icon,
         t: ctx.t,
