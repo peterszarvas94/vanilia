@@ -1,0 +1,60 @@
+{{define "doc/content"}}
+<p>Prefill the editor in HTML, then read or replace its current content from JavaScript.</p>
+
+<h2 id="initial-content">HTML: initial content</h2>
+<p>
+  To prefill the editor, put ordinary HTML in a <code>&lt;template&gt;</code> directly inside
+  <code>&lt;vanilia-editor&gt;</code>. The browser keeps the template hidden; Vanilia reads it when the
+  editor starts and shows its contents as editable rich text. No templating library is needed.
+</p>
+{{template "code" `<vanilia-editor name="content" placeholder="Start writing...">
+  <template>
+    <h2>Hello</h2>
+    <p>Initial <strong>content</strong>.</p>
+  </template>
+</vanilia-editor>
+
+<vanilia-editor name="summary" value="<p>Short and sweet.</p>"></vanilia-editor>`}}
+<p>
+  The template is optional. Use the <a href="{{.BasePath}}/docs/attributes#attr-value"><code>value</code> attribute</a>
+  for a short HTML string, or omit both to start empty. If you supply both, the attribute takes precedence.
+</p>
+<p>Changing the attribute on a running editor updates the reset value. It replaces the live content only if that content still matches the previous default.</p>
+<p>
+  The <a href="{{.BasePath}}/demos/script-tag">Script tag demo</a> uses a template to prefill the editor.
+  Its <strong>Code</strong> tab shows the setup.
+</p>
+
+<h2 id="reading">JavaScript: live content</h2>
+<p>
+  The editor's HTML is its <code>value</code>. Inside a <code>&lt;form&gt;</code> it's submitted under its
+  <code>name</code> like any field (see <a href="{{.BasePath}}/docs/forms">Forms</a>); from JavaScript, read
+  <a href="{{.BasePath}}/docs/api#prop-value"><code>editor.value</code></a> and listen for <code>input</code>
+  (see <a href="{{.BasePath}}/docs/events">Events</a>). Assign to the property to replace the current content:
+</p>
+{{template "code" `const editor = document.querySelector("vanilia-editor");
+editor.value = "<p>A new draft.</p>";
+editor.addEventListener("input", () => {
+  console.log(editor.value);
+});`}}
+<p>On a mounted editor, assigning to <code>editor.value</code> leaves the form's reset value unchanged.</p>
+<p>
+  <code>getHTML()</code> returns the same HTML as <code>editor.value</code>.
+  Use <code>getFormattedHTML()</code> to pretty-print it, <code>getText()</code> for plain text, or
+  <code>setHTML(html, { silent: true })</code> to replace content without emitting an input event.
+</p>
+
+<h2 id="inserting">Inserting at the selection</h2>
+{{template "code" `const editor = document.querySelector("vanilia-editor");
+const selection = editor.getSelectedText();
+editor.insertText("— Alex");
+editor.insertHTML("<p><strong>Note:</strong> edits are saved automatically.</p>");`}}
+
+<h2 id="showing">Showing saved HTML</h2>
+<p>
+  To show saved HTML elsewhere with the same typography and image alignment, add <code>class="ve-prose"</code>
+  to the container. It needs only the stylesheet, not the script:
+</p>
+{{template "code" `<article class="ve-prose">{{ .Body }}</article>`}}
+<p>Sanitize the HTML on the server before you store or render it. See <a href="{{.BasePath}}/docs/sanitize">Sanitizing on the server</a>.</p>
+{{end}}

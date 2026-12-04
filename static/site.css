@@ -146,9 +146,10 @@ p {
       background: var(--subtle-bg);
     }
 
-    &[aria-current="page"] {
+    &[aria-current="true"] {
       color: var(--accent);
       background: var(--accent-soft);
+      font-weight: 700;
     }
   }
 }
@@ -518,6 +519,11 @@ p {
       background: var(--accent-soft);
       font-weight: 600;
     }
+  }
+
+  & h2 a {
+    font: inherit;
+    letter-spacing: inherit;
   }
 }
 

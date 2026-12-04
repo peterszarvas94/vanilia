@@ -1,0 +1,21 @@
+{{define "doc/selection-menu"}}
+<p>
+  Selecting text opens a menu with bold, italic, underline, strike, code, and link by default.
+  The menu uses the same layout syntax and button names as the <a href="{{.BasePath}}/docs/toolbar">Toolbar</a>.
+</p>
+
+<h2 id="html">HTML</h2>
+{{template "code" `<vanilia-editor bubble-menu="bold italic | link"></vanilia-editor>`}}
+<p>Set <code>bubble-menu="none"</code> to hide it. Omit or remove the attribute to use the default menu.</p>
+
+<h2 id="javascript">JavaScript</h2>
+{{template "code" `const editor = document.querySelector("vanilia-editor");
+editor.bubbleMenu = ["bold", "italic", "|", "link"];
+editor.bubbleMenu = "none"; // hide the menu
+editor.bubbleMenu = null;   // restore the default`}}
+<p>
+  To override the layout temporarily, use the
+  <a href="{{.BasePath}}/docs/api#plugin-bubbleMenu">selection-menu plugin API</a>.
+  To register a new button for either menu, see <a href="{{.BasePath}}/docs/toolbar#custom-buttons">Custom buttons</a>.
+</p>
+{{end}}

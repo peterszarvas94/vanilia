@@ -1,16 +1,25 @@
 {{define "doc/toolbar"}}
 <p>
-  Pick and order the built-in buttons, add your own, configure the menu that appears over selected text, or hide
-  the toolbar and build your own.
+  Choose which buttons appear and in what order. Use <code>|</code> to separate groups.
+  To change the buttons over selected text, see <a href="{{.BasePath}}/docs/selection-menu">Selection menu</a>.
 </p>
 
-<h2 id="layout">Layout</h2>
+<h2 id="layout">HTML</h2>
+{{template "code" `<vanilia-editor toolbar="bold italic | link"></vanilia-editor>`}}
+<p>Set <code>toolbar="none"</code> to hide it. Omit or remove the attribute to use the default layout.</p>
+
+<h2 id="javascript">JavaScript</h2>
+{{template "code" `const editor = document.querySelector("vanilia-editor");
+editor.toolbar = ["bold", "italic", "|", "link"];
+editor.toolbar;          // ["bold", "italic", "|", "link"]
+editor.toolbar = "none"; // hide the toolbar
+editor.toolbar = null;   // restore the default`}}
 <p>
-  The <a href="{{.BasePath}}/docs/attributes#attr-toolbar"><code>toolbar</code> attribute</a> lists button names in order, with <code>|</code> between groups. Without it,
-  the editor shows every built-in button.
+  <code>editor.toolbar</code> also accepts a layout string like <code>"bold italic | link"</code>.
+  To extend the default, start with <code>vanilia.defaults.toolbar</code>.
 </p>
-{{template "code" `<vanilia-editor toolbar="bold italic link | h2 h3 | bulletList orderedList | undo redo"></vanilia-editor>`}}
-<p>Built-in buttons, by default group:</p>
+
+<h2 id="buttons">Built-in buttons</h2>
 <div class="table-wrap">
   <table>
     <thead><tr><th>Group</th><th>Buttons</th></tr></thead>
@@ -24,30 +33,7 @@
     </tbody>
   </table>
 </div>
-<p>
-  The <a href="{{.BasePath}}/docs/api#prop-toolbar"><code>editor.toolbar</code> property</a> takes the same layout as a string or an array, and reads back the items in
-  use. <code>null</code> restores the default:
-</p>
-{{template "code" `import vanilia from "vanilia-editor";
-
-const editor = document.querySelector("vanilia-editor");
-editor.toolbar = ["bold", "italic", "|", "link"];
-editor.toolbar;          // ["bold", "italic", "|", "link"]
-editor.toolbar = "none"; // hide the toolbar
-editor.toolbar = null;   // back to the default
-
-editor.toolbar = [...vanilia.defaults.toolbar, "|", "signature"]; // default plus a custom button`}}
 <p>A name with no button yet is skipped, and shows up once a custom button with that name is added, so a layout can list buttons you add later. Keyboard shortcuts work whether or not their button is shown.</p>
-
-<h2 id="bubble-menu">Selection menu</h2>
-<p>
-  Selecting text opens a small menu with bold, italic, underline, strike, code and link. Change it with
-  <a href="{{.BasePath}}/docs/attributes#attr-bubble-menu"><code>bubble-menu</code></a> (or
-  <a href="{{.BasePath}}/docs/api#prop-bubbleMenu"><code>editor.bubbleMenu</code></a>), using the same syntax. It can hold any
-  button, custom ones included. <code>"none"</code> turns it off.
-</p>
-{{template "code" `<vanilia-editor bubble-menu="bold italic | link sup"></vanilia-editor>
-<vanilia-editor bubble-menu="none"></vanilia-editor>`}}
 
 <h2 id="custom-buttons">Custom buttons</h2>
 <p>

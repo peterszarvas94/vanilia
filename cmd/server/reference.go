@@ -36,7 +36,6 @@ type cemMember struct {
 	SetterType  string     `json:"setterType"`
 	Default     string     `json:"default"`
 	Readonly    bool       `json:"readonly"`
-	Reflects    bool       `json:"reflects"`
 	Attribute   string     `json:"attribute"`
 	Squire      bool       `json:"squire"`
 	Parameters  []cemParam `json:"parameters"`
@@ -82,12 +81,12 @@ type cemManifest struct {
 type refRow struct {
 	Name        string // attribute, property, signature, event or CSS property
 	ID          string
+	Guide       string // feature page and fragment, relative to /docs/
 	Property    string // attribute rows: the property it maps to
 	Attribute   string // property rows: the attribute it reflects
 	Type        string
 	SetterType  string
 	Default     string
-	Reflects    bool
 	Readonly    bool
 	Squire      bool
 	Description string // Markdown: `code` and [links](...)
@@ -113,6 +112,115 @@ type apiReference struct {
 type pluginReference struct {
 	Name    string
 	Methods []refRow
+}
+
+// Feature guides own the examples. The generated indexes keep stable member
+// anchors and point to the matching HTML or JavaScript section.
+var attributeGuides = map[string]string{
+	"placeholder":       "labels#placeholder",
+	"disabled":          "forms#disabled-reset",
+	"readonly":          "forms#disabled-reset",
+	"required":          "forms#validation",
+	"value":             "content#initial-content",
+	"upload-url":        "uploads#upload-url",
+	"toolbar":           "toolbar#layout",
+	"bubble-menu":       "selection-menu#html",
+	"shortcuts":         "shortcuts#html",
+	"mobile-fullscreen": "mobile#html",
+	"plugins":           "plugins#html",
+	"theme":             "styling#dark-mode",
+	"name":              "forms#submitting",
+	"form":              "forms#form-owner",
+}
+
+var javascriptGuides = map[string]string{
+	"prop-onImageUpload":          "uploads#upload-function",
+	"prop-value":                  "content#reading",
+	"prop-toolbar":                "toolbar#javascript",
+	"prop-bubbleMenu":             "selection-menu#javascript",
+	"prop-theme":                  "styling#theme-property",
+	"prop-form":                   "forms#form-owner",
+	"prop-name":                   "forms#form-javascript",
+	"prop-disabled":               "forms#editing-javascript",
+	"prop-required":               "forms#validation-javascript",
+	"prop-readOnly":               "forms#editing-javascript",
+	"prop-labels":                 "forms#submitting",
+	"prop-willValidate":           "forms#validation",
+	"prop-validity":               "forms#validation",
+	"prop-validationMessage":      "forms#validation",
+	"prop-squire":                 "squire",
+	"method-setCustomValidity":    "forms#validation",
+	"method-checkValidity":        "forms#validation",
+	"method-reportValidity":       "forms#validation",
+	"method-getHTML":              "content#reading",
+	"method-getFormattedHTML":     "content#reading",
+	"method-getText":              "content#reading",
+	"method-setHTML":              "content#reading",
+	"method-exec":                 "commands",
+	"method-isActive":             "toolbar#custom-buttons",
+	"method-setup":                "setup",
+	"method-getShortcuts":         "shortcuts#javascript",
+	"method-insertImage":          "uploads#editing",
+	"method-insertHTML":           "content#inserting",
+	"method-insertText":           "content#inserting",
+	"method-getSelectedText":      "content#inserting",
+	"method-getPlugin":            "plugins#custom",
+	"method-getPlugins":           "plugins#custom",
+	"plugin-image-setUpload":      "uploads#upload-function",
+	"vanilia.setup":               "setup",
+	"vanilia.definePlugin":        "plugins#custom",
+	"vanilia.undefinePlugin":      "plugins#custom",
+	"vanilia.getDefinedPlugins":   "plugins#custom",
+	"vanilia.defaults.toolbar":    "toolbar#layout",
+	"vanilia.defaults.bubbleMenu": "selection-menu",
+	"vanilia.defaults.shortcuts":  "shortcuts#defaults",
+	"vanilia.defaults.labels":     "labels#names",
+	"vanilia.names.labels":        "labels#names",
+	"vanilia.names.icons":         "icons",
+	"vanilia.names.buttons":       "toolbar#buttons",
+	"vanilia.names.themeTokens":   "styling#tokens",
+	"vanilia.createTranslator":    "labels#javascript",
+	"vanilia.formatShortcut":      "shortcuts#syntax",
+	"vanilia.tokenVar":            "styling#javascript",
+}
+
+func referenceNav(base, current string) []navGroup {
+	groups := make([]navGroup, 0, len(referenceIndex))
+	for _, d := range referenceIndex {
+		href := base + "/" + d.Slug
+		groups = append(groups, navGroup{
+			Page:  &navItem{Href: href, Title: d.Title, Current: d.Slug == current},
+			Items: referenceSections(d.Slug, href),
+		})
+	}
+	return groups
+}
+
+func referenceSections(slug, href string) []navItem {
+	switch slug {
+	case "attributes":
+		links := make([]navItem, 0, len(reference.Attributes))
+		for _, attribute := range reference.Attributes {
+			links = append(links, navItem{Href: href + "#attr-" + attribute.Name, Title: attribute.Name})
+		}
+		return links
+	case "api":
+		return []navItem{
+			{Href: href + "#properties", Title: "Editor properties"},
+			{Href: href + "#methods", Title: "Editor methods"},
+			{Href: href + "#events", Title: "Events"},
+			{Href: href + "#vanilia", Title: "Package export"},
+			{Href: href + "#plugin-apis", Title: "Built-in plugin APIs"},
+		}
+	case "commands":
+		return []navItem{
+			{Href: href + "#list", Title: "Command list"},
+			{Href: href + "#running", Title: "Running commands"},
+			{Href: href + "#shortcuts", Title: "Keyboard shortcuts"},
+		}
+	default:
+		return nil
+	}
 }
 
 var reference apiReference
@@ -166,7 +274,7 @@ func loadReference(dist string) (apiReference, error) {
 				if d.Kind == "function" {
 					ref.Functions = append(ref.Functions, methodRow("", d.cemMember))
 				} else {
-					ref.Values = append(ref.Values, refRow{ID: d.Name, Name: d.Name, Type: typeText(d.Type), Description: d.Description})
+					ref.Values = append(ref.Values, refRow{ID: d.Name, Guide: javascriptGuides[d.Name], Name: d.Name, Type: typeText(d.Type), Description: d.Description})
 				}
 			}
 		}
@@ -189,9 +297,8 @@ func (ref *apiReference) addElement(d cemDeclaration) {
 		}
 	}
 	for _, a := range d.Attributes {
-		row := refRow{Name: a.Name, Property: a.FieldName, Type: typeText(a.Type), Default: a.Default, Description: a.Description}
+		row := refRow{Name: a.Name, Guide: attributeGuides[a.Name], Property: a.FieldName, Type: typeText(a.Type), Default: a.Default, Description: a.Description}
 		if f, ok := fields[a.FieldName]; ok {
-			row.Reflects = f.Reflects
 			if row.Description == "" {
 				row.Description = f.Description
 			}
@@ -202,7 +309,7 @@ func (ref *apiReference) addElement(d cemDeclaration) {
 		switch {
 		case m.Kind == "field":
 			ref.Properties = append(ref.Properties, refRow{
-				ID: "prop-" + m.Name, Name: m.Name, Attribute: m.Attribute,
+				ID: "prop-" + m.Name, Guide: javascriptGuides["prop-"+m.Name], Name: m.Name, Attribute: m.Attribute,
 				Type: typeText(m.Type), SetterType: m.SetterType, Default: m.Default,
 				Readonly: m.Readonly, Squire: m.Squire, Description: m.Description,
 			})
@@ -226,8 +333,9 @@ func (ref *apiReference) addElement(d cemDeclaration) {
 }
 
 func methodRow(prefix string, m cemMember) refRow {
+	id := prefix + m.Name
 	return refRow{
-		ID: prefix + m.Name, Name: signature(m.Name, m.Parameters, m.Return),
+		ID: id, Guide: javascriptGuides[id], Name: signature(m.Name, m.Parameters, m.Return),
 		Squire: m.Squire, Description: m.Description,
 	}
 }
@@ -294,6 +402,9 @@ var referenceFuncs = template.FuncMap{
 	"api": func() apiReference { return reference },
 	"md":  refMarkdown,
 	"wbr": refBreakable,
+	"entry": func(basePath, guide, name string) any {
+		return struct{ BasePath, Guide, Name string }{basePath, guide, name}
+	},
 	"callables": func(basePath, label, column string, rows []refRow) any {
 		return struct {
 			BasePath, Label, Column string

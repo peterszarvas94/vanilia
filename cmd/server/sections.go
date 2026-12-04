@@ -19,23 +19,28 @@ type doc struct {
 
 var docIndex = []doc{
 	{Group: "Getting started", Slug: "install", Title: "Installation"},
-	{Group: "Getting started", Slug: "usage", Title: "Usage"},
+	{Group: "Getting started", Slug: "usage", Title: "First editor"},
 	{Group: "Getting started", Slug: "setup", Title: "Configuration"},
-	{Group: "Getting started", Slug: "forms", Title: "Forms"},
-	{Group: "Getting started", Slug: "typescript", Title: "TypeScript"},
-	{Group: "Getting started", Slug: "squire", Title: "Squire & Vanilia", IncludesSquire: true},
-	{Group: "Guides", Slug: "toolbar", Title: "Toolbar"},
-	{Group: "Guides", Slug: "plugins", Title: "Plugins"},
-	{Group: "Guides", Slug: "styling", Title: "Styling & themes"},
-	{Group: "Guides", Slug: "icons", Title: "Icons"},
-	{Group: "Guides", Slug: "labels", Title: "Labels & translation"},
-	{Group: "Guides", Slug: "shortcuts", Title: "Keyboard shortcuts", IncludesSquire: true},
-	{Group: "Guides", Slug: "events", Title: "Events"},
-	{Group: "Guides", Slug: "uploads", Title: "Image uploads"},
-	{Group: "Guides", Slug: "sanitize", Title: "Sanitizing on the server"},
-	{Group: "Guides", Slug: "mobile", Title: "Mobile editing"},
-	{Group: "Guides", Slug: "browsers", Title: "Browser support"},
-	{Group: "Reference", Slug: "attributes", Title: "Attribute Reference"},
+	{Group: "Features", Slug: "content", Title: "Content"},
+	{Group: "Features", Slug: "forms", Title: "Forms & validation"},
+	{Group: "Features", Slug: "toolbar", Title: "Toolbar"},
+	{Group: "Features", Slug: "selection-menu", Title: "Selection menu"},
+	{Group: "Features", Slug: "plugins", Title: "Plugins"},
+	{Group: "Features", Slug: "shortcuts", Title: "Keyboard shortcuts", IncludesSquire: true},
+	{Group: "Features", Slug: "uploads", Title: "Image uploads"},
+	{Group: "Features", Slug: "mobile", Title: "Mobile editing"},
+	{Group: "Features", Slug: "styling", Title: "Styling & themes"},
+	{Group: "Features", Slug: "icons", Title: "Icons"},
+	{Group: "Features", Slug: "labels", Title: "Labels & translation"},
+	{Group: "Features", Slug: "events", Title: "Events"},
+	{Group: "Integration", Slug: "sanitize", Title: "Sanitizing on the server"},
+	{Group: "Integration", Slug: "typescript", Title: "TypeScript"},
+	{Group: "Integration", Slug: "squire", Title: "Squire & Vanilia", IncludesSquire: true},
+	{Group: "Integration", Slug: "browsers", Title: "Browser support"},
+}
+
+var referenceIndex = []doc{
+	{Group: "Reference", Slug: "attributes", Title: "Attributes"},
 	{Group: "Reference", Slug: "api", Title: "JavaScript API", IncludesSquire: true},
 	{Group: "Reference", Slug: "commands", Title: "Commands", IncludesSquire: true},
 }
@@ -48,15 +53,15 @@ var movedDocs = map[string]string{
 
 // navItem is one sidebar link.
 type navItem struct {
-	Href     string
-	Title    string
-	Current  bool
-	External bool
+	Href    string
+	Title   string
+	Current bool
 }
 
 // navGroup is one sidebar category.
 type navGroup struct {
 	Name  string
+	Page  *navItem
 	Items []navItem
 }
 
@@ -94,22 +99,41 @@ func sectionNav(base string, entries []navEntry, current string) (groups []navGr
 }
 
 func docsHandler(basePath string) echo.HandlerFunc {
-	entries := make([]navEntry, len(docIndex))
-	bySlug := map[string]doc{}
-	for i, d := range docIndex {
-		entries[i] = navEntry{d.Group, d.Slug, d.Title}
-		bySlug[d.Slug] = d
+	type docSection struct {
+		Name, Active string
+		Entries      []navEntry
 	}
+	sections := map[string]*docSection{}
+	bySlug := map[string]doc{}
+	for _, index := range []struct {
+		Section *docSection
+		Docs    []doc
+	}{
+		{Section: &docSection{Name: "Guide", Active: "guide"}, Docs: docIndex},
+		{Section: &docSection{Name: "Reference", Active: "reference"}, Docs: referenceIndex},
+	} {
+		for _, d := range index.Docs {
+			index.Section.Entries = append(index.Section.Entries, navEntry{d.Group, d.Slug, d.Title})
+			sections[d.Slug] = index.Section
+			bySlug[d.Slug] = d
+		}
+	}
+
 	return func(c echo.Context) error {
-		d, ok := bySlug[c.Param("slug")]
-		if to, moved := movedDocs[c.Param("slug")]; moved {
+		slug := c.Param("slug")
+		d, ok := bySlug[slug]
+		if to, moved := movedDocs[slug]; moved {
 			return c.Redirect(http.StatusFound, basePath+"/docs/"+to)
 		}
 		if !ok {
 			return echo.NewHTTPError(http.StatusNotFound)
 		}
-		data := pageData{BasePath: basePath, Active: "docs", Title: d.Title + " · Docs", Section: "Docs", Heading: d.Title, IncludesSquire: d.IncludesSquire}
-		data.Nav, data.Prev, data.Next = sectionNav(basePath+"/docs", entries, d.Slug)
+		section := sections[slug]
+		data := pageData{BasePath: basePath, Active: section.Active, Title: d.Title + " · " + section.Name, Section: section.Name, Heading: d.Title, IncludesSquire: d.IncludesSquire}
+		data.Nav, data.Prev, data.Next = sectionNav(basePath+"/docs", section.Entries, slug)
+		if section.Active == "reference" {
+			data.Nav = referenceNav(basePath+"/docs", slug)
+		}
 		var buf bytes.Buffer
 		if err := templates.ExecuteTemplate(&buf, "doc/"+d.Slug, data); err != nil {
 			return err
@@ -122,11 +146,9 @@ func docsHandler(basePath string) echo.HandlerFunc {
 func examplesHandler(basePath string) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		slug := c.Param("slug")
-		entries := make([]navEntry, len(examples))
 		var current *example
 		for i := range examples {
 			ex := &examples[i]
-			entries[i] = navEntry{ex.Group, ex.Slug, ex.Title}
 			if ex.Slug == slug {
 				current = ex
 			}
@@ -141,22 +163,26 @@ func examplesHandler(basePath string) echo.HandlerFunc {
 			return echo.NewHTTPError(http.StatusNotFound)
 		}
 		data := pageData{BasePath: basePath, Active: "examples", Title: current.Title + " · Examples", Section: "Examples", Heading: current.Title, Example: current}
-		data.Nav, data.Prev, data.Next = sectionNav(basePath+"/examples", entries, current.Slug)
-		data.Nav = append(data.Nav, navGroup{
-			Name:  "Integration",
-			Items: []navItem{{Href: basePath + "/demos", Title: "Interactive demos", External: true}},
-		})
+		data.Nav, data.Prev, data.Next = examplesNav(basePath, current.Slug, "")
 		return renderTemplate(c, "examples", data)
 	}
 }
 
-// demoEntries lists the interactive stack demos in sidebar order.
-func demoEntries() []navEntry {
-	entries := make([]navEntry, 0, len(demos))
-	for _, d := range demos {
-		entries = append(entries, navEntry{d.Group, d.Slug, d.Title})
+func examplesNav(basePath, exampleSlug, demoSlug string) ([]navGroup, *navItem, *navItem) {
+	exampleEntries := make([]navEntry, 0, len(examples))
+	for _, e := range examples {
+		exampleEntries = append(exampleEntries, navEntry{e.Group, e.Slug, e.Title})
 	}
-	return entries
+	demoEntries := make([]navEntry, 0, len(demos))
+	for _, d := range demos {
+		demoEntries = append(demoEntries, navEntry{"Framework demos", d.Slug, d.Title})
+	}
+	groups, prev, next := sectionNav(basePath+"/examples", exampleEntries, exampleSlug)
+	demoGroups, demoPrev, demoNext := sectionNav(basePath+"/demos", demoEntries, demoSlug)
+	if demoSlug != "" {
+		prev, next = demoPrev, demoNext
+	}
+	return append(groups, demoGroups...), prev, next
 }
 
 func demosHandler(basePath string) echo.HandlerFunc {
@@ -170,12 +196,8 @@ func demosHandler(basePath string) echo.HandlerFunc {
 		if current == nil {
 			return echo.NewHTTPError(http.StatusNotFound)
 		}
-		data := pageData{BasePath: basePath, Active: "demos", Title: current.Title + " · Demos", Section: "Demos", Heading: current.Title, Example: current, Modules: append([]string{"demos"}, current.Modules...), ClassicEditor: current.Classic}
-		data.Nav, data.Prev, data.Next = sectionNav(basePath+"/demos", demoEntries(), current.Slug)
-		data.Nav = append(data.Nav, navGroup{
-			Name:  "Examples",
-			Items: []navItem{{Href: basePath + "/examples", Title: "Generic examples", External: true}},
-		})
+		data := pageData{BasePath: basePath, Active: "examples", Title: current.Title + " · Demos", Section: "Examples", Heading: current.Title, Example: current, Modules: append([]string{"demos"}, current.Modules...), ClassicEditor: current.Classic}
+		data.Nav, data.Prev, data.Next = examplesNav(basePath, "", current.Slug)
 		return renderTemplate(c, "demos", data)
 	}
 }

@@ -24,7 +24,7 @@ const editor = document.querySelector("vanilia-editor");`}}
     <tbody>
       {{range $api.Properties}}
       <tr id="{{.ID}}">
-        <th scope="row"><code>{{wbr .Name}}</code></th>
+        <th scope="row">{{template "ref/entry" entry $base .Guide (printf "editor.%s" .Name)}}</th>
         <td>
           {{if .Squire}}{{template "squire" $base}} {{end}}{{md $base .Description}}{{template "ref/meta" .}}
           {{if .Attribute}}<span class="ref-meta">Reflects <a href="{{$base}}/docs/attributes#attr-{{.Attribute}}"><code>{{.Attribute}}</code></a></span>{{end}}
@@ -66,7 +66,7 @@ const editor = document.querySelector("vanilia-editor");`}}
     <tbody>
       {{range .Rows}}
       <tr id="{{.ID}}">
-        <th scope="row"><code>{{wbr .Name}}</code></th>
+        <th scope="row">{{template "ref/entry" entry $.BasePath .Guide .Name}}</th>
         <td>{{if .Squire}}{{template "squire" $.BasePath}} {{end}}{{md $.BasePath .Description}}</td>
       </tr>
       {{end}}
@@ -74,6 +74,10 @@ const editor = document.querySelector("vanilia-editor");`}}
   </table>
 </div>
 {{end}}
+
+{{define "ref/entry" -}}
+  {{if .Guide}}<a href="{{.BasePath}}/docs/{{.Guide}}"><code>{{wbr .Name}}</code></a>{{else}}<code>{{wbr .Name}}</code>{{end}}
+{{- end}}
 
 {{define "ref/meta"}}{{if or .Type .Default .Readonly}}<span class="ref-meta">
   {{- if .Type}}<span>{{if .SetterType}}Reads as{{else}}Type{{end}} <code>{{.Type}}</code></span>{{end}}

@@ -38,7 +38,11 @@
   leave the editor.
 </p>
 
-<h2 id="javascript">From JavaScript</h2>
+<h2 id="html">HTML</h2>
+{{template "code" `<vanilia-editor shortcuts="none"></vanilia-editor>`}}
+<p><code>shortcuts="none"</code> turns off all Vanilia shortcuts, including those configured in JavaScript.</p>
+
+<h2 id="javascript">JavaScript</h2>
 {{template "code" `import vanilia from "vanilia-editor";
 
 // every editor on the page (mounted editors update too)
@@ -66,11 +70,6 @@ editor.getShortcuts(); // { bold: ["Mod+Shift+B"], italic: ["Mod+I"], ... }`}}
   <code>shortcut</code>, then the defaults. Any command can get a shortcut, including ones without a toolbar button
   (<code>h1</code>, <code>paragraph</code>, <code>alignCenter</code>, <code>clearFormatting</code>, <code>indent</code>,
   ...).
-</p>
-
-<p>
-  <a href="{{.BasePath}}/docs/attributes#attr-shortcuts"><code>shortcuts="none"</code></a> turns off all Vanilia
-  shortcuts for an editor, including those configured in JavaScript.
 </p>
 
 <h2 id="syntax">Syntax</h2>

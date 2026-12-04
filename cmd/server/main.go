@@ -56,6 +56,7 @@ func newServer(basePath string, uploads *uploadStore) *echo.Echo {
 	e.GET("/", pageHandler(basePath, "home", ""))
 	e.GET("/docs", redirectTo(basePath+"/docs/"+docIndex[0].Slug))
 	e.GET("/docs/:slug", docsHandler(basePath))
+	e.GET("/reference", redirectTo(basePath+"/docs/"+referenceIndex[0].Slug))
 	e.GET("/examples", redirectTo(basePath+"/examples/"+exampleIndex[0].Slug))
 	e.GET("/examples/:slug", examplesHandler(basePath))
 	e.GET("/demos", redirectTo(basePath+"/demos/"+demoIndex[0].Slug))

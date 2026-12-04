@@ -1,7 +1,7 @@
 {{define "doc/attributes"}}{{$base := .BasePath}}{{$api := api}}
 <p>
-  HTML attributes for <code>&lt;vanilia-editor&gt;</code>. Boolean attributes are on when present; remove them to turn them off.
-  For properties and methods, see the <a href="{{$base}}/docs/api">JavaScript API</a>.
+  HTML attributes for <code>&lt;vanilia-editor&gt;</code>. Select an attribute for examples.
+  Boolean attributes are on when present; remove them to turn them off.
 </p>
 <div id="attributes" class="table-wrap ref-wrap" role="region" tabindex="0" aria-label="Attributes">
   <table class="ref-table">
@@ -9,11 +9,11 @@
     <tbody>
       {{range $api.Attributes}}
       <tr id="attr-{{.Name}}">
-        <th scope="row"><code>{{wbr .Name}}</code></th>
+        <th scope="row">{{template "ref/entry" entry $base .Guide .Name}}</th>
         <td>
           {{md $base .Description}}{{template "ref/meta" .}}
           {{if .Property}}
-          <span class="ref-meta">JavaScript: <a href="{{$base}}/docs/api#prop-{{.Property}}"><code>editor.{{.Property}}</code></a>{{if .Reflects}} (reflects this attribute){{end}}</span>
+          <span class="ref-meta"><a href="{{$base}}/docs/api#prop-{{.Property}}"><code>editor.{{.Property}}</code></a></span>
           {{end}}
         </td>
       </tr>

@@ -5,6 +5,11 @@
   keep the English default.
 </p>
 
+<h2 id="placeholder">HTML: placeholder</h2>
+{{template "code" `<label for="reply">Reply</label>
+<vanilia-editor id="reply" placeholder="Write a reply..."></vanilia-editor>`}}
+<p>A nonempty <code>placeholder</code> attribute overrides the label set in JavaScript.</p>
+
 <h2 id="javascript">JavaScript setup</h2>
 {{template "code" `import vanilia from "vanilia-editor";
 
@@ -15,9 +20,8 @@ vanilia.setup({ labels: { bold: "Fett", italic: "Kursiv" } });
 const editor = document.querySelector("vanilia-editor");
 editor.setup({ labels: { placeholder: "Antwort schreiben...", bold: null } });`}}
 <p>
-  Lookup order: the editor's own labels, then <code>vanilia.setup()</code>, then English. The
-  <a href="{{.BasePath}}/docs/attributes#attr-placeholder"><code>placeholder</code> attribute</a> wins over the <code>placeholder</code> label when nonempty. See
-  <a href="{{.BasePath}}/docs/setup">Configuration</a>.
+  Lookup order: the editor's own labels, then <code>vanilia.setup()</code>, then English.
+  See <a href="{{.BasePath}}/docs/setup">Configuration</a>.
 </p>
 
 <h2 id="placeholders">Placeholders and plurals</h2>
