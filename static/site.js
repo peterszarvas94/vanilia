@@ -68,25 +68,27 @@ attribute({
     // the fragment kept; forward them to the page that is now /docs/sanitize.
     const slug = decodeURIComponent(location.hash.slice(1));
     if (!slug || document.getElementById(slug)) return;
-    const links = [...el.querySelectorAll("a")];
-    // The old element reference redirected here with its fragment intact.
-    const onApi = links.some((a) => a.ariaCurrent === "page" && a.pathname.endsWith("/docs/api"));
-    if (onApi) {
-      const target =
-        slug === "attributes" || slug.startsWith("attr-")
-          ? "/attributes"
-          : slug === "css" || slug.startsWith("css--")
-            ? "/styling"
-            : slug === "content"
-              ? "/usage"
-              : "";
-      const page = target && links.find((a) => a.pathname.endsWith(target));
-      if (page) {
-        location.replace(page.href + (slug === "content" ? "#initial-content" : location.hash));
-        return;
-      }
+    const docsPage = location.pathname.match(/\/docs\/([^/]+)$/)?.[1];
+    let moved;
+    if (docsPage === "api") {
+      // Old /docs/element redirects here with its fragment intact.
+      if (slug === "attributes" || slug.startsWith("attr-")) moved = "attributes" + location.hash;
+      if (slug === "css" || slug.startsWith("css--")) moved = "styling" + location.hash;
+      if (slug === "content") moved = "content#initial-content";
+    } else if (docsPage === "usage" && ["initial-content", "reading", "showing"].includes(slug)) {
+      moved = "content" + location.hash;
+    } else if (docsPage === "toolbar" && slug === "bubble-menu") {
+      moved = "selection-menu#html";
+    } else if (docsPage === "install" && ["attributes", "api", "commands"].includes(slug)) {
+      moved = slug;
     }
-    const link = links.find((a) => a.pathname.endsWith("/" + slug));
+    if (moved) {
+      location.replace(new URL(moved, location.href));
+      return;
+    }
+    const link = [...el.querySelectorAll('a[href]:not([href^="#"])')].find((a) =>
+      a.pathname.endsWith("/" + slug),
+    );
     if (link && !link.ariaCurrent) location.replace(link.href);
   },
 });

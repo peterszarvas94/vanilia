@@ -4,19 +4,20 @@
   narrower than 640px, the editor collapses to a read-only preview that opens the same editor in a
   fullscreen dialog. Desktop editing stays inline, unchanged.
 </p>
+<h2 id="html">HTML</h2>
 {{template "code" `<vanilia-editor name="body" mobile-fullscreen></vanilia-editor>`}}
 <p>
-  Every <a href="{{.BasePath}}/demos">interactive demo</a> has <code>mobile-fullscreen</code> on, so open one
-  on a phone (or in device emulation) to try the preview and fullscreen editor.
+  Try the <a href="{{.BasePath}}/demos">framework demos</a> on a phone.
 </p>
 
-<h2 id="configuration">Configuration</h2>
+<h2 id="configuration">JavaScript</h2>
 <p>
   The <a href="{{.BasePath}}/docs/attributes#attr-mobile-fullscreen"><code>mobile-fullscreen</code> attribute</a>
   opts in when no plugin setting overrides it. Use <code>plugins="mobileFullscreen"</code> in HTML for an explicit
   override, or configure the plugin in JavaScript:
 </p>
 {{template "code" `vanilia.setup({ plugins: { mobileFullscreen: true } }); // All editors
+const editor = document.querySelector("vanilia-editor");
 editor.setup({ plugins: { mobileFullscreen: false } }); // This editor`}}
 <p>To control it after activation, see the <a href="{{.BasePath}}/docs/api#plugin-mobileFullscreen">mobile fullscreen API</a>.</p>
 

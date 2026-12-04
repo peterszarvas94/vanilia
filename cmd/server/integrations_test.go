@@ -25,12 +25,12 @@ func TestExamplesPageIntegrations(t *testing.T) {
 	// Generic example pages: code only, no live markup or stack modules
 	for _, slug := range []string{"basic", "form", "toolbar"} {
 		body := get("/examples/" + slug)
-		for _, want := range []string{"<h2>Examples</h2>", "<h2>Integration</h2>", `<h2 id="code">Code</h2>`} {
+		for _, want := range []string{"<h2>Examples</h2>", "<h2>Framework demos</h2>", `href="/demos/htmx"`, `<h2 id="code">Code</h2>`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("GET /examples/%s is missing %q", slug, want)
 			}
 		}
-		for _, unwanted := range []string{`import "htmx.org";`, `import "alpine";`, `class="example-preview"`, `<h2>Stacks</h2>`} {
+		for _, unwanted := range []string{`import "htmx.org";`, `import "alpine";`, `class="example-preview"`} {
 			if strings.Contains(body, unwanted) {
 				t.Errorf("GET /examples/%s should not contain %q", slug, unwanted)
 			}
@@ -45,7 +45,7 @@ func TestExamplesPageIntegrations(t *testing.T) {
 		"alpine":     {`x-model`, `import "alpine";`, `<h2 id="notes">Notes</h2>`},
 	} {
 		body := get("/demos/" + slug)
-		wants = append(wants, `class="demo-panel example-preview"`, `data-panel="code"`, `<h2>Stacks</h2>`)
+		wants = append(wants, `class="demo-panel example-preview"`, `data-panel="code"`, `<h2>Framework demos</h2>`, `href="/examples/basic"`)
 		for _, want := range wants {
 			if !strings.Contains(body, want) {
 				t.Errorf("GET /demos/%s is missing %q", slug, want)

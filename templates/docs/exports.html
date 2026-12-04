@@ -18,7 +18,7 @@ vanilia.setup({ labels: { bold: "Fett" } });`}}
     <tbody>
       {{range $api.Values}}
       <tr id="{{.ID}}">
-        <th scope="row"><code>{{wbr .Name}}</code></th>
+        <th scope="row">{{template "ref/entry" entry $base .Guide .Name}}</th>
         <td>{{md $base .Description}}{{template "ref/meta" .}}</td>
       </tr>
       {{end}}

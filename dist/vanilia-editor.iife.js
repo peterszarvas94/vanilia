@@ -6469,15 +6469,15 @@ var Vanilia = (function() {
 	*
 	* @tag vanilia-editor
 	*
-	* @attr {string} value - Initial HTML and form reset value. Overrides a child `<template>`. Changing it on a mounted editor updates the content only if it still matches the previous default. Use [`editor.value`](/docs/api#prop-value) for live content. See [Usage](/docs/usage#initial-content).
-	* @attr {string} placeholder - Text shown while the editor is empty. A nonempty attribute overrides the `placeholder` label from [`setup({ labels })`](/docs/setup#options). See [Labels & translation](/docs/labels).
-	* @attr {string} upload-url - Endpoint that receives image uploads as a raw binary `POST` and returns `{ "url": "..." }`. A [JavaScript upload handler](/docs/api#prop-onImageUpload) overrides it. With neither, images are inlined as `data:` URLs. See [Image uploads](/docs/uploads).
-	* @attr {"none"} shortcuts - `"none"` disables all Vanilia shortcuts, including custom ones. Omit it to use the configured shortcuts. Use [`setup({ shortcuts })`](/docs/setup#options) to change individual bindings. See [Keyboard shortcuts](/docs/shortcuts).
-	* @attr {string} toolbar - Space-separated button names, with `|` between groups. Omit for the default layout or use `none` to hide it. See [Toolbar](/docs/toolbar).
-	* @attr {string} bubble-menu - Layout of the menu over selected text, using the toolbar syntax. Omit for the default layout or use `none` to hide it. See [Toolbar](/docs/toolbar#bubble-menu).
+	* @attr {string} value - Initial HTML and form reset value. Overrides a child `<template>`. See [Content](/docs/content#initial-content).
+	* @attr {string} placeholder - Text shown while the editor is empty. Overrides the `placeholder` label when nonempty.
+	* @attr {string} upload-url - Image upload endpoint. Receives the raw file by `POST` and returns `{ "url": "..." }`.
+	* @attr {"none"} shortcuts - `"none"` disables all Vanilia shortcuts, including custom ones.
+	* @attr {string} toolbar - Button names in order, separated into groups with `|`. Use `none` to hide the toolbar.
+	* @attr {string} bubble-menu - Layout of the menu over selected text. Use `none` to hide it.
 	* @attr {"light" | "dark" | "auto"} theme
 	* @attr {boolean} mobile-fullscreen - Opt in to fullscreen editing on touch screens narrower than 640px. Plugin settings can override it. See [Mobile editing](/docs/mobile#configuration).
-	* @attr {string} plugins - Space-separated plugin names. Prefix a name with `-` to disable it; `none` disables all except explicitly enabled names. Overrides [`setup({ plugins })`](/docs/setup#options). See [Plugins](/docs/plugins).
+	* @attr {string} plugins - Enable plugins by name, disable them with `-name`, or use `none` to start with none enabled.
 	* @attr {string} form - ID of the associated form, if it is not the closest ancestor form. [`editor.form`](/docs/api#prop-form) reads the associated form. See [Forms](/docs/forms#submitting).
 	*
 	* @fires {Event} input - The content changed.
@@ -6609,7 +6609,7 @@ var Vanilia = (function() {
 		set onImageUpload(fn) {
 			this.#uploadHandler = typeof fn === "function" ? fn : null;
 		}
-		/** Live content as HTML. Writing the current value again keeps the caret in place. The [`value` attribute](/docs/attributes#attr-value) sets the initial and reset content. See [Usage](/docs/usage#reading). */
+		/** Live content as HTML. Writing the current value again keeps the caret in place. The [`value` attribute](/docs/attributes#attr-value) sets the initial and reset content. See [Content](/docs/content#reading). */
 		get value() {
 			if (!this.#squire) return this.#pendingValue ?? this.getAttribute("value") ?? "";
 			return this.getHTML();
@@ -6635,7 +6635,7 @@ var Vanilia = (function() {
 			this.#reflectLayout("toolbar", layout);
 		}
 		/**
-		* The layout of the menu over selected text. Same values as `toolbar`; `"none"` turns it off. See [Toolbar](/docs/toolbar#bubble-menu).
+		* The layout of the menu over selected text. Same values as `toolbar`; `"none"` turns it off. See [Selection menu](/docs/selection-menu#javascript).
 		* @attr bubble-menu
 		* @reflect
 		*/

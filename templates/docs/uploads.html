@@ -7,7 +7,7 @@
   for anything else, store them on your server.
 </p>
 
-<h2 id="upload-url">Upload URL</h2>
+<h2 id="upload-url">HTML: upload URL</h2>
 <p>
   Set <a href="{{.BasePath}}/docs/attributes#attr-upload-url"><code>upload-url</code></a>. Each image is POSTed as the raw file with its <code>Content-Type</code>; respond with
   the image's URL as JSON:
@@ -17,7 +17,7 @@
 <!-- POST /api/upload, body: the file -->
 <!-- response: { "url": "/uploads/abc.png" } -->`}}
 
-<h2 id="upload-function">Upload function</h2>
+<h2 id="upload-function">JavaScript: upload handler</h2>
 <p>For anything else (form data, signed URLs, a storage SDK), assign an async function that returns the URL:</p>
 {{template "code" `const editor = document.querySelector("vanilia-editor");
 editor.onImageUpload = async (file) => {
@@ -33,6 +33,9 @@ editor.onImageUpload = async (file) => {
 </p>
 
 <h2 id="editing">Editing images</h2>
+<p>To insert an existing image by URL, call <code>insertImage()</code> with a description for its alt text:</p>
+{{template "code" `const editor = document.querySelector("vanilia-editor");
+editor.insertImage("/uploads/diagram.png", "Steps for publishing a draft");`}}
 <p>Click an inserted image to resize it with the handles, pick a preset width, align it, edit its alt text or delete it.</p>
 <p>See the <a href="{{.BasePath}}/examples/uploads">image uploads example</a>.</p>
 {{end}}

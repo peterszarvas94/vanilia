@@ -13,14 +13,19 @@
   <li><code>bubbleMenu</code>: show formatting controls on selection.</li>
   <li><code>mobileFullscreen</code>: open fullscreen on narrow touchscreens. Opt in with <code>mobile-fullscreen</code> or plugin configuration.</li>
 </ul>
-{{template "code" `vanilia.setup({ plugins: { find: false } });
-editor.setup({ plugins: { find: true, image: false } });
-editor.setup({ plugins: { find: null } }); // Inherit the page setting again`}}
+
+<h2 id="html">HTML</h2>
 {{template "code" `<vanilia-editor plugins="-image -find"></vanilia-editor>
 <vanilia-editor plugins="none link"></vanilia-editor>`}}
+<p>Prefix a name with <code>-</code> to disable it. Use <code>none</code> to enable only explicitly listed names.</p>
+
+<h2 id="javascript">JavaScript</h2>
+{{template "code" `vanilia.setup({ plugins: { find: false } });
+const editor = document.querySelector("vanilia-editor");
+editor.setup({ plugins: { find: true, image: false } });
+editor.setup({ plugins: { find: null } }); // Inherit the page setting again`}}
 <p>
-  The attribute wins over editor setup, then page setup, then built-in defaults. Use a name to enable it,
-  prefix it with <code>-</code> to disable it, or use <code>none</code> to enable only explicitly listed names.
+  The attribute wins over editor setup, then page setup, then built-in defaults.
   Disabling a plugin leaves the mounted document intact. Its rules no longer apply when HTML is
   imported, pasted, or loaded again after a reconnect.
 </p>

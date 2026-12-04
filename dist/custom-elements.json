@@ -252,7 +252,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Live content as HTML. Writing the current value again keeps the caret in place. The [`value` attribute](https://vanilia.peterszarvas.hu/docs/attributes#attr-value) sets the initial and reset content. See [Usage](https://vanilia.peterszarvas.hu/docs/usage#reading).",
+              "description": "Live content as HTML. Writing the current value again keeps the caret in place. The [`value` attribute](https://vanilia.peterszarvas.hu/docs/attributes#attr-value) sets the initial and reset content. See [Content](https://vanilia.peterszarvas.hu/docs/content#reading).",
               "setterType": "string | null | undefined"
             },
             {
@@ -272,7 +272,7 @@
               "type": {
                 "text": "ToolbarItem[]"
               },
-              "description": "The layout of the menu over selected text. Same values as `toolbar`; `\"none\"` turns it off. See [Toolbar](https://vanilia.peterszarvas.hu/docs/toolbar#bubble-menu).",
+              "description": "The layout of the menu over selected text. Same values as `toolbar`; `\"none\"` turns it off. See [Selection menu](https://vanilia.peterszarvas.hu/docs/selection-menu#javascript).",
               "reflects": true,
               "attribute": "bubble-menu",
               "setterType": "ToolbarLayout | null | undefined"
@@ -731,7 +731,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Text shown while the editor is empty. A nonempty attribute overrides the `placeholder` label from [`setup({ labels })`](https://vanilia.peterszarvas.hu/docs/setup#options). See [Labels & translation](https://vanilia.peterszarvas.hu/docs/labels)."
+              "description": "Text shown while the editor is empty. Overrides the `placeholder` label when nonempty."
             },
             {
               "name": "disabled",
@@ -765,21 +765,21 @@
               "type": {
                 "text": "string"
               },
-              "description": "Initial HTML and form reset value. Overrides a child `<template>`. Changing it on a mounted editor updates the content only if it still matches the previous default. Use [`editor.value`](https://vanilia.peterszarvas.hu/docs/api#prop-value) for live content. See [Usage](https://vanilia.peterszarvas.hu/docs/usage#initial-content)."
+              "description": "Initial HTML and form reset value. Overrides a child `<template>`. See [Content](https://vanilia.peterszarvas.hu/docs/content#initial-content)."
             },
             {
               "name": "upload-url",
               "type": {
                 "text": "string"
               },
-              "description": "Endpoint that receives image uploads as a raw binary `POST` and returns `{ \"url\": \"...\" }`. A [JavaScript upload handler](https://vanilia.peterszarvas.hu/docs/api#prop-onImageUpload) overrides it. With neither, images are inlined as `data:` URLs. See [Image uploads](https://vanilia.peterszarvas.hu/docs/uploads)."
+              "description": "Image upload endpoint. Receives the raw file by `POST` and returns `{ \"url\": \"...\" }`."
             },
             {
               "name": "toolbar",
               "type": {
                 "text": "string"
               },
-              "description": "Space-separated button names, with `|` between groups. Omit for the default layout or use `none` to hide it. See [Toolbar](https://vanilia.peterszarvas.hu/docs/toolbar).",
+              "description": "Button names in order, separated into groups with `|`. Use `none` to hide the toolbar.",
               "fieldName": "toolbar"
             },
             {
@@ -787,7 +787,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Layout of the menu over selected text, using the toolbar syntax. Omit for the default layout or use `none` to hide it. See [Toolbar](https://vanilia.peterszarvas.hu/docs/toolbar#bubble-menu).",
+              "description": "Layout of the menu over selected text. Use `none` to hide it.",
               "fieldName": "bubbleMenu"
             },
             {
@@ -795,7 +795,7 @@
               "type": {
                 "text": "\"none\""
               },
-              "description": "`\"none\"` disables all Vanilia shortcuts, including custom ones. Omit it to use the configured shortcuts. Use [`setup({ shortcuts })`](https://vanilia.peterszarvas.hu/docs/setup#options) to change individual bindings. See [Keyboard shortcuts](https://vanilia.peterszarvas.hu/docs/shortcuts)."
+              "description": "`\"none\"` disables all Vanilia shortcuts, including custom ones."
             },
             {
               "name": "mobile-fullscreen",
@@ -809,7 +809,7 @@
               "type": {
                 "text": "string"
               },
-              "description": "Space-separated plugin names. Prefix a name with `-` to disable it; `none` disables all except explicitly enabled names. Overrides [`setup({ plugins })`](https://vanilia.peterszarvas.hu/docs/setup#options). See [Plugins](https://vanilia.peterszarvas.hu/docs/plugins)."
+              "description": "Enable plugins by name, disable them with `-name`, or use `none` to start with none enabled."
             },
             {
               "name": "theme",

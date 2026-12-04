@@ -10,22 +10,40 @@
   serialize forms (htmx, Datastar):
 </p>
 {{template "code" `<form method="post" action="/posts">
-  <input name="title" />
-  <vanilia-editor name="body" required></vanilia-editor>
-  <button>Publish</button>
+  <label for="body">Body</label>
+  <vanilia-editor id="body" name="body"></vanilia-editor>
+  <button type="submit">Publish</button>
 </form>`}}
 <p>An empty editor submits an empty string, not <code>&lt;p&gt;&lt;br&gt;&lt;/p&gt;</code>.</p>
+<h3 id="form-javascript">JavaScript</h3>
+{{template "code" `const editor = document.querySelector("vanilia-editor");
+editor.name = "body";
+const body = new FormData(editor.form).get("body");`}}
+
+<h2 id="form-owner">Editor outside the form</h2>
 <p>
   Use the <a href="{{.BasePath}}/docs/attributes#attr-form"><code>form</code> attribute</a> to associate an
   editor outside the form by ID. Read the owner with <a href="{{.BasePath}}/docs/api#prop-form"><code>editor.form</code></a>.
 </p>
+{{template "code" `<form id="post" method="post" action="/posts">
+  <button type="submit">Publish</button>
+</form>
+<label for="body">Body</label>
+<vanilia-editor id="body" name="body" form="post"></vanilia-editor>`}}
 
 <h2 id="validation">Validation</h2>
 <p>
   With <code>required</code>, an editor with no text and no image fails validation and blocks submission, with
-  the browser's usual message. The standard members work too:
+  the browser's usual message. Remove the attribute to turn it off; <code>required="false"</code> still enables it.
 </p>
+{{template "code" `<form method="post" action="/posts">
+  <label for="body">Body</label>
+  <vanilia-editor id="body" name="body" required></vanilia-editor>
+  <button type="submit">Publish</button>
+</form>`}}
+<h3 id="validation-javascript">JavaScript</h3>
 {{template "code" `const editor = document.querySelector("vanilia-editor");
+editor.required = true;
 editor.checkValidity();     // false while empty and required
 editor.reportValidity();    // shows the message
 editor.setCustomValidity("Too short"); // custom error message ("" clears it)
@@ -35,10 +53,16 @@ editor.validationMessage;   // the "valueMissing" label, translatable`}}
 
 <h2 id="disabled-reset">Disabled and reset</h2>
 <p>
-  <code>disabled</code>, on the editor or a parent <code>&lt;fieldset&gt;</code>, makes it read-only and leaves it
-  out of the submission. <code>form.reset()</code> restores the initial content.
-  See the <a href="{{.BasePath}}/docs/attributes#attr-disabled">form attributes</a> and
-  <a href="{{.BasePath}}/docs/api#method-checkValidity">validation methods</a>.
+  <code>disabled</code>, on the editor or a parent <code>&lt;fieldset&gt;</code>, prevents edits and excludes the editor
+  from submission. Use <code>readonly</code> when the editor should remain focusable and submit its value.
 </p>
+{{template "code" `<vanilia-editor name="draft" disabled></vanilia-editor>
+<vanilia-editor name="terms" readonly></vanilia-editor>`}}
+<h3 id="editing-javascript">JavaScript</h3>
+{{template "code" `const editor = document.querySelector("vanilia-editor");
+editor.disabled = false;
+editor.readOnly = true;
+editor.form?.reset();`}}
+<p>Reset restores the <a href="{{.BasePath}}/docs/content#initial-content">initial content</a>.</p>
 <p>See the <a href="{{.BasePath}}/examples/form">form example</a>.</p>
 {{end}}

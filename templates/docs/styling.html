@@ -38,10 +38,13 @@
 <h2 id="dark-mode">Dark mode</h2>
 <p>
   Colors use <code>light-dark()</code>, so the editor follows the page's <code>color-scheme</code>. To pin one
-  editor, set <a href="{{$base}}/docs/attributes#attr-theme"><code>theme</code></a> or
-  <a href="{{$base}}/docs/api#prop-theme"><code>editor.theme</code></a>:
+  editor, set <code>theme</code> in HTML or <code>editor.theme</code> in JavaScript:
 </p>
 {{template "code" `<vanilia-editor theme="dark"></vanilia-editor>  <!-- "light", "dark" or "auto" (default) -->`}}
+<h3 id="theme-property">JavaScript</h3>
+{{template "code" `const editor = document.querySelector("vanilia-editor");
+editor.theme = "dark";
+editor.theme = "auto"; // follow the page again`}}
 <p>To use different colors per scheme, set your own tokens with <code>light-dark()</code>:</p>
 {{template "code" `vanilia-editor {
   --ve-bg: light-dark(#fffaf3, #1c1712);
@@ -62,9 +65,7 @@ vanilia.setup({ theme: { accent: "#e11d48", radius: "8px", fontSans: "Inter, san
 // one editor: inline --ve-* properties on the element
 const editor = document.querySelector("vanilia-editor");
 editor.setup({ theme: { accent: user.brandColor, minHeight: "120px" } });
-editor.setup({ theme: { accent: null } });
-
-editor.theme = "dark"; // same as the attribute`}}
+editor.setup({ theme: { accent: null } });`}}
 <p>
   Token names are in <code>vanilia.names.themeTokens</code>, and <code>vanilia.tokenVar(name)</code> gives the CSS
   property. Precedence, lowest first: built-in defaults, <code>vanilia.setup()</code> and your <code>:root</code> CSS,
