@@ -18,6 +18,7 @@ import {
 } from "./engine/formatting.js";
 import type { HeadingLevel } from "./engine/headings.js";
 import type { UploadHandler } from "./extensions/image-resize.js";
+import { centerMobilePopup, popupGutter } from "./extensions/popup-position.js";
 import {
   applyLabels,
   createTranslator,
@@ -148,6 +149,7 @@ const BaseHTMLElement = (
  * @cssprop --ve-surface-bg - Background of the editing area.
  * @cssprop --ve-chrome-bg - Background of the toolbar, find bar and footer.
  * @cssprop --ve-popover-bg - Background of popovers and the selection menu.
+ * @cssprop --ve-popup-gutter - Minimum gutter between popovers and the viewport edges.
  * @cssprop --ve-border - Borders.
  * @cssprop --ve-border-strong - Borders of inputs, the upload button and horizontal rules.
  * @cssprop --ve-text - Text color.
@@ -1077,12 +1079,12 @@ export class VaniliaEditorElement extends BaseHTMLElement {
         if (style !== undefined) attrs.style = style;
         return engine.insertImage(src, attrs);
       },
-      makeLink: (href, { target, rel } = {}) => {
+      makeLink: (href, { target, rel, text } = {}) => {
         if (!isEditable() || !isSafeUrl(href, "link")) return;
         const attrs: Record<string, string> = {};
         if (target) attrs.target = target;
         if (rel) attrs.rel = rel;
-        engine.makeLink(href, attrs);
+        engine.makeLink(href, attrs, text);
         this.#afterChange();
       },
       removeLink: () => {
@@ -1268,33 +1270,40 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     }
     const viewport = window.visualViewport;
     const position = () => {
+      if (this.#root && centerMobilePopup(popoverEl, this.#root)) return;
       // The keyboard may resize only the visual viewport, not innerHeight.
-      const topEdge = (viewport?.offsetTop ?? 0) + 8;
-      const leftEdge = (viewport?.offsetLeft ?? 0) + 8;
-      const height = viewport?.height ?? window.innerHeight;
-      const width = viewport?.width ?? window.innerWidth;
-      popoverEl.style.maxHeight = `${Math.max(0, height - 16)}px`;
-      popoverEl.style.maxWidth = `${Math.max(0, width - 16)}px`;
+      const gap = popupGutter(popoverEl);
+      const topEdge = (viewport?.offsetTop ?? 0) + gap;
+      const leftEdge = (viewport?.offsetLeft ?? 0) + gap;
+      const height = Math.max(0, (viewport?.height ?? window.innerHeight) - 2 * gap);
+      const width = Math.max(0, (viewport?.width ?? window.innerWidth) - 2 * gap);
+      popoverEl.style.maxHeight = `${height}px`;
+      popoverEl.style.maxWidth = `${width}px`;
       // With toolbar="none", anchor to the caret / selection instead.
       const bRect = btnEl?.getClientRects().length
         ? btnEl.getBoundingClientRect()
         : this.#selectionRect();
       if (!bRect) return;
-      const pRect = popoverEl.getBoundingClientRect();
-      let top = bRect.bottom + 8;
-      if (top + pRect.height > topEdge + height - 16) top = bRect.top - pRect.height - 8;
-      top = Math.max(topEdge, Math.min(top, topEdge + height - 16 - pRect.height));
-      const left = Math.max(leftEdge, Math.min(bRect.left, leftEdge + width - pRect.width - 16));
+      const { offsetHeight, offsetWidth } = popoverEl;
+      let top = bRect.bottom + gap;
+      if (top + offsetHeight > topEdge + height) top = bRect.top - offsetHeight - gap;
+      top = Math.max(topEdge, Math.min(top, topEdge + height - offsetHeight));
+      const left = Math.max(leftEdge, Math.min(bRect.left, leftEdge + width - offsetWidth));
       popoverEl.style.top = `${Math.round(top)}px`;
       popoverEl.style.left = `${Math.round(left)}px`;
     };
     const onToggle = (event: Event) => {
       if ((event as ToggleEvent).newState === "closed") this.#stopPositioningPopover?.();
     };
+    const resizeObserver = new ResizeObserver(position);
+    resizeObserver.observe(popoverEl);
+    if (this.#root) resizeObserver.observe(this.#root);
     this.#stopPositioningPopover = () => {
+      resizeObserver.disconnect();
       viewport?.removeEventListener("resize", position);
       viewport?.removeEventListener("scroll", position);
       window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
       popoverEl.removeEventListener("toggle", onToggle);
       this.#stopPositioningPopover = null;
       this.#positionedPopover = null;
@@ -1302,6 +1311,7 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     viewport?.addEventListener("resize", position);
     viewport?.addEventListener("scroll", position);
     window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
     popoverEl.addEventListener("toggle", onToggle);
     position();
   }
@@ -1423,13 +1433,22 @@ export class VaniliaEditorElement extends BaseHTMLElement {
       : custom.icon.includes("<")
         ? `<span class="ve-icon ve-icon--custom" aria-hidden="true">${custom.icon}</span>`
         : this.#icon(custom.icon, size);
-    const text = custom.text ? `<span class="ve-btn-text">${escapeAttr(custom.text)}</span>` : "";
+    const labelKey = `button.${name}.label`;
+    const translatedLabel = this.#t(labelKey);
+    const label = translatedLabel === labelKey ? custom.label : translatedLabel;
+    const translatedText = custom.text ? this.#t(`button.${name}.text`) : "";
+    const buttonText = custom.text
+      ? translatedText && translatedText !== `button.${name}.text`
+        ? translatedText
+        : custom.text
+      : "";
+    const text = buttonText ? `<span class="ve-btn-text">${escapeAttr(buttonText)}</span>` : "";
     const featureButton =
       this.#pluginButtons.get(name) === custom && BUTTON_NAMES.includes(name as BuiltinButtonName);
-    const label = featureButton ? this.#t(custom.label as LabelName) : custom.label;
+    const accessibleLabel = featureButton ? this.#t(custom.label as LabelName) : label;
     return this.#buttonMarkup({
       name,
-      label,
+      label: accessibleLabel,
       shortcut: this.#shortcutFor(name),
       iconHTML: iconHTML + text,
       className: `ve-btn${small}${custom.text ? " ve-btn--text" : ""}${featureButton ? "" : " ve-btn--custom"}`,
@@ -1443,7 +1462,9 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     iconHTML: string;
     className: string;
   }): string {
-    const title = b.shortcut ? `${b.label} (${formatShortcut(b.shortcut)})` : b.label;
+    const title = b.shortcut
+      ? this.#t("shortcutTitle", { label: b.label, shortcut: formatShortcut(b.shortcut, this.#t) })
+      : b.label;
     const keys = b.shortcut ? ` aria-keyshortcuts="${escapeAttr(ariaShortcut(b.shortcut))}"` : "";
     return `<button type="button" form="ve-no-form" class="${b.className}" data-cmd="${escapeAttr(b.name)}" title="${escapeAttr(title)}" aria-label="${escapeAttr(b.label)}"${keys}>${b.iconHTML}</button>`;
   }

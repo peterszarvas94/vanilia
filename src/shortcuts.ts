@@ -1,3 +1,5 @@
+import type { Translate } from "./labels.js";
+
 /**
  * Keyboard shortcuts: command name to key combinations. Override or remove any of
  * them for the page with `vanilia.setup({ shortcuts })` or per editor with
@@ -117,7 +119,7 @@ export function squireKeys(shortcut: Shortcut): string[] {
 }
 
 /** Format a shortcut for the current platform: `⇧⌘X` on macOS, `Ctrl+Shift+X` elsewhere. */
-export function formatShortcut(shortcut: Shortcut): string {
+export function formatShortcut(shortcut: Shortcut, t?: Translate): string {
   const { mods, key } = parse(shortcut);
   const label = key.length === 1 ? key.toUpperCase() : key;
   if (IS_MAC) {
@@ -129,7 +131,16 @@ export function formatShortcut(shortcut: Shortcut): string {
       .concat(label);
   }
   // Conventional display order on Windows and Linux: Ctrl+Alt+Shift+key
-  return [...["Ctrl", "Meta", "Alt", "Shift"].filter((m) => mods.has(m)), label].join("+");
+  const names: Record<string, string> = {
+    Ctrl: t?.("shortcutCtrl") ?? "Ctrl",
+    Meta: t?.("shortcutMeta") ?? "Meta",
+    Alt: t?.("shortcutAlt") ?? "Alt",
+    Shift: t?.("shortcutShift") ?? "Shift",
+  };
+  return [
+    ...["Ctrl", "Meta", "Alt", "Shift"].filter((m) => mods.has(m)).map((m) => names[m]),
+    label,
+  ].join("+");
 }
 
 /** `aria-keyshortcuts` value for a shortcut, e.g. `"Control+Shift+X"`. */

@@ -5,6 +5,7 @@
 import { applyLabels } from "../labels.js";
 import type { VaniliaPlugin } from "../plugins.js";
 import { isSafeUrl } from "../sanitizer.js";
+import { bindResourceControls, labelResourcePopover } from "./resource-popover.js";
 
 export interface LinkPluginOptions {
   /** Link `target` attribute applied on creation (default: `"_blank"`). */
@@ -70,33 +71,50 @@ export function linkPlugin(options: LinkPluginOptions = {}): VaniliaPlugin<LinkP
 
       let savedRange: Range | null = null;
       let linkRange: Range | null = null;
+      let editingLink: HTMLAnchorElement | null = null;
       let stopOutsideClose: (() => void) | null = null;
 
-      const linkPopover = document.createElement("div");
+      const linkPopover = document.createElement("dialog");
       linkPopover.className = "ve-popover ve-form-popover";
       linkPopover.setAttribute("popover", "auto");
       linkPopover.setAttribute("data-link-popover", "");
       linkPopover.innerHTML = `
-        <div role="group" class="ve-popover-form" data-link-form>
+        <div class="ve-popover-form" data-link-form>
+          <h2 class="ve-popover-title"></h2>
           <label class="ve-field">
             <span data-ve-text="linkUrl"></span>
-            <input type="url" form="ve-no-form" class="ve-input" name="href" data-ve-placeholder="linkUrlPlaceholder" required />
+            <input type="text" form="ve-no-form" inputmode="url" class="ve-input" name="href" data-ve-placeholder="linkUrlPlaceholder" required />
+          </label>
+          <label class="ve-field" data-link-text-field>
+            <span data-ve-text="linkText"></span>
+            <input type="text" form="ve-no-form" class="ve-input" name="text" />
           </label>
           <div class="ve-popover-actions">
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--danger ve-btn--text" data-remove-link data-ve-text="removeLink" hidden></button>
+            <button type="button" class="ve-btn ve-btn--sm ve-btn--danger ve-btn--text" data-remove-link data-ve-text="removeLink" hidden></button>
             <span class="ve-spacer"></span>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-apply-link data-ve-text="apply"></button>
+            <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
+            <button type="button" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-apply-link data-ve-text="apply"></button>
           </div>
         </div>
       `;
       applyLabels(linkPopover, ctx.t);
       root.append(linkPopover);
 
-      const linkGroup = linkPopover.querySelector<HTMLElement>("[data-link-form]")!;
-      const hrefInput = linkGroup.querySelector<HTMLInputElement>('input[name="href"]')!;
-      const applyLinkBtn = linkPopover.querySelector<HTMLButtonElement>("[data-apply-link]")!;
+      const title = linkPopover.querySelector("h2")!;
+      labelResourcePopover(linkPopover, title);
+      const hrefInput = linkPopover.querySelector<HTMLInputElement>('input[name="href"]')!;
+      const textInput = linkPopover.querySelector<HTMLInputElement>('input[name="text"]')!;
+      const textField = linkPopover.querySelector<HTMLElement>("[data-link-text-field]")!;
+      const applyBtn = linkPopover.querySelector<HTMLButtonElement>("[data-apply-link]")!;
       const removeLinkBtn = linkPopover.querySelector<HTMLButtonElement>("[data-remove-link]")!;
+
+      ctx.onRefresh(() => {
+        applyLabels(linkPopover, ctx.t);
+        if (hrefInput.validity.customError) hrefInput.setCustomValidity(ctx.t("invalidLinkUrl"));
+        if (linkPopover.matches(":popover-open")) {
+          title.textContent = ctx.t(editingLink ? "editLink" : "insertLink");
+        }
+      });
 
       function getSelectedLink(): HTMLAnchorElement | null {
         const node = ctx.saveSelection()?.commonAncestorContainer;
@@ -137,7 +155,7 @@ export function linkPlugin(options: LinkPluginOptions = {}): VaniliaPlugin<LinkP
       function closeLinkPopoverOutside(anchor: HTMLAnchorElement) {
         stopOutsideClose?.();
         const onSelectionChange = () => {
-          if (linkPopover.contains(document.activeElement)) return;
+          if (linkPopover.matches(":focus-within")) return;
           const node = ctx.saveSelection()?.startContainer;
           if (!node || !anchor.isConnected || !anchor.contains(node)) {
             ctx.hidePopover(linkPopover);
@@ -164,19 +182,22 @@ export function linkPlugin(options: LinkPluginOptions = {}): VaniliaPlugin<LinkP
         if (!ctx.isEditable()) return;
         stopOutsideClose?.();
         const selection = ctx.saveSelection();
-        savedRange = focus ? selection : null;
+        savedRange = selection;
 
-        const link = anchor ?? getSelectedLink();
+        const link = (editingLink = anchor ?? getSelectedLink());
         linkRange = null;
-        if (link && (anchor || !selection || selection.collapsed)) {
+        if (link) {
           const range = document.createRange();
           range.selectNodeContents(link);
           linkRange = range;
         }
 
-        const existingHref = link?.getAttribute("href") || "";
-        hrefInput.value = existingHref;
-        removeLinkBtn.hidden = !existingHref;
+        textInput.value = "";
+        hrefInput.setCustomValidity("");
+        hrefInput.value = link?.getAttribute("href") ?? "";
+        title.textContent = ctx.t(link ? "editLink" : "insertLink");
+        removeLinkBtn.hidden = !link;
+        textField.hidden = Boolean(link || (selection && !selection.collapsed));
 
         ctx.showPopover(linkPopover, anchor ?? toolbar.querySelector('[data-cmd="link"]'));
         if (focus) {
@@ -194,31 +215,37 @@ export function linkPlugin(options: LinkPluginOptions = {}): VaniliaPlugin<LinkP
         ctx.withInternalFocus(() => {
           ctx.hidePopover(linkPopover);
           linkRange = null;
+          editingLink = null;
           ctx.restoreSelection(savedRange);
           savedRange = null;
         });
       }
 
-      const submitLink = () => {
+      hrefInput.addEventListener("input", () => hrefInput.setCustomValidity(""));
+      bindResourceControls(linkPopover, applyBtn, closePopover, () => {
+        if (hrefInput.validity.valueMissing) hrefInput.setCustomValidity(ctx.t("invalidLinkUrl"));
         if (!hrefInput.reportValidity()) return;
         const href = hrefInput.value.trim();
-        if (!isSafeUrl(href, "link")) return;
+        if (!isSafeUrl(href, "link") || !URL.canParse(href, surface.ownerDocument.baseURI)) {
+          hrefInput.setCustomValidity(ctx.t("invalidLinkUrl"));
+          hrefInput.reportValidity();
+          return;
+        }
+        const label = textField.hidden ? "" : textInput.value.trim();
+        const link = editingLink;
         ctx.withInternalFocus(() => {
           ctx.hidePopover(linkPopover);
-          restoreLinkRange();
+          ctx.restoreSelection(savedRange);
+          savedRange = null;
         });
-        makeLink(href);
-      };
-
-      applyLinkBtn.addEventListener("click", submitLink);
-      hrefInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          if (e.isComposing || e.keyCode === 229) return;
-          submitLink();
+        if (!link) {
+          ctx.makeLink(href, { target, rel, text: label });
+        } else if (surface.contains(link) && link.getAttribute("href") !== href) {
+          ctx.saveUndoState();
+          link.setAttribute("href", href);
+          ctx.notifyChange();
         }
       });
-
       removeLinkBtn.addEventListener("click", () => {
         ctx.withInternalFocus(() => {
           ctx.hidePopover(linkPopover);
@@ -227,7 +254,12 @@ export function linkPlugin(options: LinkPluginOptions = {}): VaniliaPlugin<LinkP
         removeLink();
       });
 
-      linkPopover.querySelector("[data-close-popover]")!.addEventListener("click", closePopover);
+      linkPopover.addEventListener("toggle", () => {
+        if (!linkPopover.matches(":popover-open")) {
+          savedRange = linkRange = null;
+          editingLink = null;
+        }
+      });
 
       const onSurfaceClick = (e: MouseEvent) => {
         if (e.button !== 0 || ctx.isDisabled()) return;

@@ -2,6 +2,8 @@ import type { PluginContext } from "../plugins.js";
 import { icon, type IconRenderer } from "../icons.js";
 import { isSafeUrl } from "../sanitizer.js";
 import { defaultTranslate, type Translate } from "../labels.js";
+import { getCaretRangeFromPoint, getDroppedUri } from "../engine/upstream/Clipboard.js";
+import { centerMobilePopup, popupGutter } from "./popup-position.js";
 
 /**
  * Image resize, alignment, alt text and uploads for the image plugin.
@@ -21,6 +23,16 @@ const HANDLES = [
 ];
 
 const WIDTH_PRESETS = ["25%", "50%", "75%", "100%"];
+const HANDLE_LABELS: Record<string, string> = {
+  nw: "handleNorthWest",
+  ne: "handleNorthEast",
+  se: "handleSouthEast",
+  sw: "handleSouthWest",
+  w: "handleWest",
+  e: "handleEast",
+};
+
+const handleLabel = (pos: string, t: Translate) => t(HANDLE_LABELS[pos] ?? "imageOptions");
 
 export type ImageAlign = "left" | "center" | "right";
 
@@ -50,16 +62,22 @@ interface ImageResizeOptions extends Pick<
   canInsertImages?: () => boolean;
   /** Run an internal DOM/focus update without triggering an external blur/change. */
   withInternalFocus?: <T>(fn: () => T) => T;
+  /** Capture the editor selection without relying on the document's global selection. */
+  saveSelection?: () => Range | null;
 }
 
 export interface ImageResizeExtension {
   name: "imageResize";
+  refreshLabels(): void;
   selectImage(img: HTMLImageElement): void;
   deselect(): void;
   applyAlignment(align: ImageAlign): void;
   applyWidth(width: string): void;
   getAlignment(): ImageAlign | null;
-  insertImageFile(file: File): Promise<HTMLImageElement | null>;
+  insertImageFile(
+    file: File,
+    options?: { alt?: string; shouldInsert?: () => boolean },
+  ): Promise<HTMLImageElement | null>;
   insertImageUrl(url: string, alt?: string): HTMLImageElement | null;
   getSelectedImage(): HTMLImageElement | null;
   destroy(): void;
@@ -86,6 +104,18 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
+function isRemoteImageUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      /\.(?:avif|gif|jpe?g|png|svg|webp)$/i.test(url.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function createImageResizeExtension({
   saveUndoState,
   focusSurface,
@@ -105,12 +135,22 @@ export function createImageResizeExtension({
   isEditable = () => true,
   canInsertImages = () => true,
   withInternalFocus = (fn) => fn(),
+  saveSelection,
 }: ImageResizeOptions): ImageResizeExtension {
   let selectedImg: HTMLImageElement | null = null;
   let dragState: DragState | null = null;
   let altEditing = false;
   let destroyed = false;
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
+  let uploadStatus: "uploading" | "uploadFailed" | undefined;
+  let uploadName = "";
+
+  function showUploadStatus(status?: typeof uploadStatus) {
+    uploadStatus = status;
+    onStatus?.(status ? t(status, { name: uploadName || t("image") }) : "");
+  }
+  let latestUpload = 0;
+  let draggingFromSurface = false;
 
   // Selection box & handles (inside overlayHost, outside contenteditable)
   const box = document.createElement("div");
@@ -130,7 +170,7 @@ export function createImageResizeExtension({
     h.className = `ve-img-handle ve-img-handle--${pos}`;
     h.dataset.handle = pos;
     h.style.cursor = cursor;
-    h.setAttribute("aria-label", t("resizeImage", { handle: pos }));
+    h.setAttribute("aria-label", t("resizeImage", { handle: handleLabel(pos, t) }));
     h.addEventListener("pointerdown", onHandlePointerDown);
     h.addEventListener("touchstart", preventTouchScroll, { passive: false });
     box.appendChild(h);
@@ -202,7 +242,7 @@ export function createImageResizeExtension({
       <div class="ve-btn-group" role="group" aria-label="${escapeAttr(t("imageWidth"))}">
         ${WIDTH_PRESETS.map(
           (w) => `
-          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text ${currentStyleWidth === w ? "is-active" : ""}" data-width="${w}" title="${escapeAttr(t("widthPreset", { width: w }))}">${w}</button>
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text ${currentStyleWidth === w ? "is-active" : ""}" data-width="${w}" title="${escapeAttr(t("widthPreset", { width: w }))}">${escapeAttr(t("widthPresetText", { width: w }))}</button>
         `,
         ).join("")}
       </div>
@@ -345,6 +385,11 @@ export function createImageResizeExtension({
     box.style.left = `${imgRect.left - hostRect.left - overlayHost.clientLeft + overlayHost.scrollLeft}px`;
     box.style.width = `${imgRect.width}px`;
     box.style.height = `${imgRect.height}px`;
+    if (centerMobilePopup(toolbar, surface)) {
+      if (!altEditing) keepResizeHandlesReachable();
+      return;
+    }
+    toolbar.style.maxHeight = "";
 
     // Position top-layer popover cleanly above image, below if near top edge, or clamped inside visualViewport
     const viewport = window.visualViewport;
@@ -352,25 +397,57 @@ export function createImageResizeExtension({
     const vpLeft = viewport?.offsetLeft ?? 0;
     const vpWidth = viewport?.width ?? window.innerWidth;
     const vpHeight = viewport?.height ?? window.innerHeight;
-    toolbar.style.maxWidth = `${Math.max(0, Math.round(vpWidth - 16))}px`;
+    const gap = popupGutter(toolbar);
+    toolbar.style.maxWidth = `${Math.max(0, vpWidth - 2 * gap)}px`;
     const tbRect = toolbar.getBoundingClientRect();
-    const gap = 8;
-    const minTop = vpTop + 8;
-    const maxTop = Math.max(minTop, vpTop + vpHeight - tbRect.height - 8);
+    const minTop = vpTop + gap;
+    const maxTop = Math.max(minTop, vpTop + vpHeight - tbRect.height - gap);
     let top = imgRect.top - tbRect.height - gap;
     if (top < minTop) {
       const below = imgRect.bottom + gap;
-      top = below <= maxTop ? below : Math.max(minTop, Math.min(maxTop, imgRect.top + 8));
+      top = below <= maxTop ? below : Math.max(minTop, Math.min(maxTop, imgRect.top + gap));
     } else if (top > maxTop) {
       top = maxTop;
     }
-    const minLeft = vpLeft + 8;
-    const maxLeft = Math.max(minLeft, vpLeft + vpWidth - tbRect.width - 8);
+    const minLeft = vpLeft + gap;
+    const maxLeft = Math.max(minLeft, vpLeft + vpWidth - tbRect.width - gap);
     let left = imgRect.left + imgRect.width / 2 - tbRect.width / 2;
     left = Math.max(minLeft, Math.min(left, maxLeft));
 
     toolbar.style.top = `${Math.round(top)}px`;
     toolbar.style.left = `${Math.round(left)}px`;
+  }
+
+  // Keep the mobile toolbar centered horizontally, but move it just far enough
+  // vertically to leave the image handles available for a touch drag.
+  function keepResizeHandlesReachable() {
+    const top = Number.parseFloat(toolbar.style.top);
+    const left = Number.parseFloat(toolbar.style.left);
+    const height = toolbar.offsetHeight;
+    const right = left + toolbar.offsetWidth;
+    const handles = Array.from(box.querySelectorAll(".ve-img-handle"), (handle) =>
+      handle.getBoundingClientRect(),
+    ).filter((rect) => rect.right > left && rect.left < right);
+    const gap = popupGutter(toolbar);
+    const blocked = (y: number) =>
+      handles.filter((rect) => rect.bottom > y - gap && rect.top < y + height + gap).length;
+    let best = top;
+    let fewest = blocked(top);
+    if (!fewest) return;
+    const viewport = window.visualViewport;
+    const min = (viewport?.offsetTop ?? 0) + gap;
+    const max = min + (viewport?.height ?? window.innerHeight) - height - 2 * gap;
+    for (const rect of handles) {
+      for (const y of [rect.top - height - gap, rect.bottom + gap]) {
+        if (y < min || y > max) continue;
+        const count = blocked(y);
+        if (count < fewest || (count === fewest && Math.abs(y - top) < Math.abs(best - top))) {
+          best = y;
+          fewest = count;
+        }
+      }
+    }
+    toolbar.style.top = `${best}px`;
   }
 
   function onHandlePointerDown(e: PointerEvent) {
@@ -544,24 +621,53 @@ export function createImageResizeExtension({
   }
 
   // Image upload / paste / drag-and-drop
-  async function insertImageFile(file: File): Promise<HTMLImageElement | null> {
+  async function insertImageFile(
+    file: File,
+    options?: { alt?: string; shouldInsert?: () => boolean },
+  ): Promise<HTMLImageElement | null> {
     if (destroyed || !isEditable() || !file || !file.type.startsWith("image/")) return null;
+    const range =
+      saveSelection?.() ??
+      (() => {
+        const selection = surface.ownerDocument.getSelection();
+        return selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+      })();
+    if (!range || !surface.contains(range.commonAncestorContainer)) return null;
+    const initialContent = surface.innerHTML;
+    const upload = ++latestUpload;
+    const clearStatus = () => {
+      if (upload === latestUpload) showUploadStatus();
+    };
     clearTimeout(statusTimer);
-    onStatus?.(t("uploading", { name: file.name || "image" }));
+    uploadName = file.name;
+    showUploadStatus("uploading");
     try {
       const uploader = getUploadHandler?.();
       const src = uploader ? await uploader(file) : await fileToDataUrl(file);
-      if (destroyed) return null;
+      if (destroyed || options?.shouldInsert?.() === false) {
+        if (!destroyed) clearStatus();
+        return null;
+      }
       if (!isEditable()) {
-        onStatus?.("");
+        clearStatus();
+        return null;
+      }
+      if (
+        !range.startContainer.isConnected ||
+        !surface.contains(range.startContainer) ||
+        surface.innerHTML !== initialContent
+      ) {
+        clearStatus();
         return null;
       }
       if (!src || !isSafeUrl(src, "image")) {
         throw new Error("Invalid image URL");
       }
-      const alt = (file.name || "").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+      const alt = options?.alt ?? (file.name || "").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+      setSelection(range);
+      saveUndoState();
       const img = insertImage(src, { alt, style: "width: 75%; height: auto;" });
-      onStatus?.("");
+      clearStatus();
       onChange?.();
       if (img) {
         const selectNow = () => selectImage(img);
@@ -569,17 +675,22 @@ export function createImageResizeExtension({
         else img.addEventListener("load", selectNow, { once: true });
       }
       return img;
-    } catch (err) {
-      if (destroyed) return null;
-      onStatus?.((err instanceof Error && err.message) || t("uploadFailed"));
+    } catch {
+      if (destroyed || upload !== latestUpload) return null;
+      if (options?.shouldInsert?.() === false || surface.innerHTML !== initialContent) {
+        clearStatus();
+        return null;
+      }
+      showUploadStatus("uploadFailed");
       clearTimeout(statusTimer);
-      statusTimer = setTimeout(() => onStatus?.(""), 3000);
+      statusTimer = setTimeout(() => showUploadStatus(), 3000);
       return null;
     }
   }
 
   function insertImageUrl(url: string, alt = ""): HTMLImageElement | null {
     if (destroyed || !isEditable() || !isSafeUrl(url, "image")) return null;
+    saveUndoState();
     const img = insertImage(url.trim(), {
       alt: alt.trim(),
       style: "width: 75%; height: auto;",
@@ -615,19 +726,37 @@ export function createImageResizeExtension({
     }
   }
 
+  const onDragStart = () => {
+    draggingFromSurface = true;
+  };
+  const onDragEnd = () => {
+    draggingFromSurface = false;
+  };
+
   function onDrop(e: DragEvent) {
+    if (!(e.target instanceof Node) || !surface.contains(e.target)) return;
     surface.classList.remove("ve-drag-over");
-    const files = Array.from(e.dataTransfer?.files || []).filter((f) =>
-      f.type.startsWith("image/"),
-    );
-    if (!files.length) return;
+    const dataTransfer = e.dataTransfer;
+    if (!dataTransfer || draggingFromSurface) return;
+    const files = Array.from(dataTransfer.files).filter((file) => file.type.startsWith("image/"));
+    const html = dataTransfer.getData("text/html");
+    const droppedText = getDroppedUri(dataTransfer) || dataTransfer.getData("text/plain").trim();
+    const imageUrl = !files.length && !html.trim() && isRemoteImageUrl(droppedText);
+    if (!files.length && !imageUrl) return;
+    if (imageUrl && (!isEditable() || !canInsertImages())) return;
     e.preventDefault();
-    e.stopPropagation();
+    e.stopImmediatePropagation();
     if (!isEditable() || !canInsertImages()) return;
-    deselect();
-    for (const file of files) {
-      void insertImageFile(file);
+    const dropRange = getCaretRangeFromPoint(e.clientX, e.clientY, surface);
+    if (dropRange) setSelection(dropRange);
+    if (imageUrl) {
+      insertImageUrl(droppedText);
+      return;
     }
+    deselect();
+    void (async () => {
+      for (const file of files) await insertImageFile(file);
+    })();
   }
 
   const onViewportChange = () => {
@@ -641,8 +770,11 @@ export function createImageResizeExtension({
 
   surface.addEventListener("click", onSurfaceClick);
   surface.addEventListener("dragover", onDragOver);
+  surface.addEventListener("dragstart", onDragStart);
+  surface.addEventListener("dragend", onDragEnd);
   surface.addEventListener("dragleave", onDragLeave);
-  surface.addEventListener("drop", onDrop);
+  // Capture before the engine's own listener on the editing surface.
+  overlayHost.addEventListener("drop", onDrop, true);
   document.addEventListener("pointerdown", onDocPointerDown, true);
   document.addEventListener("keydown", onDocKeyDown, true);
   window.addEventListener("scroll", onViewportChange, true);
@@ -652,6 +784,44 @@ export function createImageResizeExtension({
 
   return {
     name: "imageResize",
+    refreshLabels() {
+      if (uploadStatus) showUploadStatus(uploadStatus);
+      toolbar.setAttribute("aria-label", t("imageOptions"));
+      for (const handle of box.querySelectorAll<HTMLButtonElement>("[data-handle]")) {
+        handle.setAttribute(
+          "aria-label",
+          t("resizeImage", { handle: handleLabel(handle.dataset.handle ?? "", t) }),
+        );
+      }
+      if (!selectedImg) return;
+      if (!altEditing) {
+        toolbar
+          .querySelector<HTMLElement>('[role="group"]')
+          ?.setAttribute("aria-label", t("imageWidth"));
+        toolbar
+          .querySelectorAll<HTMLElement>('[role="group"]')[1]
+          ?.setAttribute("aria-label", t("imageAlignment"));
+        for (const button of toolbar.querySelectorAll<HTMLButtonElement>("button")) {
+          const width = button.dataset.width;
+          const align = button.dataset.align;
+          const action = button.dataset.action;
+          if (width) {
+            button.title = t("widthPreset", { width });
+            button.textContent = t("widthPresetText", { width });
+          } else if (align) button.title = t(`align${align[0].toUpperCase()}${align.slice(1)}`);
+          else if (action === "edit-alt") button.title = t("editAlt");
+          else if (action === "delete") button.title = t("deleteImage");
+          if (action === "edit-alt") button.textContent = t("altButton");
+        }
+        return;
+      }
+      const input = toolbar.querySelector<HTMLInputElement>("input");
+      if (input) input.placeholder = t("altInputPlaceholder");
+      const save = toolbar.querySelector<HTMLElement>('[data-action="save-alt"]');
+      const cancel = toolbar.querySelector<HTMLElement>('[data-action="cancel-alt"]');
+      if (save) save.title = t("saveAlt");
+      if (cancel) cancel.title = t("cancel");
+    },
     selectImage,
     deselect,
     applyAlignment,
@@ -672,8 +842,10 @@ export function createImageResizeExtension({
       ro.disconnect();
       surface.removeEventListener("click", onSurfaceClick);
       surface.removeEventListener("dragover", onDragOver);
+      surface.removeEventListener("dragstart", onDragStart);
+      surface.removeEventListener("dragend", onDragEnd);
       surface.removeEventListener("dragleave", onDragLeave);
-      surface.removeEventListener("drop", onDrop);
+      overlayHost.removeEventListener("drop", onDrop, true);
       stopImagePaste();
       stopHTMLPaste();
       document.removeEventListener("pointerdown", onDocPointerDown, true);

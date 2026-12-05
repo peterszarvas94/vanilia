@@ -72,6 +72,11 @@
               "default": "light-dark(#ffffff, #1e222a)"
             },
             {
+              "description": "Minimum gutter between popovers and the viewport edges.",
+              "name": "--ve-popup-gutter",
+              "default": "var(--_ve-space-2)"
+            },
+            {
               "description": "Borders.",
               "name": "--ve-border",
               "default": "light-dark(#e2e5ec, #2c313c)"
@@ -109,17 +114,17 @@
             {
               "description": "Corner radius of the editor.",
               "name": "--ve-radius",
-              "default": "12px"
+              "default": "0.75rem"
             },
             {
               "description": "Corner radius of buttons, inputs and code blocks.",
               "name": "--ve-radius-sm",
-              "default": "7px"
+              "default": "0.4375rem"
             },
             {
               "description": "Minimum height of the editing area.",
               "name": "--ve-min-height",
-              "default": "280px"
+              "default": "17.5rem"
             },
             {
               "description": "Maximum height of the editing area; it scrolls beyond this.",
@@ -129,17 +134,17 @@
             {
               "description": "Horizontal padding of the editing area.",
               "name": "--ve-padding-x",
-              "default": "20px"
+              "default": "1.25rem"
             },
             {
               "description": "Vertical padding of the editing area.",
               "name": "--ve-padding-y",
-              "default": "18px"
+              "default": "1.125rem"
             },
             {
               "description": "Text size.",
               "name": "--ve-font-size",
-              "default": "15px"
+              "default": "0.9375rem"
             },
             {
               "description": "Line height.",
@@ -1463,6 +1468,13 @@
               "name": "shortcut",
               "type": {
                 "text": "Shortcut"
+              }
+            },
+            {
+              "name": "t",
+              "optional": true,
+              "type": {
+                "text": "Translate"
               }
             }
           ],

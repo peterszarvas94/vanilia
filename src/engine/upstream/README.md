@@ -8,5 +8,7 @@ Vanilia uses paragraph blocks, the browser’s native sanitizer, and its own ima
 keeps the upstream editor private. The standalone entry points and image resizer
 are omitted, as are the unused cursor and font inspection and font size methods.
 Paste and drop prefer clipboard text without native sanitization. Plain text is inserted as
-text nodes. Internal drops remove the source only after the fragment is ready to insert.
+text nodes. External link drops use the drop caret and preserve the dragged link text.
+Internal drops remove the source only after the fragment is ready to insert. Link insertion
+accepts a display label without replacing formatting in an existing selection.
 Compare this directory with upstream `source/` when applying fixes.

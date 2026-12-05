@@ -1716,8 +1716,19 @@ class Squire {
 
     // ---
 
-    makeLink(url: string, attributes?: Record<string, string>): Squire {
+    makeLink(url: string, attributes?: Record<string, string>, text?: string): Squire {
         const range = this.getSelection();
+        attributes = Object.assign(
+            { href: url },
+            this._config.tagAttributes.a,
+            attributes,
+        );
+        if (range.collapsed && text) {
+            const link = createElement('A', attributes);
+            link.textContent = text;
+            this.saveUndoState(range);
+            return this.insertElement(link, range);
+        }
         if (range.collapsed) {
             let protocolEnd = url.indexOf(':') + 1;
             if (protocolEnd) {
@@ -1730,14 +1741,6 @@ class Squire {
                 document.createTextNode(url.slice(protocolEnd)),
             );
         }
-        attributes = Object.assign(
-            {
-                href: url,
-            },
-            this._config.tagAttributes.a,
-            attributes,
-        );
-
         return this.changeFormat(
             {
                 tag: 'A',

@@ -1,6 +1,12 @@
 @layer ve-tokens, ve-base, ve-chrome, ve-surface, ve-popovers;
 @layer ve-fullscreen;
 
+@property --ve-popup-gutter {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 8px;
+}
+
 @layer ve-tokens {
   :root {
     --ve-accent: oklch(0.58 0.19 258);
@@ -22,13 +28,21 @@
       0 12px 34px -8px rgb(0 0 0 / 0.55)
     );
 
-    --ve-radius: 12px;
-    --ve-radius-sm: 7px;
-    --ve-min-height: 280px;
+    --ve-radius: 0.75rem;
+    --ve-radius-sm: 0.4375rem;
+    --_ve-space-1: 0.25rem;
+    --_ve-space-2: 0.5rem;
+    --_ve-space-3: 0.75rem;
+    --_ve-space-4: 1rem;
+    --_ve-space-5: 1.5rem;
+    --_ve-type-xs: 0.75rem;
+    --_ve-type-sm: 0.8125rem;
+    --ve-popup-gutter: var(--_ve-space-2);
+    --ve-min-height: 17.5rem;
     --ve-max-height: none;
-    --ve-padding-x: 20px;
-    --ve-padding-y: 18px;
-    --ve-font-size: 15px;
+    --ve-padding-x: 1.25rem;
+    --ve-padding-y: 1.125rem;
+    --ve-font-size: 0.9375rem;
     --ve-line-height: 1.65;
     --ve-font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --ve-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -76,8 +90,8 @@
     display: none;
     align-items: center;
     justify-content: flex-end;
-    gap: 12px;
-    padding: 4px 12px;
+    gap: var(--_ve-space-3);
+    padding: var(--_ve-space-1) var(--_ve-space-3);
     border-bottom: 1px solid var(--ve-border);
   }
 
@@ -90,7 +104,7 @@
       & > .ve-mobile-preview {
         position: relative;
         display: grid;
-        gap: 12px;
+        gap: var(--_ve-space-3);
         padding: var(--ve-padding-y) var(--ve-padding-x);
         border: 1px solid var(--ve-border);
         border-radius: var(--ve-radius);
@@ -174,14 +188,14 @@
       display: flex;
       flex: none;
       justify-content: space-between;
-      padding-top: max(4px, env(safe-area-inset-top, 0px));
-      padding-inline: max(12px, env(safe-area-inset-left, 0px))
-        max(12px, env(safe-area-inset-right, 0px));
+      padding-top: max(var(--_ve-space-1), env(safe-area-inset-top, 0px));
+      padding-inline: max(var(--_ve-space-3), env(safe-area-inset-left, 0px))
+        max(var(--_ve-space-3), env(safe-area-inset-right, 0px));
 
       & h1 {
         display: block;
         margin: 0;
-        font: 600 15px / 1.3 var(--ve-font-sans);
+        font: 600 var(--_ve-control-font) / 1.3 var(--ve-font-sans);
       }
     }
 
@@ -208,22 +222,22 @@
       border-top: 1px solid var(--ve-border);
       border-bottom: 0;
       border-radius: 0;
-      padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+      padding-bottom: max(var(--_ve-space-2), env(safe-area-inset-bottom, 0px));
 
       &[data-scroll-right]:not([data-scroll-left]) {
-        mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+        mask-image: linear-gradient(to right, #000 calc(100% - var(--_ve-space-5)), transparent);
       }
 
       &[data-scroll-left]:not([data-scroll-right]) {
-        mask-image: linear-gradient(to right, transparent, #000 28px);
+        mask-image: linear-gradient(to right, transparent, #000 var(--_ve-space-5));
       }
 
       &[data-scroll-left][data-scroll-right] {
         mask-image: linear-gradient(
           to right,
           transparent,
-          #000 28px,
-          #000 calc(100% - 28px),
+          #000 var(--_ve-space-5),
+          #000 calc(100% - var(--_ve-space-5)),
           transparent
         );
       }
@@ -240,13 +254,19 @@
 }
 
 @layer ve-base {
+  vanilia-editor {
+    /* Resolve theme-dependent scales on the host for root and fullscreen siblings. */
+    --_ve-control-font: max(1rem, var(--ve-font-size));
+    --_ve-ui-font: max(var(--_ve-type-sm), calc(var(--ve-font-size) * 0.875));
+    --_ve-radius-xs: max(3px, calc(var(--ve-radius-sm) * 0.7));
+  }
+
   .ve-root {
     --_ve-accent-soft: var(--ve-accent-soft, oklch(from var(--ve-accent) l c h / 0.14));
     --_ve-accent-ring: var(--ve-accent-ring, oklch(from var(--ve-accent) l c h / 0.35));
     --_ve-accent-border: var(--ve-accent-border, oklch(from var(--ve-accent) l c h / 0.25));
     --_ve-accent-hover: var(--ve-accent-hover, oklch(from var(--ve-accent) calc(l - 0.06) c h));
     --_ve-danger-soft: var(--ve-danger-soft, oklch(from var(--ve-danger) l c h / 0.13));
-
     container-type: inline-size;
     container-name: ve-editor;
     position: relative;
@@ -282,10 +302,11 @@
 @layer ve-chrome {
   .ve-toolbar {
     display: flex;
+    max-inline-size: 100%;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
-    padding: 8px 10px;
+    gap: var(--_ve-space-1);
+    padding: var(--_ve-space-2) var(--_ve-space-3);
     background: var(--ve-chrome-bg);
     border-block-end: 1px solid var(--ve-border);
     border-start-start-radius: calc(var(--ve-radius) - 1px);
@@ -298,15 +319,17 @@
 
   .ve-btn-group {
     display: inline-flex;
+    flex-wrap: wrap;
+    min-inline-size: 0;
     align-items: center;
-    gap: 2px;
+    gap: var(--_ve-space-1);
   }
 
   .ve-sep {
     display: inline-block;
     width: 1px;
     height: 18px;
-    margin-inline: 3px;
+    margin-inline: var(--_ve-space-1);
     background: var(--ve-border);
     flex-shrink: 0;
   }
@@ -316,16 +339,16 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    min-width: 30px;
-    height: 30px;
-    padding: 0 6px;
+    gap: var(--_ve-space-1);
+    min-inline-size: 1.875rem;
+    min-block-size: 1.875rem;
+    padding-inline: var(--_ve-space-2);
     margin: 0;
     border: 1px solid transparent;
     border-radius: var(--ve-radius-sm);
     background: transparent;
     color: var(--ve-text);
-    font: 500 13px / 1 var(--ve-font-sans);
+    font: 500 var(--_ve-ui-font) / 1.2 var(--ve-font-sans);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     transition:
@@ -383,10 +406,10 @@
     }
 
     &.ve-btn--sm {
-      min-width: 26px;
-      height: 26px;
-      padding: 0 6px;
-      font-size: 12px;
+      min-inline-size: 1.625rem;
+      min-block-size: 1.625rem;
+      padding-inline: var(--_ve-space-2);
+      font-size: var(--_ve-type-xs);
 
       & .ve-icon {
         inline-size: var(--ve-icon-size-sm);
@@ -399,11 +422,11 @@
     }
 
     &.ve-btn--text {
-      padding-inline: 8px;
+      padding-inline: var(--_ve-space-2);
     }
 
     &.ve-btn--primary {
-      background: var(--ve-accent);
+      background: color-mix(in srgb, var(--ve-accent) 96%, black);
       color: var(--ve-accent-contrast);
       &:hover:not(:disabled) {
         background: var(--_ve-accent-hover);
@@ -419,7 +442,7 @@
 
     &.ve-btn--upload {
       width: 100%;
-      height: 34px;
+      min-block-size: 2.125rem;
       border: 1px dashed var(--ve-border-strong);
       background: var(--ve-chrome-bg);
       &:hover:not(:disabled) {
@@ -431,14 +454,19 @@
 
   .ve-input {
     appearance: none;
-    width: 100%;
-    height: 34px;
-    padding: 0 10px;
+    inline-size: 100%;
+    min-block-size: 2.125rem;
+    padding-inline: var(--_ve-space-3);
     border: 1px solid var(--ve-border-strong);
     border-radius: var(--ve-radius-sm);
     background: var(--ve-bg);
     color: var(--ve-text);
-    font: 400 13px / 1.2 var(--ve-font-sans);
+    font: 400 var(--_ve-ui-font) / 1.3 var(--ve-font-sans);
+
+    &::placeholder {
+      color: var(--ve-text-muted);
+      opacity: 1;
+    }
 
     &:focus {
       outline: none;
@@ -447,14 +475,14 @@
     }
 
     &.ve-input--sm {
-      height: 26px;
-      padding: 0 8px;
-      font-size: 12px;
+      min-block-size: 1.625rem;
+      padding-inline: var(--_ve-space-2);
+      font-size: var(--_ve-type-xs);
     }
   }
 
   .ve-find-bar {
-    padding: 8px 10px;
+    padding: var(--_ve-space-2) var(--_ve-space-3);
     background: var(--ve-chrome-bg);
     border-block-end: 1px solid var(--ve-border);
 
@@ -466,20 +494,20 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px;
+      gap: var(--_ve-space-2);
     }
 
     & .ve-input {
       width: auto;
-      min-width: 140px;
-      flex: 1 1 150px;
+      min-inline-size: min(8.75rem, 100%);
+      flex: 1 1 9.375rem;
     }
 
     & .ve-find-count {
-      font-size: 12px;
+      font-size: var(--_ve-type-xs);
       color: var(--ve-text-muted);
       font-variant-numeric: tabular-nums;
-      min-width: 44px;
+      min-inline-size: 2.75rem;
       text-align: center;
     }
   }
@@ -488,13 +516,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 6px 12px;
+    gap: var(--_ve-space-3);
+    padding: var(--_ve-space-2) var(--_ve-space-3);
     background: var(--ve-chrome-bg);
     border-block-start: 1px solid var(--ve-border);
     border-end-start-radius: calc(var(--ve-radius) - 1px);
     border-end-end-radius: calc(var(--ve-radius) - 1px);
-    font-size: 12px;
+    font-size: var(--_ve-type-xs);
     color: var(--ve-text-muted);
   }
 
@@ -505,15 +533,15 @@
 
   @container ve-editor (max-width: 520px) {
     .ve-toolbar {
-      padding: 6px;
-      gap: 2px;
+      padding: var(--_ve-space-2);
+      gap: var(--_ve-space-1);
     }
     .ve-btn {
-      min-width: 28px;
-      height: 28px;
+      min-inline-size: 1.75rem;
+      min-block-size: 1.75rem;
     }
     .ve-sep {
-      margin-inline: 1px;
+      margin-inline: 0;
     }
   }
 }
@@ -555,7 +583,7 @@
     &.ve-drag-over {
       background: var(--_ve-accent-soft);
       outline: 2px dashed var(--ve-accent);
-      outline-offset: -6px;
+      outline-offset: calc(-1 * var(--_ve-space-2));
     }
 
     & > :first-child {
@@ -606,8 +634,8 @@
     & blockquote {
       margin-block: 0.9em;
       margin-inline: 0;
-      padding-block: 4px;
-      padding-inline-start: 14px;
+      padding-block: var(--_ve-space-1);
+      padding-inline-start: var(--_ve-space-3);
       border-inline-start: 3px solid var(--ve-accent);
       color: var(--ve-text-muted);
       font-style: italic;
@@ -617,18 +645,18 @@
       font-family: var(--ve-font-mono);
       font-size: 0.88em;
       padding: 0.12em 0.38em;
-      border-radius: 5px;
+      border-radius: var(--_ve-radius-xs);
       background: var(--ve-code-bg);
     }
 
     & pre {
       margin-block: 0.9em;
-      padding: 12px 14px;
+      padding: var(--_ve-space-3) var(--_ve-space-4);
       border-radius: var(--ve-radius-sm);
       background: var(--ve-code-bg);
       border: 1px solid var(--ve-border);
       font-family: var(--ve-font-mono);
-      font-size: 13px;
+      font-size: var(--_ve-type-sm);
       line-height: 1.55;
       overflow-x: auto;
 
@@ -662,7 +690,7 @@
     & img {
       max-width: 100%;
       height: auto;
-      border-radius: 6px;
+      border-radius: var(--ve-radius-sm);
       cursor: pointer;
       transition: box-shadow 120ms ease;
 
@@ -737,8 +765,8 @@
     & blockquote {
       margin-block: 0.9em;
       margin-inline: 0;
-      padding-block: 4px;
-      padding-inline-start: 14px;
+      padding-block: var(--_ve-space-1);
+      padding-inline-start: var(--_ve-space-3);
       border-inline-start: 3px solid var(--ve-accent);
       color: var(--ve-text-muted);
       font-style: italic;
@@ -747,17 +775,17 @@
       font-family: var(--ve-font-mono);
       font-size: 0.88em;
       padding: 0.12em 0.38em;
-      border-radius: 5px;
+      border-radius: var(--_ve-radius-xs);
       background: var(--ve-code-bg);
     }
     & pre {
       margin-block: 0.9em;
-      padding: 12px 14px;
+      padding: var(--_ve-space-3) var(--_ve-space-4);
       border-radius: var(--ve-radius-sm);
       background: var(--ve-code-bg);
       border: 1px solid var(--ve-border);
       font-family: var(--ve-font-mono);
-      font-size: 13px;
+      font-size: var(--_ve-type-sm);
       line-height: 1.55;
       overflow-x: auto;
       & code {
@@ -785,7 +813,7 @@
     & img {
       max-width: 100%;
       height: auto;
-      border-radius: 6px;
+      border-radius: var(--ve-radius-sm);
       &[data-align="left"] {
         display: block;
         margin-left: 0;
@@ -809,7 +837,7 @@
     position: absolute;
     pointer-events: none;
     border: 2px solid var(--ve-accent);
-    border-radius: 6px;
+    border-radius: var(--ve-radius-sm);
     z-index: 20;
 
     &[hidden] {
@@ -824,11 +852,11 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
-    width: 12px;
-    height: 12px;
+    inline-size: var(--_ve-space-3);
+    block-size: var(--_ve-space-3);
     padding: 0;
     border: 2px solid var(--ve-accent);
-    border-radius: 999px;
+    border-radius: 50%;
     background: #ffffff;
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
     transition: transform 90ms ease;
@@ -846,8 +874,8 @@
     }
 
     @media (pointer: coarse) {
-      width: 16px;
-      height: 16px;
+      inline-size: var(--_ve-space-4);
+      block-size: var(--_ve-space-4);
       &::after {
         inset: -16px;
       }
@@ -871,17 +899,19 @@
     }
     &.ve-img-handle--w {
       left: -5px;
-      top: calc(50% - 14px);
-      width: 8px;
-      height: 28px;
-      border-radius: 4px;
+      top: 50%;
+      translate: 0 -50%;
+      inline-size: var(--_ve-space-2);
+      block-size: 1.75rem;
+      border-radius: var(--ve-radius-sm);
     }
     &.ve-img-handle--e {
       right: -5px;
-      top: calc(50% - 14px);
-      width: 8px;
-      height: 28px;
-      border-radius: 4px;
+      top: 50%;
+      translate: 0 -50%;
+      inline-size: var(--_ve-space-2);
+      block-size: 1.75rem;
+      border-radius: var(--ve-radius-sm);
     }
 
     @media (pointer: coarse) {
@@ -903,15 +933,15 @@
       }
       &.ve-img-handle--w {
         left: -6px;
-        width: 10px;
-        height: 34px;
-        top: calc(50% - 17px);
+        inline-size: var(--_ve-space-3);
+        block-size: 2.125rem;
+        top: 50%;
       }
       &.ve-img-handle--e {
         right: -6px;
-        width: 10px;
-        height: 34px;
-        top: calc(50% - 17px);
+        inline-size: var(--_ve-space-3);
+        block-size: 2.125rem;
+        top: 50%;
       }
     }
   }
@@ -925,14 +955,14 @@
 
   .ve-img-badge {
     position: absolute;
-    inset-block-end: 8px;
+    inset-block-end: var(--_ve-space-2);
     inset-inline-start: 50%;
     transform: translateX(-50%);
-    padding: 3px 8px;
-    border-radius: 999px;
+    padding: var(--_ve-space-1) var(--_ve-space-2);
+    border-radius: 50%;
     background: rgb(15 23 42 / 0.82);
     color: #ffffff;
-    font: 600 11px / 1.3 var(--ve-font-mono);
+    font: 600 var(--_ve-type-xs) / 1.3 var(--ve-font-mono);
     white-space: nowrap;
     backdrop-filter: blur(6px);
 
@@ -954,13 +984,17 @@
     inset: auto;
     overflow: visible;
     margin: 0;
-    padding: 5px;
+    padding: var(--_ve-space-1);
     border: 1px solid var(--ve-border-strong);
-    border-radius: 10px;
+    border-radius: var(--ve-radius);
     background: var(--ve-popover-bg);
     color: var(--ve-text);
     box-shadow: var(--ve-shadow);
     font-family: var(--ve-font-sans);
+    max-inline-size: calc(100% - 2 * var(--ve-popup-gutter));
+    max-block-size: calc(100% - 2 * var(--ve-popup-gutter));
+    overflow-y: auto;
+    overscroll-behavior: contain;
 
     opacity: 0;
     transform: translateY(4px) scale(0.98);
@@ -986,8 +1020,8 @@
     position: fixed;
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    max-width: calc(100vw - 16px);
+    gap: var(--_ve-space-1);
+    max-inline-size: calc(100% - 2 * var(--ve-popup-gutter));
 
     &:not(:popover-open) {
       display: none;
@@ -1007,7 +1041,7 @@
     .ve-bubble-menu {
       position-area: top center;
       position-try-fallbacks: flip-block;
-      margin-block: 8px;
+      margin-block: var(--ve-popup-gutter);
 
       &.is-flipped {
         position-area: bottom center;
@@ -1015,19 +1049,33 @@
     }
   }
 
+  @media (width < 640px), (pointer: coarse) and (height < 500px) {
+    .ve-bubble-menu {
+      position-anchor: auto;
+      position-area: none;
+      margin: 0;
+      flex-wrap: wrap;
+      white-space: normal;
+
+      &.is-flipped {
+        position-area: none;
+      }
+    }
+  }
+
   .ve-img-alt-form {
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 2px;
+    gap: var(--_ve-space-1);
+    padding: var(--_ve-space-1);
     flex: 0 1 auto;
     max-width: 100%;
     min-width: 0;
 
     & .ve-input {
-      width: min(210px, 100%);
+      inline-size: min(13rem, 100%);
       min-width: 0;
-      flex: 1 1 210px;
+      flex: 1 1 13rem;
     }
 
     & .ve-btn {
@@ -1037,15 +1085,16 @@
 
   .ve-form-popover {
     position: fixed;
-    width: 290px;
-    padding: 12px;
+    inline-size: min(18rem, calc(100% - 2 * var(--ve-popup-gutter)));
+    padding: var(--_ve-space-3);
     overflow-y: auto;
   }
 
   @media (pointer: coarse) {
-    .ve-btn {
-      min-width: 44px;
-      min-height: 44px;
+    .ve-btn,
+    .ve-btn.ve-btn--sm {
+      min-inline-size: 2.75rem;
+      min-block-size: 2.75rem;
     }
 
     .ve-bubble-menu {
@@ -1055,21 +1104,112 @@
       margin: 0;
       flex-wrap: wrap;
     }
+
+    .ve-input,
+    .ve-input.ve-input--sm {
+      font-size: max(1rem, var(--ve-font-size));
+    }
   }
 
   .ve-popover-form {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--_ve-space-3);
+  }
+
+  .ve-popover-title {
+    margin: 0;
+    font-size: var(--_ve-control-font);
+    font-weight: 650;
+  }
+
+  .ve-popover-fields {
+    --_ve-image-field-size: 2.125rem;
+    display: grid;
+    gap: var(--_ve-space-3);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+
+    & .ve-input {
+      box-sizing: border-box;
+      min-block-size: var(--_ve-image-field-size);
+    }
+
+    @media (pointer: coarse) {
+      --_ve-image-field-size: 3rem;
+    }
+  }
+
+  .ve-file-control {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(4ch, 1fr);
+    align-items: stretch;
+    min-inline-size: 0;
+    padding: 0;
+    overflow: hidden;
+
+    &:has(.ve-file-input:focus) {
+      border-color: var(--ve-accent);
+      box-shadow: 0 0 0 2px var(--_ve-accent-ring);
+    }
+
+    &:has(.ve-file-input:enabled:hover) .ve-file-button {
+      background: var(--ve-hover-bg);
+    }
+  }
+
+  .ve-file-button,
+  .ve-file-name {
+    align-content: center;
+    overflow: hidden;
+    padding-inline: var(--_ve-space-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ve-file-button {
+    border-inline-end: 1px solid var(--ve-border);
+    background: var(--ve-chrome-bg);
+    font-weight: 600;
+  }
+
+  .ve-file-input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    opacity: 0;
+
+    &:enabled,
+    &:enabled::file-selector-button {
+      cursor: pointer;
+    }
+  }
+
+  .ve-popover-status {
+    color: var(--ve-text-muted);
+    font-size: var(--_ve-type-xs);
+    overflow-wrap: anywhere;
+
+    &:empty {
+      margin-block: calc(-1 * var(--_ve-space-1));
+    }
   }
 
   .ve-field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--_ve-space-1);
 
-    & span {
-      font-size: 12px;
+    &[hidden] {
+      display: none;
+    }
+
+    & > span:not(.ve-file-control) {
+      font-size: var(--_ve-type-xs);
       font-weight: 550;
       color: var(--ve-text-muted);
     }
@@ -1078,7 +1218,7 @@
   .ve-popover-actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--_ve-space-2);
   }
 
   .ve-spacer {
@@ -1088,8 +1228,8 @@
   .ve-divider-label {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 11px;
+    gap: var(--_ve-space-2);
+    font-size: var(--_ve-type-xs);
     color: var(--ve-text-muted);
 
     &::before,

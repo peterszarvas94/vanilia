@@ -17,6 +17,7 @@ export const THEME_TOKENS = Object.freeze([
   "surfaceBg",
   "chromeBg",
   "popoverBg",
+  "popupGutter",
   "hoverBg",
   "codeBg",
   "shadow",

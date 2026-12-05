@@ -38,15 +38,24 @@ declare const DEFAULT_LABELS: Readonly<{
   edit: string;
   done: string;
   placeholder: string;
+  insertLink: string;
+  editLink: string;
   linkUrl: string;
   linkUrlPlaceholder: string;
+  linkText: string;
+  invalidLinkUrl: string;
   removeLink: string;
   cancel: string;
   apply: string;
+  insertImage: string;
   chooseImageFile: string;
+  chooseFile: string;
+  noFileChosen: string;
   orPasteUrl: string;
   imageUrl: string;
   imageUrlPlaceholder: string;
+  invalidImageUrl: string;
+  invalidImageFile: string;
   altText: string;
   altTextPlaceholder: string;
   insert: string;
@@ -54,7 +63,14 @@ declare const DEFAULT_LABELS: Readonly<{
   imageWidth: string;
   imageAlignment: string;
   widthPreset: string;
+  widthPresetText: string;
   resizeImage: string;
+  handleNorthWest: string;
+  handleNorthEast: string;
+  handleSouthEast: string;
+  handleSouthWest: string;
+  handleWest: string;
+  handleEast: string;
   imageSize: string;
   editAlt: string;
   altButton: string;
@@ -73,6 +89,11 @@ declare const DEFAULT_LABELS: Readonly<{
   matchCount: string;
   wordCount: Label;
   imageCount: Label;
+  shortcutCtrl: string;
+  shortcutAlt: string;
+  shortcutShift: string;
+  shortcutMeta: string;
+  shortcutTitle: string;
   uploading: string;
   uploadFailed: string;
   valueMissing: string;
@@ -114,13 +135,13 @@ type ShortcutValue = Shortcut | readonly Shortcut[] | null | undefined;
  */
 type ShortcutMap = Partial<Record<ShortcutName, ShortcutValue>> & Record<string, ShortcutValue>;
 /** Format a shortcut for the current platform: `⇧⌘X` on macOS, `Ctrl+Shift+X` elsewhere. */
-declare function formatShortcut(shortcut: Shortcut): string;
+declare function formatShortcut(shortcut: Shortcut, t?: Translate): string;
 /**
  * Typed access to the `--ve-*` CSS custom properties. CSS stays the source of
  * truth: `vanilia.setup({ theme })` and `editor.setup({ theme })` only write those properties.
  */
 /** Theme tokens, camelCased: `accentContrast` is `--ve-accent-contrast`. */
-declare const THEME_TOKENS: readonly ["accent", "accentContrast", "accentSoft", "accentRing", "accentBorder", "accentHover", "danger", "dangerSoft", "bg", "surfaceBg", "chromeBg", "popoverBg", "hoverBg", "codeBg", "shadow", "border", "borderStrong", "text", "textMuted", "radius", "radiusSm", "minHeight", "maxHeight", "paddingX", "paddingY", "fontSize", "lineHeight", "fontSans", "fontMono", "highlightBg", "highlightActiveBg", "highlightActiveText", "iconSize", "iconSizeSm", "iconStroke", "h1Size", "h2Size", "h3Size", "h1Weight", "h2Weight", "h3Weight", "blockGap", "listIndent", "itemGap", "linkColor"];
+declare const THEME_TOKENS: readonly ["accent", "accentContrast", "accentSoft", "accentRing", "accentBorder", "accentHover", "danger", "dangerSoft", "bg", "surfaceBg", "chromeBg", "popoverBg", "popupGutter", "hoverBg", "codeBg", "shadow", "border", "borderStrong", "text", "textMuted", "radius", "radiusSm", "minHeight", "maxHeight", "paddingX", "paddingY", "fontSize", "lineHeight", "fontSans", "fontMono", "highlightBg", "highlightActiveBg", "highlightActiveText", "iconSize", "iconSizeSm", "iconStroke", "h1Size", "h2Size", "h3Size", "h1Weight", "h2Weight", "h3Weight", "blockGap", "listIndent", "itemGap", "linkColor"];
 /** Name of a theme token. */
 type ThemeToken = (typeof THEME_TOKENS)[number];
 /** Token values (any CSS value). `null` or `""` removes an override. */
@@ -300,6 +321,7 @@ interface PluginContext {
   makeLink(href: string, attrs?: {
     target?: string;
     rel?: string;
+    text?: string;
   }): void;
   /** Remove a link at the selection. */
   removeLink(): void;
@@ -487,6 +509,7 @@ declare const BaseHTMLElement: typeof HTMLElement;
  * @cssprop --ve-surface-bg - Background of the editing area.
  * @cssprop --ve-chrome-bg - Background of the toolbar, find bar and footer.
  * @cssprop --ve-popover-bg - Background of popovers and the selection menu.
+ * @cssprop --ve-popup-gutter - Minimum gutter between popovers and the viewport edges.
  * @cssprop --ve-border - Borders.
  * @cssprop --ve-border-strong - Borders of inputs, the upload button and horizontal rules.
  * @cssprop --ve-text - Text color.
@@ -766,15 +789,24 @@ declare const vanilia: Readonly<{
       edit: string;
       done: string;
       placeholder: string;
+      insertLink: string;
+      editLink: string;
       linkUrl: string;
       linkUrlPlaceholder: string;
+      linkText: string;
+      invalidLinkUrl: string;
       removeLink: string;
       cancel: string;
       apply: string;
+      insertImage: string;
       chooseImageFile: string;
+      chooseFile: string;
+      noFileChosen: string;
       orPasteUrl: string;
       imageUrl: string;
       imageUrlPlaceholder: string;
+      invalidImageUrl: string;
+      invalidImageFile: string;
       altText: string;
       altTextPlaceholder: string;
       insert: string;
@@ -782,7 +814,14 @@ declare const vanilia: Readonly<{
       imageWidth: string;
       imageAlignment: string;
       widthPreset: string;
+      widthPresetText: string;
       resizeImage: string;
+      handleNorthWest: string;
+      handleNorthEast: string;
+      handleSouthEast: string;
+      handleSouthWest: string;
+      handleWest: string;
+      handleEast: string;
       imageSize: string;
       editAlt: string;
       altButton: string;
@@ -801,6 +840,11 @@ declare const vanilia: Readonly<{
       matchCount: string;
       wordCount: Label;
       imageCount: Label;
+      shortcutCtrl: string;
+      shortcutAlt: string;
+      shortcutShift: string;
+      shortcutMeta: string;
+      shortcutTitle: string;
       uploading: string;
       uploadFailed: string;
       valueMissing: string;
@@ -811,10 +855,10 @@ declare const vanilia: Readonly<{
   }>;
   /** Names of the built-in labels, icons, toolbar buttons and theme tokens. */
   names: Readonly<{
-    labels: readonly ("alignCenter" | "alignLeft" | "alignRight" | "altButton" | "altInputPlaceholder" | "altText" | "altTextPlaceholder" | "apply" | "blockquote" | "bold" | "bubbleMenu" | "bulletList" | "cancel" | "chooseImageFile" | "clearFormatting" | "close" | "code" | "deleteImage" | "done" | "edit" | "editAlt" | "editor" | "find" | "findLabel" | "findPlaceholder" | "h1" | "h2" | "h3" | "hr" | "image" | "imageAlignment" | "imageCount" | "imageOptions" | "imageSize" | "imageUrl" | "imageUrlPlaceholder" | "imageWidth" | "insert" | "italic" | "link" | "linkUrl" | "linkUrlPlaceholder" | "matchCount" | "nextMatch" | "orPasteUrl" | "orderedList" | "paragraph" | "placeholder" | "previousMatch" | "redo" | "removeLink" | "replace" | "replaceAll" | "replaceLabel" | "replacePlaceholder" | "resizeImage" | "saveAlt" | "strike" | "toolbar" | "underline" | "undo" | "uploadFailed" | "uploading" | "valueMissing" | "widthPreset" | "wordCount")[];
+    labels: readonly ("alignCenter" | "alignLeft" | "alignRight" | "altButton" | "altInputPlaceholder" | "altText" | "altTextPlaceholder" | "apply" | "blockquote" | "bold" | "bubbleMenu" | "bulletList" | "cancel" | "chooseFile" | "chooseImageFile" | "clearFormatting" | "close" | "code" | "deleteImage" | "done" | "edit" | "editAlt" | "editLink" | "editor" | "find" | "findLabel" | "findPlaceholder" | "h1" | "h2" | "h3" | "handleEast" | "handleNorthEast" | "handleNorthWest" | "handleSouthEast" | "handleSouthWest" | "handleWest" | "hr" | "image" | "imageAlignment" | "imageCount" | "imageOptions" | "imageSize" | "imageUrl" | "imageUrlPlaceholder" | "imageWidth" | "insert" | "insertImage" | "insertLink" | "invalidImageFile" | "invalidImageUrl" | "invalidLinkUrl" | "italic" | "link" | "linkText" | "linkUrl" | "linkUrlPlaceholder" | "matchCount" | "nextMatch" | "noFileChosen" | "orPasteUrl" | "orderedList" | "paragraph" | "placeholder" | "previousMatch" | "redo" | "removeLink" | "replace" | "replaceAll" | "replaceLabel" | "replacePlaceholder" | "resizeImage" | "saveAlt" | "shortcutAlt" | "shortcutCtrl" | "shortcutMeta" | "shortcutShift" | "shortcutTitle" | "strike" | "toolbar" | "underline" | "undo" | "uploadFailed" | "uploading" | "valueMissing" | "widthPreset" | "widthPresetText" | "wordCount")[];
     icons: readonly IconName[];
     buttons: readonly BuiltinButtonName[];
-    themeTokens: readonly ["accent", "accentContrast", "accentSoft", "accentRing", "accentBorder", "accentHover", "danger", "dangerSoft", "bg", "surfaceBg", "chromeBg", "popoverBg", "hoverBg", "codeBg", "shadow", "border", "borderStrong", "text", "textMuted", "radius", "radiusSm", "minHeight", "maxHeight", "paddingX", "paddingY", "fontSize", "lineHeight", "fontSans", "fontMono", "highlightBg", "highlightActiveBg", "highlightActiveText", "iconSize", "iconSizeSm", "iconStroke", "h1Size", "h2Size", "h3Size", "h1Weight", "h2Weight", "h3Weight", "blockGap", "listIndent", "itemGap", "linkColor"];
+    themeTokens: readonly ["accent", "accentContrast", "accentSoft", "accentRing", "accentBorder", "accentHover", "danger", "dangerSoft", "bg", "surfaceBg", "chromeBg", "popoverBg", "popupGutter", "hoverBg", "codeBg", "shadow", "border", "borderStrong", "text", "textMuted", "radius", "radiusSm", "minHeight", "maxHeight", "paddingX", "paddingY", "fontSize", "lineHeight", "fontSans", "fontMono", "highlightBg", "highlightActiveBg", "highlightActiveText", "iconSize", "iconSizeSm", "iconStroke", "h1Size", "h2Size", "h3Size", "h1Weight", "h2Weight", "h3Weight", "blockGap", "listIndent", "itemGap", "linkColor"];
   }>;
   icon: typeof icon;
   createTranslator: typeof createTranslator;

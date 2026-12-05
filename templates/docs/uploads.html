@@ -1,5 +1,6 @@
 {{define "doc/uploads"}}
-<p>Images come in three ways: pasted, dropped onto the editor, or picked with the image button.</p>
+<p>Paste or drop an image into the editor, or open <strong>Image</strong> to pick a file or enter a URL. Add alt text before choosing <strong>Insert</strong>.</p>
+<p>Dragging a hosted image into the editor inserts its URL without uploading a file.</p>
 
 <h2 id="default">Without a server</h2>
 <p>
@@ -29,7 +30,7 @@ editor.onImageUpload = async (file) => {
 <p>
   <a href="{{.BasePath}}/docs/api#prop-onImageUpload"><code>editor.onImageUpload</code></a> overrides
   <code>upload-url</code>. The <a href="{{.BasePath}}/docs/api#plugin-image-setUpload">image plugin's
-  <code>setUpload()</code></a> overrides both. While uploading, the footer shows the <code>uploading</code> label.
+  <code>setUpload()</code></a> overrides both. Upload progress appears in the image popup or, for paste and drop, in the footer.
 </p>
 
 <h2 id="editing">Editing images</h2>
