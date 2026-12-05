@@ -4079,18 +4079,11 @@ var Vanilia = (function() {
 			case "redo": squire.redo();
 		}
 	}
-	// src/extensions/popup-position.ts
-	/** Registered as a CSS length so rem and calc() theme overrides resolve to pixels. */
-	function popupGutter(panel) {
-		const value = Number.parseFloat(getComputedStyle(panel).getPropertyValue("--ve-popup-gutter"));
-		return Number.isFinite(value) ? Math.max(0, value) : 8;
-	}
-	/** Center top-layer controls over the portion of this editor visible above the keyboard. */
-	function centerMobilePopup(panel, editor) {
-		const win = editor.ownerDocument.defaultView;
-		if (!win?.matchMedia("(width < 640px), (pointer: coarse) and (height < 500px)").matches) return false;
-		const frame = editor.closest("dialog.ve-fullscreen[open]") ?? editor.closest(".ve-root");
-		if (!frame) return false;
+	// src/shared/position-editor-popup.ts
+	/** Center a fixed, top-layer panel over the visible part of its editor frame. */
+	function positionEditorPopup(panel, frame, gutter) {
+		const win = frame.ownerDocument.defaultView;
+		if (!win) return;
 		const rect = frame.getBoundingClientRect();
 		const viewport = win.visualViewport;
 		const x = viewport?.offsetLeft ?? 0;
@@ -4123,7 +4116,6 @@ var Vanilia = (function() {
 				node = parent;
 			}
 		}
-		const gutter = popupGutter(panel);
 		const availableWidth = right > left ? right - left : width;
 		panel.style.maxWidth = `${Math.max(0, availableWidth - 2 * gutter)}px`;
 		panel.style.maxHeight = `${Math.max(0, height - 2 * gutter)}px`;
@@ -4132,6 +4124,19 @@ var Vanilia = (function() {
 		const { offsetWidth, offsetHeight } = panel;
 		panel.style.left = `${Math.max(x + gutter, Math.min(centerX - offsetWidth / 2, x + width - offsetWidth - gutter))}px`;
 		panel.style.top = `${Math.max(y + gutter, Math.min(centerY - offsetHeight / 2, y + height - offsetHeight - gutter))}px`;
+	}
+	// src/extensions/popup-position.ts
+	/** Registered as a CSS length so rem and calc() theme overrides resolve to pixels. */
+	function popupGutter(panel) {
+		const value = Number.parseFloat(getComputedStyle(panel).getPropertyValue("--ve-popup-gutter"));
+		return Number.isFinite(value) ? Math.max(0, value) : 8;
+	}
+	/** Center top-layer controls over the portion of this editor visible above the keyboard. */
+	function centerMobilePopup(panel, editor) {
+		if (!editor.ownerDocument.defaultView?.matchMedia("(width < 640px), (pointer: coarse) and (height < 500px)").matches) return false;
+		const frame = editor.closest("dialog.ve-fullscreen[open]") ?? editor.closest(".ve-root");
+		if (!frame) return false;
+		positionEditorPopup(panel, frame, popupGutter(panel));
 		return true;
 	}
 	// src/plugins/resource-popover.ts

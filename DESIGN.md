@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: Vanilia and Tint websites
-description: Shared design for the editor homepages, documentation, examples, and stack demos.
+description: Shared design for editor controls, homepages, documentation, examples, and stack demos.
 colors:
   primary: "#171a21"
   page: "#f6f7fa"
@@ -116,6 +116,45 @@ cards. Keep pill shapes for short badges.
 - **Live demos:** `.demo-panel.example-preview` groups the editor and form.
   Use `.row` for the external form buttons and keep the editor flush with the
   tabs. Use the editor's native form behavior where applicable.
+
+## Editor controls
+
+- In link and image dialogs, align text fields and the native file chooser.
+  Use the same 48px field height on touch layouts. Keep file selection available
+  from the keyboard alongside paste, drop, and URL entry.
+- On mobile, center the open panel over the visible part of its editor, accounting
+  for the on-screen keyboard and clipping ancestors. A panel may extend beyond
+  a short editor, but its actions must remain reachable inside the viewport.
+  Vanilia owns `src/shared/position-editor-popup.ts`; Tint bundles the same source.
+  Opening, dismissal, desktop positioning, and focus management stay editor-specific.
+- Give keyboard focus a visible indicator. Opening a dialog moves focus into it;
+  dismissal returns focus to the editing workflow. Changing languages in an open
+  editor must preserve focus, the editing selection, and any unfinished input.
+- Translate button captions, `title` tooltips, accessible names, field labels,
+  placeholders, validation, and status messages through `editor.setup({ labels })`.
+  An icon or placeholder alone is not a field label. Preserve host-provided labels,
+  filenames, and document content; native picker chrome follows the browser locale.
+
+### Common translation keys
+
+Pass one dictionary to both editors, then add editor-specific keys as needed.
+Keys identify the purpose of the text; English defaults need not be identical.
+
+| Purpose                       | Keys                                                                                           |
+| ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| Formatting commands           | `bold`, `italic`, `code`, `h1`, `h2`, `h3`, `bulletList`, `orderedList`, `blockquote`          |
+| Resource and history commands | `link`, `image`, `undo`, `redo`                                                                |
+| Fullscreen controls           | `edit`, `done`                                                                                 |
+| Dialog titles and actions     | `insertLink`, `insertImage`, `insert`, `cancel`                                                |
+| Link fields                   | `linkUrl`, `linkUrlPlaceholder`, `linkText`                                                    |
+| Image URL and description     | `orPasteUrl`, `imageUrl`, `imageUrlPlaceholder`, `altText`, `altTextPlaceholder`               |
+| Native file chooser           | `chooseImageFile` (field label), `chooseFile` (button caption), `noFileChosen` (empty caption) |
+| Validation                    | `invalidLinkUrl`, `invalidImageUrl`, `invalidImageFile`, `valueMissing`                        |
+| Upload status                 | `uploading`, `uploadFailed`                                                                    |
+
+`uploading` accepts `{name}` for the filename, e.g. `Uploading {name}…`.
+The other common keys require no interpolation variables. Each editor's
+`/examples/labels` page demonstrates its additional controls and keys.
 
 ## Do's and Don'ts
 
