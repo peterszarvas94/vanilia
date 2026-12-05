@@ -3,6 +3,8 @@
  * and CSS Anchor Positioning (with automatic rect fallback).
  */
 
+import { centerMobilePopup, popupGutter } from "./popup-position.js";
+
 const SUPPORTS_ANCHOR = typeof CSS !== "undefined" && CSS.supports("anchor-name: --a");
 let anchorCounter = 0;
 
@@ -151,12 +153,17 @@ export function createBubbleMenuExtension({
     const viewport = window.visualViewport;
     const vpLeft = viewport?.offsetLeft ?? 0;
     const vpWidth = viewport?.width ?? window.innerWidth;
-    const topEdge = (viewport?.offsetTop ?? 0) + 8;
-    const bottomEdge = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - 8;
+    const gap = popupGutter(menu);
+    const topEdge = (viewport?.offsetTop ?? 0) + gap;
+    const bottomEdge = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - gap;
     if (rect.bottom < topEdge || rect.top > bottomEdge) {
       hide();
       return;
     }
+    show();
+    if (centerMobilePopup(menu, surface)) return;
+    menu.style.maxWidth = "";
+    menu.style.maxHeight = "";
 
     let minTop = topEdge;
     if (editorToolbar && !editorToolbar.hidden) {
@@ -174,24 +181,22 @@ export function createBubbleMenuExtension({
       anchor.style.left = `${rect.left}px`;
       anchor.style.width = `${Math.max(1, rect.width)}px`;
       anchor.style.height = `${Math.max(1, rect.height)}px`;
-      show();
       const menuHeight = menu.getBoundingClientRect().height || 38;
-      const wouldOverlapAbove = rect.top - menuHeight - 8 < minTop;
-      const fitsBelow = rect.bottom + 8 + menuHeight <= bottomEdge;
+      const wouldOverlapAbove = rect.top - menuHeight - gap < minTop;
+      const fitsBelow = rect.bottom + gap + menuHeight <= bottomEdge;
       menu.classList.toggle("is-flipped", wouldOverlapAbove && fitsBelow);
     } else {
       menu.style.removeProperty("position-anchor");
       menu.classList.remove("is-flipped");
-      show();
       const menuRect = menu.getBoundingClientRect();
       // Leave room for Android's selection handles below, and its native
       // Cut / Copy menu above. Never scroll the page to reveal our toolbar.
-      let top = touch ? rect.bottom + 32 : rect.top - menuRect.height - 8;
-      if (!touch && top < minTop) top = rect.bottom + 8;
-      if (top < topEdge) top = rect.bottom + 8;
+      let top = touch ? rect.bottom + 32 : rect.top - menuRect.height - gap;
+      if (!touch && top < minTop) top = rect.bottom + gap;
+      if (top < topEdge) top = rect.bottom + gap;
       top = Math.max(topEdge, Math.min(top, bottomEdge - menuRect.height));
-      const minLeft = vpLeft + 8;
-      const maxLeft = Math.max(minLeft, vpLeft + vpWidth - menuRect.width - 8);
+      const minLeft = vpLeft + gap;
+      const maxLeft = Math.max(minLeft, vpLeft + vpWidth - menuRect.width - gap);
       let left = rect.left + rect.width / 2 - menuRect.width / 2;
       left = Math.max(minLeft, Math.min(left, maxLeft));
       menu.style.top = `${Math.round(top)}px`;

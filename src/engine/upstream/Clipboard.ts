@@ -255,15 +255,27 @@ const getCaretRangeFromPoint = (
     root: HTMLElement,
 ): Range | null => {
     const doc = root.ownerDocument;
-    const position = doc.caretPositionFromPoint(x, y);
-    if (!position || !root.contains(position.offsetNode)) {
-        return null;
+    const tree = root.getRootNode();
+    const position = doc.caretPositionFromPoint?.(
+        x,
+        y,
+        tree instanceof ShadowRoot ? { shadowRoots: [tree] } : undefined,
+    );
+    if (position && root.contains(position.offsetNode)) {
+        const range = doc.createRange();
+        range.setStart(position.offsetNode, position.offset);
+        range.collapse(true);
+        return range;
     }
-    const range = doc.createRange();
-    range.setStart(position.offsetNode, position.offset);
+    const range = doc.caretRangeFromPoint?.(x, y);
+    if (!range || !root.contains(range.startContainer)) return null;
     range.collapse(true);
     return range;
 };
+
+const getDroppedUri = (data: DataTransfer): string =>
+    data.getData('text/uri-list').split(/\r?\n/).map((line) => line.trim())
+        .find((line) => line && !line.startsWith('#')) || '';
 
 // Whether `point` (a collapsed range) lies within [source.start, source.end],
 // inclusive. We bail in that case rather than try to drop content into the
@@ -284,8 +296,8 @@ const _onDrop = function (this: Squire, event: DragEvent): void {
     if (!dataTransfer) return;
 
     const rawHTML = dataTransfer.getData('text/html');
-    const plainText = dataTransfer.getData('text/plain') ||
-        dataTransfer.getData('text/uri-list');
+    const uri = getDroppedUri(dataTransfer);
+    const plainText = dataTransfer.getData('text/plain') || uri;
     if (!rawHTML && !plainText) return;
 
     const root = this._root;
@@ -343,14 +355,27 @@ const _onDrop = function (this: Squire, event: DragEvent): void {
     this.setSelection(dropRange);
     if (rawHTML && (this._config.supportsRichHTML || !plainText)) {
         this.insertHTML(rawHTML, true);
-    } else {
-        this.insertPlainText(plainText, true);
+        return;
     }
+    if (this._config.addLinks && plainText) {
+        try {
+            const url = new URL(uri || plainText.trim());
+            if (url.protocol === 'http:' || url.protocol === 'https:') {
+                this.makeLink(url.href, undefined, plainText.trim() || url.href);
+                return;
+            }
+        } catch {
+            // Non-URL drops retain the normal plain-text behavior.
+        }
+    }
+    this.insertPlainText(plainText, true);
 };
 
 // ---
 
 export {
+    getCaretRangeFromPoint,
+    getDroppedUri,
     extractRangeToClipboard,
     _onCut,
     _onCopy,

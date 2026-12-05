@@ -1,36 +1,55 @@
-<vanilia-editor id="labels-editor" toolbar="bold italic underline | h2 bulletList | link image | undo redo find">
-  <template><p>Alle Beschriftungen dieses Editors sind deutsch. Fahr über die Schaltflächen oder drück Strg+F.</p></template>
+<vanilia-editor id="labels-editor" lang="hu" required mobile-fullscreen toolbar="bold italic underline strike code | paragraph h1 h2 h3 | bulletList orderedList blockquote hr | alignLeft alignCenter alignRight | link image clearFormatting | undo redo find">
+  <template>
+    <p>Jelölj ki egy szót, vagy kattints a képre.</p>
+    <p><a href="https://example.com">Szerkeszthető hivatkozás</a></p>
+    <p><img src="/static/favicon.svg" alt="Vanilia embléma" width="96"></p>
+  </template>
 </vanilia-editor>
 
 <script type="module">
   await customElements.whenDefined("vanilia-editor");
   const editor = document.getElementById("labels-editor");
 
-  // Functions handle plurals: "1 Wort", "2 Wörter"
+  // Every built-in label used by the toolbar, plugins, popovers and footer.
   editor.setup({
     labels: {
-      bold: "Fett",
-      italic: "Kursiv",
-      underline: "Unterstrichen",
-      h2: "Überschrift",
-      bulletList: "Aufzählung",
-      link: "Link einfügen",
-      image: "Bild einfügen",
-      undo: "Rückgängig",
-      redo: "Wiederholen",
-      find: "Suchen und ersetzen",
-      placeholder: "Schreib etwas...",
-      linkUrl: "Adresse",
-      cancel: "Abbrechen",
-      apply: "Übernehmen",
-      removeLink: "Entfernen",
-      findPlaceholder: "Im Dokument suchen...",
-      replacePlaceholder: "Ersetzen durch...",
-      replace: "Ersetzen",
-      replaceAll: "Alle",
-      matchCount: "{current} von {total}",
-      wordCount: ({ count }) => `${count} ${count === 1 ? "Wort" : "Wörter"}`,
-      imageCount: ({ count }) => `${count} ${count === 1 ? "Bild" : "Bilder"}`,
+      bold: "Félkövér", italic: "Dőlt", underline: "Aláhúzott", strike: "Áthúzott",
+      code: "Kód", paragraph: "Bekezdés", h1: "1. címsor", h2: "2. címsor",
+      h3: "3. címsor", bulletList: "Felsorolás", orderedList: "Számozott lista",
+      blockquote: "Idézet", hr: "Vízszintes elválasztó", alignLeft: "Balra igazítás",
+      alignCenter: "Középre igazítás", alignRight: "Jobbra igazítás", link: "Hivatkozás",
+      image: "Kép", clearFormatting: "Formázás törlése", undo: "Visszavonás",
+      redo: "Ismétlés", find: "Keresés és csere",
+      toolbar: "Formázó eszköztár", bubbleMenu: "Szövegformázás", editor: "Rich text szerkesztő",
+      edit: "Szerkesztés", done: "Kész",
+      placeholder: "Írj ide, illessz be képet vagy húzz ide egy fotót…",
+      insertLink: "Hivatkozás beszúrása", editLink: "Hivatkozás szerkesztése",
+      linkUrl: "Hivatkozás címe", linkUrlPlaceholder: "https://pelda.hu",
+      linkText: "Hivatkozás szövege (nem kötelező)", invalidLinkUrl: "Adj meg érvényes hivatkozást.",
+      removeLink: "Eltávolítás", cancel: "Mégse", apply: "Alkalmaz",
+      insertImage: "Kép beszúrása", chooseImageFile: "Képfájl", chooseFile: "Fájl kiválasztása",
+      noFileChosen: "Nincs fájl kiválasztva", orPasteUrl: "vagy illessz be egy címet",
+      imageUrl: "Kép címe", imageUrlPlaceholder: "A kép webcíme", invalidImageUrl: "Adj meg érvényes képcímet.",
+      invalidImageFile: "Válassz ki egy képfájlt.", altText: "Alternatív szöveg (nem kötelező)",
+      altTextPlaceholder: "Írd le a képet", insert: "Beszúrás",
+      imageOptions: "Képbeállítások", imageWidth: "Kép szélessége", imageAlignment: "Kép igazítása",
+      widthPreset: "{width} szélesség", resizeImage: "Kép átméretezése ({handle})",
+      widthPresetText: ({ width }) => ({ "25%": "Negyed", "50%": "Fél", "75%": "Háromnegyed", "100%": "Teljes" })[width] ?? width,
+      handleNorthWest: "bal felső", handleNorthEast: "jobb felső",
+      handleSouthEast: "jobb alsó", handleSouthWest: "bal alsó", handleWest: "bal", handleEast: "jobb",
+      shortcutTitle: "{label} – {shortcut}", shortcutCtrl: "Ctrl", shortcutAlt: "Alt",
+      shortcutMeta: "Meta", shortcutShift: "Shift",
+      imageSize: "{width} × {height} képpont · {percent}%", editAlt: "Alternatív szöveg szerkesztése",
+      altButton: "Leírás", altInputPlaceholder: "Írd le a képet…", saveAlt: "Leírás mentése",
+      deleteImage: "Kép törlése",
+      findPlaceholder: "Keresés a dokumentumban…", findLabel: "Keresett szöveg",
+      previousMatch: "Előző találat", nextMatch: "Következő találat",
+      replacePlaceholder: "Csere erre…", replaceLabel: "Csere szövege",
+      replace: "Csere", replaceAll: "Összes", close: "Bezárás",
+      matchCount: "{current} / {total}",
+      wordCount: "{count} szó", imageCount: "{count} kép",
+      uploading: "{name} feltöltése…", uploadFailed: "A kép feltöltése nem sikerült.",
+      valueMissing: "Töltsd ki ezt a mezőt.",
     },
   });
 </script>

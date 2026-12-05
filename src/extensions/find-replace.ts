@@ -1,4 +1,5 @@
 import type { PluginContext } from "../plugins.js";
+import { isInline, isLeaf } from "../engine/upstream/node/Category.js";
 import { icon, type IconRenderer } from "../icons.js";
 import { applyLabels, defaultTranslate, type Translate } from "../labels.js";
 
@@ -12,6 +13,77 @@ const SUPPORTS_HIGHLIGHTS =
   typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
 const allHighlights = SUPPORTS_HIGHLIGHTS ? new Highlight() : null;
 const activeHighlights = SUPPORTS_HIGHLIGHTS ? new Highlight() : null;
+
+function findRanges(surface: HTMLElement, query: string): Range[] {
+  // Match the original string so offsets are DOM (UTF-16) offsets even when
+  // lowercasing the document would change its length, as with İ.
+  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
+  const ranges: Range[] = [];
+  let nodes: Text[] = [];
+
+  function searchRun() {
+    if (!nodes.length) return;
+    const text = nodes.map((node) => node.data).join("");
+    let index = 0;
+    let offset = 0;
+    for (const match of text.matchAll(pattern)) {
+      while (offset + nodes[index].length <= match.index) offset += nodes[index++].length;
+      const range = new Range();
+      range.setStart(nodes[index], match.index - offset);
+      const end = match.index + match[0].length;
+      while (offset + nodes[index].length < end) offset += nodes[index++].length;
+      range.setEnd(nodes[index], end - offset);
+      ranges.push(range);
+    }
+    nodes = [];
+  }
+
+  function visit(parent: Element) {
+    for (const child of parent.childNodes) {
+      if (child instanceof Text) {
+        if (child.length) nodes.push(child);
+      } else if (child instanceof Element) {
+        if (isLeaf(child) || child.getAttribute("contenteditable") === "false") {
+          searchRun();
+        } else if (isInline(child)) {
+          visit(child);
+        } else {
+          searchRun();
+          visit(child);
+          searchRun();
+        }
+      }
+    }
+  }
+  visit(surface);
+  searchRun();
+  return ranges;
+}
+
+function replaceRange(range: Range, replacement: string) {
+  const start = range.startContainer as Text;
+  const offset = range.startOffset;
+  // Include fully consumed trailing inline wrappers, but keep the first
+  // character's formatting for the replacement and leave adjacent runs alone.
+  let end = range.endContainer;
+  if (range.endOffset === (end as Text).length) {
+    while (isInline(end)) {
+      range.setEndAfter(end);
+      if (end.nextSibling) break;
+      end = end.parentNode!;
+    }
+  }
+  if (!replacement && offset === 0) {
+    let node: Node = start;
+    while (isInline(node)) {
+      range.setStartBefore(node);
+      if (node.previousSibling) break;
+      node = node.parentNode!;
+    }
+  }
+  range.deleteContents();
+  if (replacement) start.insertData(offset, replacement);
+}
 
 interface FindReplaceOptions extends Pick<
   PluginContext,
@@ -107,28 +179,8 @@ export function createFindReplaceExtension({
 
   function computeMatches() {
     clearHighlights();
-    matches = [];
     const query = findInput.value;
-    if (!query) {
-      activeIndex = -1;
-      countEl.textContent = zeroCount();
-      return;
-    }
-
-    const needle = query.toLowerCase();
-    const walker = document.createTreeWalker(surface, NodeFilter.SHOW_TEXT);
-    let node: Node | null;
-    while ((node = walker.nextNode())) {
-      const haystack = (node.nodeValue || "").toLowerCase();
-      let idx = 0;
-      while ((idx = haystack.indexOf(needle, idx)) !== -1) {
-        const range = new Range();
-        range.setStart(node, idx);
-        range.setEnd(node, idx + needle.length);
-        matches.push(range);
-        idx += needle.length;
-      }
-    }
+    matches = query ? findRanges(surface, query) : [];
 
     if (matches.length === 0) {
       activeIndex = -1;
@@ -175,11 +227,7 @@ export function createFindReplaceExtension({
     // Undo bookmarks split/merge text nodes, moving live ranges.
     // Rebuild offsets before editing rather than replacing those stale ranges.
     computeMatches();
-    const range = matches[activeIndex];
-    range.deleteContents();
-    if (replacement) {
-      range.insertNode(document.createTextNode(replacement));
-    }
+    if (matches[activeIndex]) replaceRange(matches[activeIndex], replacement);
     surface.normalize();
     onChange?.();
     computeMatches();
@@ -192,11 +240,7 @@ export function createFindReplaceExtension({
     computeMatches();
     // Replace from end to start so earlier offsets remain valid
     for (let i = matches.length - 1; i >= 0; i -= 1) {
-      const range = matches[i];
-      range.deleteContents();
-      if (replacement) {
-        range.insertNode(document.createTextNode(replacement));
-      }
+      replaceRange(matches[i], replacement);
     }
     surface.normalize();
     onChange?.();

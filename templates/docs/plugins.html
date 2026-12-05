@@ -62,14 +62,29 @@ vanilia.definePlugin({
       run: (editor) => editor.insertText("— Alex"),
     },
   },
-  setup({ editor, setMetric, signal }) {
-    const update = () => setMetric("characters", editor.getText().length + " characters");
-    editor.addEventListener("ve:update", update, { signal });
+  setup(ctx) {
+    const update = () => ctx.setMetric(
+      "characters",
+      ctx.t("signature.characters", { count: ctx.editor.getText().length }),
+    );
+    ctx.editor.addEventListener("ve:update", update, { signal: ctx.signal });
+    const stopRefresh = ctx.onRefresh(update);
     update();
-    return { api: { count: () => editor.getText().length } };
+    return {
+      api: { count: () => ctx.editor.getText().length },
+      destroy: stopRefresh,
+    };
   },
 });
 
+vanilia.setup({
+  labels: {
+    "button.signature.label": "Insert signature",
+    "button.signature.text": "Signature",
+    "signature.characters": ({ count }) =>
+      count + " " + (new Intl.PluralRules().select(count) === "one" ? "character" : "characters"),
+  },
+});
 vanilia.setup({ plugins: { signature: true } });
 const editor = document.querySelector("vanilia-editor");
 console.log(editor.getPlugin("signature")?.count());`}}

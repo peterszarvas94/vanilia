@@ -1177,13 +1177,20 @@ var Vanilia = (function() {
 	};
 	const getCaretRangeFromPoint = (x, y, root) => {
 		const doc = root.ownerDocument;
-		const position = doc.caretPositionFromPoint(x, y);
-		if (!position || !root.contains(position.offsetNode)) return null;
-		const range = doc.createRange();
-		range.setStart(position.offsetNode, position.offset);
+		const tree = root.getRootNode();
+		const position = doc.caretPositionFromPoint?.(x, y, tree instanceof ShadowRoot ? { shadowRoots: [tree] } : void 0);
+		if (position && root.contains(position.offsetNode)) {
+			const range = doc.createRange();
+			range.setStart(position.offsetNode, position.offset);
+			range.collapse(true);
+			return range;
+		}
+		const range = doc.caretRangeFromPoint?.(x, y);
+		if (!range || !root.contains(range.startContainer)) return null;
 		range.collapse(true);
 		return range;
 	};
+	const getDroppedUri = (data) => data.getData("text/uri-list").split(/\r?\n/).map((line) => line.trim()).find((line) => line && !line.startsWith("#")) || "";
 	const pointIsWithinRange = (point, source) => {
 		return point.compareBoundaryPoints(Range.START_TO_START, source) >= 0 && point.compareBoundaryPoints(Range.END_TO_END, source) <= 0;
 	};
@@ -1194,7 +1201,8 @@ var Vanilia = (function() {
 		this._dragRange = null;
 		if (!dataTransfer) return;
 		const rawHTML = dataTransfer.getData("text/html");
-		const plainText = dataTransfer.getData("text/plain") || dataTransfer.getData("text/uri-list");
+		const uri = getDroppedUri(dataTransfer);
+		const plainText = dataTransfer.getData("text/plain") || uri;
 		if (!rawHTML && !plainText) return;
 		const root = this._root;
 		const dropRange = getCaretRangeFromPoint(event.clientX, event.clientY, root);
@@ -1228,8 +1236,18 @@ var Vanilia = (function() {
 		}
 		this.saveUndoState(dropRange);
 		this.setSelection(dropRange);
-		if (rawHTML && (this._config.supportsRichHTML || !plainText)) this.insertHTML(rawHTML, true);
-		else this.insertPlainText(plainText, true);
+		if (rawHTML && (this._config.supportsRichHTML || !plainText)) {
+			this.insertHTML(rawHTML, true);
+			return;
+		}
+		if (this._config.addLinks && plainText) try {
+			const url = new URL(uri || plainText.trim());
+			if (url.protocol === "http:" || url.protocol === "https:") {
+				this.makeLink(url.href, void 0, plainText.trim() || url.href);
+				return;
+			}
+		} catch {}
+		this.insertPlainText(plainText, true);
 	};
 	// src/engine/upstream/keyboard/Enter.ts
 	const Enter = (self, event, range) => {
@@ -2542,14 +2560,20 @@ var Vanilia = (function() {
 		removeSuperscript() {
 			return this.changeFormat(null, { tag: "SUP" });
 		}
-		makeLink(url, attributes) {
+		makeLink(url, attributes, text) {
 			const range = this.getSelection();
+			attributes = Object.assign({ href: url }, this._config.tagAttributes.a, attributes);
+			if (range.collapsed && text) {
+				const link = createElement("A", attributes);
+				link.textContent = text;
+				this.saveUndoState(range);
+				return this.insertElement(link, range);
+			}
 			if (range.collapsed) {
 				let protocolEnd = url.indexOf(":") + 1;
 				if (protocolEnd) while (url[protocolEnd] === "/") protocolEnd += 1;
 				insertNodeInRange(range, document.createTextNode(url.slice(protocolEnd)));
 			}
-			attributes = Object.assign({ href: url }, this._config.tagAttributes.a, attributes);
 			return this.changeFormat({
 				tag: "A",
 				attributes
@@ -3212,15 +3236,24 @@ var Vanilia = (function() {
 		edit: "Edit",
 		done: "Done",
 		placeholder: "Start writing, paste an image, or drop a photo here...",
+		insertLink: "Insert link",
+		editLink: "Edit link",
 		linkUrl: "Link URL",
 		linkUrlPlaceholder: "https://example.com",
+		linkText: "Link text (optional)",
+		invalidLinkUrl: "Enter a valid link URL.",
 		removeLink: "Remove",
 		cancel: "Cancel",
 		apply: "Apply",
-		chooseImageFile: "Choose image file...",
+		insertImage: "Insert image",
+		chooseImageFile: "Image file",
+		chooseFile: "Choose File",
+		noFileChosen: "No file chosen",
 		orPasteUrl: "or paste URL",
 		imageUrl: "Image URL",
 		imageUrlPlaceholder: "https://...",
+		invalidImageUrl: "Enter a valid image URL.",
+		invalidImageFile: "Choose an image file.",
 		altText: "Alt text (optional)",
 		altTextPlaceholder: "Describe the image",
 		insert: "Insert",
@@ -3228,7 +3261,14 @@ var Vanilia = (function() {
 		imageWidth: "Image width",
 		imageAlignment: "Image alignment",
 		widthPreset: "Width {width}",
+		widthPresetText: "{width}",
 		resizeImage: "Resize image ({handle})",
+		handleNorthWest: "top left",
+		handleNorthEast: "top right",
+		handleSouthEast: "bottom right",
+		handleSouthWest: "bottom left",
+		handleWest: "left",
+		handleEast: "right",
 		imageSize: "{width} × {height} px · {percent}%",
 		editAlt: "Edit alt text",
 		altButton: "Alt",
@@ -3247,6 +3287,11 @@ var Vanilia = (function() {
 		matchCount: "{current} / {total}",
 		wordCount: plural("word", "words"),
 		imageCount: plural("image", "images"),
+		shortcutCtrl: "Ctrl",
+		shortcutAlt: "Alt",
+		shortcutShift: "Shift",
+		shortcutMeta: "Meta",
+		shortcutTitle: "{label} ({shortcut})",
 		uploading: "Uploading {name}...",
 		uploadFailed: "Image upload failed",
 		valueMissing: "Please fill out this field."
@@ -3365,7 +3410,7 @@ var Vanilia = (function() {
 		return [...new Set(variants)].map((k) => prefix + k);
 	}
 	/** Format a shortcut for the current platform: `⇧⌘X` on macOS, `Ctrl+Shift+X` elsewhere. */
-	function formatShortcut(shortcut) {
+	function formatShortcut(shortcut, t) {
 		const { mods, key } = parse(shortcut);
 		const label = key.length === 1 ? key.toUpperCase() : key;
 		if (IS_MAC) {
@@ -3382,12 +3427,18 @@ var Vanilia = (function() {
 				"Meta"
 			].filter((m) => mods.has(m)).map((m) => symbols[m]).join("").concat(label);
 		}
+		const names = {
+			Ctrl: t?.("shortcutCtrl") ?? "Ctrl",
+			Meta: t?.("shortcutMeta") ?? "Meta",
+			Alt: t?.("shortcutAlt") ?? "Alt",
+			Shift: t?.("shortcutShift") ?? "Shift"
+		};
 		return [...[
 			"Ctrl",
 			"Meta",
 			"Alt",
 			"Shift"
-		].filter((m) => mods.has(m)), label].join("+");
+		].filter((m) => mods.has(m)).map((m) => names[m]), label].join("+");
 	}
 	/** `aria-keyshortcuts` value for a shortcut, e.g. `"Control+Shift+X"`. */
 	function ariaShortcut(shortcut) {
@@ -3435,6 +3486,7 @@ var Vanilia = (function() {
 		"surfaceBg",
 		"chromeBg",
 		"popoverBg",
+		"popupGutter",
 		"hoverBg",
 		"codeBg",
 		"shadow",
@@ -4027,6 +4079,85 @@ var Vanilia = (function() {
 			case "redo": squire.redo();
 		}
 	}
+	// src/extensions/popup-position.ts
+	/** Registered as a CSS length so rem and calc() theme overrides resolve to pixels. */
+	function popupGutter(panel) {
+		const value = Number.parseFloat(getComputedStyle(panel).getPropertyValue("--ve-popup-gutter"));
+		return Number.isFinite(value) ? Math.max(0, value) : 8;
+	}
+	/** Center top-layer controls over the portion of this editor visible above the keyboard. */
+	function centerMobilePopup(panel, editor) {
+		const win = editor.ownerDocument.defaultView;
+		if (!win?.matchMedia("(width < 640px), (pointer: coarse) and (height < 500px)").matches) return false;
+		const frame = editor.closest("dialog.ve-fullscreen[open]") ?? editor.closest(".ve-root");
+		if (!frame) return false;
+		const rect = frame.getBoundingClientRect();
+		const viewport = win.visualViewport;
+		const x = viewport?.offsetLeft ?? 0;
+		const y = viewport?.offsetTop ?? 0;
+		const width = viewport?.width ?? win.innerWidth;
+		const height = viewport?.height ?? win.innerHeight;
+		let left = Math.max(x, rect.left);
+		let right = Math.min(x + width, rect.right);
+		let top = Math.max(y, rect.top);
+		let bottom = Math.min(y + height, rect.bottom);
+		if (!frame.matches(":modal")) {
+			let node = frame;
+			while (true) {
+				const root = node.getRootNode();
+				const parent = node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+				if (!parent) break;
+				const style = win.getComputedStyle(parent);
+				if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+					const bounds = parent.getBoundingClientRect();
+					if (style.overflowX !== "visible") {
+						left = Math.max(left, bounds.left + parent.clientLeft);
+						right = Math.min(right, bounds.left + parent.clientLeft + parent.clientWidth);
+					}
+					if (style.overflowY !== "visible") {
+						top = Math.max(top, bounds.top + parent.clientTop);
+						bottom = Math.min(bottom, bounds.top + parent.clientTop + parent.clientHeight);
+					}
+				}
+				if (parent.matches(":modal, :popover-open")) break;
+				node = parent;
+			}
+		}
+		const gutter = popupGutter(panel);
+		const availableWidth = right > left ? right - left : width;
+		panel.style.maxWidth = `${Math.max(0, availableWidth - 2 * gutter)}px`;
+		panel.style.maxHeight = `${Math.max(0, height - 2 * gutter)}px`;
+		const centerX = right > left ? (left + right) / 2 : x + width / 2;
+		const centerY = bottom > top ? (top + bottom) / 2 : y + height / 2;
+		const { offsetWidth, offsetHeight } = panel;
+		panel.style.left = `${Math.max(x + gutter, Math.min(centerX - offsetWidth / 2, x + width - offsetWidth - gutter))}px`;
+		panel.style.top = `${Math.max(y + gutter, Math.min(centerY - offsetHeight / 2, y + height - offsetHeight - gutter))}px`;
+		return true;
+	}
+	// src/plugins/resource-popover.ts
+	let resourceTitleId = 0;
+	function labelResourcePopover(popover, title) {
+		title.id = `ve-resource-title-${++resourceTitleId}`;
+		popover.setAttribute("aria-labelledby", title.id);
+	}
+	/** Keep popover controls independent of the form that contains the editor. */
+	function bindResourceControls(panel, button, close, submit) {
+		button.addEventListener("click", submit);
+		panel.querySelector("[data-close-popover]").addEventListener("click", close);
+		panel.addEventListener("keydown", (event) => {
+			const composing = event.isComposing || event.keyCode === 229;
+			if (event.key === "Escape" && !composing) {
+				event.preventDefault();
+				event.stopPropagation();
+				close();
+				return;
+			}
+			if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
+			if (event.target.type === "file") return;
+			event.preventDefault();
+			if (!composing && !button.disabled) submit();
+		});
+	}
 	// src/extensions/image-resize.ts
 	/**
 	* Image resize, alignment, alt text and uploads for the image plugin.
@@ -4067,6 +4198,15 @@ var Vanilia = (function() {
 		"75%",
 		"100%"
 	];
+	const HANDLE_LABELS = {
+		nw: "handleNorthWest",
+		ne: "handleNorthEast",
+		se: "handleSouthEast",
+		sw: "handleSouthWest",
+		w: "handleWest",
+		e: "handleEast"
+	};
+	const handleLabel = (pos, t) => t(HANDLE_LABELS[pos] ?? "imageOptions");
 	function fileToDataUrl(file) {
 		return new Promise((resolve, reject) => {
 			const reader = new FileReader();
@@ -4075,12 +4215,28 @@ var Vanilia = (function() {
 			reader.readAsDataURL(file);
 		});
 	}
-	function createImageResizeExtension({ saveUndoState, focusSurface, setSelection, insertImage, onImagePaste, onHTMLPaste, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon = icon, t = defaultTranslate, isEditable = () => true, canInsertImages = () => true, withInternalFocus = (fn) => fn() }) {
+	function isRemoteImageUrl(value) {
+		try {
+			const url = new URL(value);
+			return (url.protocol === "https:" || url.protocol === "http:") && /\.(?:avif|gif|jpe?g|png|svg|webp)$/i.test(url.pathname);
+		} catch {
+			return false;
+		}
+	}
+	function createImageResizeExtension({ saveUndoState, focusSurface, setSelection, insertImage, onImagePaste, onHTMLPaste, surface, overlayHost, editorToolbar, onChange, onSelectChange, getUploadHandler, onStatus, renderIcon = icon, t = defaultTranslate, isEditable = () => true, canInsertImages = () => true, withInternalFocus = (fn) => fn(), saveSelection }) {
 		let selectedImg = null;
 		let dragState = null;
 		let altEditing = false;
 		let destroyed = false;
 		let statusTimer;
+		let uploadStatus;
+		let uploadName = "";
+		function showUploadStatus(status) {
+			uploadStatus = status;
+			onStatus?.(status ? t(status, { name: uploadName || t("image") }) : "");
+		}
+		let latestUpload = 0;
+		let draggingFromSurface = false;
 		const box = document.createElement("div");
 		box.className = "ve-img-selection";
 		box.hidden = true;
@@ -4096,7 +4252,7 @@ var Vanilia = (function() {
 			h.className = `ve-img-handle ve-img-handle--${pos}`;
 			h.dataset.handle = pos;
 			h.style.cursor = cursor;
-			h.setAttribute("aria-label", t("resizeImage", { handle: pos }));
+			h.setAttribute("aria-label", t("resizeImage", { handle: handleLabel(pos, t) }));
 			h.addEventListener("pointerdown", onHandlePointerDown);
 			h.addEventListener("touchstart", preventTouchScroll, { passive: false });
 			box.appendChild(h);
@@ -4161,7 +4317,7 @@ var Vanilia = (function() {
 			toolbar.innerHTML = `
       <div class="ve-btn-group" role="group" aria-label="${escapeAttr$1(t("imageWidth"))}">
         ${WIDTH_PRESETS.map((w) => `
-          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text ${currentStyleWidth === w ? "is-active" : ""}" data-width="${w}" title="${escapeAttr$1(t("widthPreset", { width: w }))}">${w}</button>
+          <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text ${currentStyleWidth === w ? "is-active" : ""}" data-width="${w}" title="${escapeAttr$1(t("widthPreset", { width: w }))}">${escapeAttr$1(t("widthPresetText", { width: w }))}</button>
         `).join("")}
       </div>
       <span class="ve-sep"></span>
@@ -4278,27 +4434,56 @@ var Vanilia = (function() {
 			box.style.left = `${imgRect.left - hostRect.left - overlayHost.clientLeft + overlayHost.scrollLeft}px`;
 			box.style.width = `${imgRect.width}px`;
 			box.style.height = `${imgRect.height}px`;
+			if (centerMobilePopup(toolbar, surface)) {
+				if (!altEditing) keepResizeHandlesReachable();
+				return;
+			}
+			toolbar.style.maxHeight = "";
 			const viewport = window.visualViewport;
 			const vpTop = viewport?.offsetTop ?? 0;
 			const vpLeft = viewport?.offsetLeft ?? 0;
 			const vpWidth = viewport?.width ?? window.innerWidth;
 			const vpHeight = viewport?.height ?? window.innerHeight;
-			toolbar.style.maxWidth = `${Math.max(0, Math.round(vpWidth - 16))}px`;
+			const gap = popupGutter(toolbar);
+			toolbar.style.maxWidth = `${Math.max(0, vpWidth - 2 * gap)}px`;
 			const tbRect = toolbar.getBoundingClientRect();
-			const gap = 8;
-			const minTop = vpTop + 8;
-			const maxTop = Math.max(minTop, vpTop + vpHeight - tbRect.height - 8);
+			const minTop = vpTop + gap;
+			const maxTop = Math.max(minTop, vpTop + vpHeight - tbRect.height - gap);
 			let top = imgRect.top - tbRect.height - gap;
 			if (top < minTop) {
 				const below = imgRect.bottom + gap;
-				top = below <= maxTop ? below : Math.max(minTop, Math.min(maxTop, imgRect.top + 8));
+				top = below <= maxTop ? below : Math.max(minTop, Math.min(maxTop, imgRect.top + gap));
 			} else if (top > maxTop) top = maxTop;
-			const minLeft = vpLeft + 8;
-			const maxLeft = Math.max(minLeft, vpLeft + vpWidth - tbRect.width - 8);
+			const minLeft = vpLeft + gap;
+			const maxLeft = Math.max(minLeft, vpLeft + vpWidth - tbRect.width - gap);
 			let left = imgRect.left + imgRect.width / 2 - tbRect.width / 2;
 			left = Math.max(minLeft, Math.min(left, maxLeft));
 			toolbar.style.top = `${Math.round(top)}px`;
 			toolbar.style.left = `${Math.round(left)}px`;
+		}
+		function keepResizeHandlesReachable() {
+			const top = Number.parseFloat(toolbar.style.top);
+			const left = Number.parseFloat(toolbar.style.left);
+			const height = toolbar.offsetHeight;
+			const right = left + toolbar.offsetWidth;
+			const handles = Array.from(box.querySelectorAll(".ve-img-handle"), (handle) => handle.getBoundingClientRect()).filter((rect) => rect.right > left && rect.left < right);
+			const gap = popupGutter(toolbar);
+			const blocked = (y) => handles.filter((rect) => rect.bottom > y - gap && rect.top < y + height + gap).length;
+			let best = top;
+			let fewest = blocked(top);
+			if (!fewest) return;
+			const viewport = window.visualViewport;
+			const min = (viewport?.offsetTop ?? 0) + gap;
+			const max = min + (viewport?.height ?? window.innerHeight) - height - 2 * gap;
+			for (const rect of handles) for (const y of [rect.top - height - gap, rect.bottom + gap]) {
+				if (y < min || y > max) continue;
+				const count = blocked(y);
+				if (count < fewest || count === fewest && Math.abs(y - top) < Math.abs(best - top)) {
+					best = y;
+					fewest = count;
+				}
+			}
+			toolbar.style.top = `${best}px`;
 		}
 		function onHandlePointerDown(e) {
 			if (!selectedImg || !isEditable()) return;
@@ -4434,24 +4619,45 @@ var Vanilia = (function() {
 				focusSurface();
 			}
 		}
-		async function insertImageFile(file) {
+		async function insertImageFile(file, options) {
 			if (destroyed || !isEditable() || !file || !file.type.startsWith("image/")) return null;
+			const range = saveSelection?.() ?? (() => {
+				const selection = surface.ownerDocument.getSelection();
+				return selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+			})();
+			if (!range || !surface.contains(range.commonAncestorContainer)) return null;
+			const initialContent = surface.innerHTML;
+			const upload = ++latestUpload;
+			const clearStatus = () => {
+				if (upload === latestUpload) showUploadStatus();
+			};
 			clearTimeout(statusTimer);
-			onStatus?.(t("uploading", { name: file.name || "image" }));
+			uploadName = file.name;
+			showUploadStatus("uploading");
 			try {
 				const uploader = getUploadHandler?.();
 				const src = uploader ? await uploader(file) : await fileToDataUrl(file);
-				if (destroyed) return null;
+				if (destroyed || options?.shouldInsert?.() === false) {
+					if (!destroyed) clearStatus();
+					return null;
+				}
 				if (!isEditable()) {
-					onStatus?.("");
+					clearStatus();
+					return null;
+				}
+				if (!range.startContainer.isConnected || !surface.contains(range.startContainer) || surface.innerHTML !== initialContent) {
+					clearStatus();
 					return null;
 				}
 				if (!src || !isSafeUrl(src, "image")) throw new Error("Invalid image URL");
+				const alt = options?.alt ?? (file.name || "").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+				setSelection(range);
+				saveUndoState();
 				const img = insertImage(src, {
-					alt: (file.name || "").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "),
+					alt,
 					style: "width: 75%; height: auto;"
 				});
-				onStatus?.("");
+				clearStatus();
 				onChange?.();
 				if (img) {
 					const selectNow = () => selectImage(img);
@@ -4459,16 +4665,21 @@ var Vanilia = (function() {
 					else img.addEventListener("load", selectNow, { once: true });
 				}
 				return img;
-			} catch (err) {
-				if (destroyed) return null;
-				onStatus?.(err instanceof Error && err.message || t("uploadFailed"));
+			} catch {
+				if (destroyed || upload !== latestUpload) return null;
+				if (options?.shouldInsert?.() === false || surface.innerHTML !== initialContent) {
+					clearStatus();
+					return null;
+				}
+				showUploadStatus("uploadFailed");
 				clearTimeout(statusTimer);
-				statusTimer = setTimeout(() => onStatus?.(""), 3e3);
+				statusTimer = setTimeout(() => showUploadStatus(), 3e3);
 				return null;
 			}
 		}
 		function insertImageUrl(url, alt = "") {
 			if (destroyed || !isEditable() || !isSafeUrl(url, "image")) return null;
+			saveUndoState();
 			const img = insertImage(url.trim(), {
 				alt: alt.trim(),
 				style: "width: 75%; height: auto;"
@@ -4497,15 +4708,36 @@ var Vanilia = (function() {
 		function onDragLeave(e) {
 			if (!surface.contains(e.relatedTarget)) surface.classList.remove("ve-drag-over");
 		}
+		const onDragStart = () => {
+			draggingFromSurface = true;
+		};
+		const onDragEnd = () => {
+			draggingFromSurface = false;
+		};
 		function onDrop(e) {
+			if (!(e.target instanceof Node) || !surface.contains(e.target)) return;
 			surface.classList.remove("ve-drag-over");
-			const files = Array.from(e.dataTransfer?.files || []).filter((f) => f.type.startsWith("image/"));
-			if (!files.length) return;
+			const dataTransfer = e.dataTransfer;
+			if (!dataTransfer || draggingFromSurface) return;
+			const files = Array.from(dataTransfer.files).filter((file) => file.type.startsWith("image/"));
+			const html = dataTransfer.getData("text/html");
+			const droppedText = getDroppedUri(dataTransfer) || dataTransfer.getData("text/plain").trim();
+			const imageUrl = !files.length && !html.trim() && isRemoteImageUrl(droppedText);
+			if (!files.length && !imageUrl) return;
+			if (imageUrl && (!isEditable() || !canInsertImages())) return;
 			e.preventDefault();
-			e.stopPropagation();
+			e.stopImmediatePropagation();
 			if (!isEditable() || !canInsertImages()) return;
+			const dropRange = getCaretRangeFromPoint(e.clientX, e.clientY, surface);
+			if (dropRange) setSelection(dropRange);
+			if (imageUrl) {
+				insertImageUrl(droppedText);
+				return;
+			}
 			deselect();
-			for (const file of files) insertImageFile(file);
+			(async () => {
+				for (const file of files) await insertImageFile(file);
+			})();
 		}
 		const onViewportChange = () => {
 			if (selectedImg) positionOverlay();
@@ -4516,8 +4748,10 @@ var Vanilia = (function() {
 		ro.observe(surface);
 		surface.addEventListener("click", onSurfaceClick);
 		surface.addEventListener("dragover", onDragOver);
+		surface.addEventListener("dragstart", onDragStart);
+		surface.addEventListener("dragend", onDragEnd);
 		surface.addEventListener("dragleave", onDragLeave);
-		surface.addEventListener("drop", onDrop);
+		overlayHost.addEventListener("drop", onDrop, true);
 		document.addEventListener("pointerdown", onDocPointerDown, true);
 		document.addEventListener("keydown", onDocKeyDown, true);
 		window.addEventListener("scroll", onViewportChange, true);
@@ -4526,6 +4760,35 @@ var Vanilia = (function() {
 		window.visualViewport?.addEventListener("scroll", onViewportChange);
 		return {
 			name: "imageResize",
+			refreshLabels() {
+				if (uploadStatus) showUploadStatus(uploadStatus);
+				toolbar.setAttribute("aria-label", t("imageOptions"));
+				for (const handle of box.querySelectorAll("[data-handle]")) handle.setAttribute("aria-label", t("resizeImage", { handle: handleLabel(handle.dataset.handle ?? "", t) }));
+				if (!selectedImg) return;
+				if (!altEditing) {
+					toolbar.querySelector("[role=\"group\"]")?.setAttribute("aria-label", t("imageWidth"));
+					toolbar.querySelectorAll("[role=\"group\"]")[1]?.setAttribute("aria-label", t("imageAlignment"));
+					for (const button of toolbar.querySelectorAll("button")) {
+						const width = button.dataset.width;
+						const align = button.dataset.align;
+						const action = button.dataset.action;
+						if (width) {
+							button.title = t("widthPreset", { width });
+							button.textContent = t("widthPresetText", { width });
+						} else if (align) button.title = t(`align${align[0].toUpperCase()}${align.slice(1)}`);
+						else if (action === "edit-alt") button.title = t("editAlt");
+						else if (action === "delete") button.title = t("deleteImage");
+						if (action === "edit-alt") button.textContent = t("altButton");
+					}
+					return;
+				}
+				const input = toolbar.querySelector("input");
+				if (input) input.placeholder = t("altInputPlaceholder");
+				const save = toolbar.querySelector("[data-action=\"save-alt\"]");
+				const cancel = toolbar.querySelector("[data-action=\"cancel-alt\"]");
+				if (save) save.title = t("saveAlt");
+				if (cancel) cancel.title = t("cancel");
+			},
 			selectImage,
 			deselect,
 			applyAlignment,
@@ -4543,8 +4806,10 @@ var Vanilia = (function() {
 				ro.disconnect();
 				surface.removeEventListener("click", onSurfaceClick);
 				surface.removeEventListener("dragover", onDragOver);
+				surface.removeEventListener("dragstart", onDragStart);
+				surface.removeEventListener("dragend", onDragEnd);
 				surface.removeEventListener("dragleave", onDragLeave);
-				surface.removeEventListener("drop", onDrop);
+				overlayHost.removeEventListener("drop", onDrop, true);
 				stopImagePaste();
 				stopHTMLPaste();
 				document.removeEventListener("pointerdown", onDocPointerDown, true);
@@ -4599,6 +4864,10 @@ var Vanilia = (function() {
 				const { editor, surface, root, toolbar } = ctx;
 				let uploadOverride = null;
 				let savedRange = null;
+				let uploadAttempt = 0;
+				let uploading = false;
+				let statusLabel = null;
+				let statusVars = {};
 				const resolveUpload = () => {
 					if (uploadOverride) return uploadOverride;
 					if (typeof editor.onImageUpload === "function") return editor.onImageUpload;
@@ -4608,6 +4877,7 @@ var Vanilia = (function() {
 				const extension = createImageResizeExtension({
 					saveUndoState: ctx.saveUndoState,
 					focusSurface: ctx.focusSurface,
+					saveSelection: ctx.saveSelection,
 					setSelection: ctx.setSelection,
 					insertImage: ctx.insertImage,
 					onImagePaste: ctx.onImagePaste,
@@ -4627,99 +4897,154 @@ var Vanilia = (function() {
 					withInternalFocus: (fn) => ctx.withInternalFocus(fn),
 					renderIcon: ctx.icon,
 					t: ctx.t,
-					onStatus: (msg) => ctx.setStatus(msg)
+					onStatus: (msg) => {
+						if (!uploading) ctx.setStatus(msg);
+					}
 				});
-				const popover = document.createElement("div");
+				ctx.onRefresh(() => extension.refreshLabels());
+				const popover = document.createElement("dialog");
 				popover.className = "ve-popover ve-form-popover";
 				popover.setAttribute("popover", "auto");
 				popover.setAttribute("data-image-popover", "");
 				popover.innerHTML = `
-        <div role="group" class="ve-popover-form" data-image-form>
-          <div class="ve-upload-row">
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--text ve-btn--upload" data-pick-file>
-              ${ctx.icon("upload", 15)}
+        <div class="ve-popover-form" data-image-form>
+          <h2 class="ve-popover-title" data-ve-text="insertImage"></h2>
+          <fieldset class="ve-popover-fields">
+            <label class="ve-field">
               <span data-ve-text="chooseImageFile"></span>
-            </button>
-          </div>
-          <div class="ve-divider-label"><span data-ve-text="orPasteUrl"></span></div>
-          <label class="ve-field">
-            <span data-ve-text="imageUrl"></span>
-            <input type="url" form="ve-no-form" class="ve-input" name="src" data-ve-placeholder="imageUrlPlaceholder" required />
-          </label>
-          <label class="ve-field">
-            <span data-ve-text="altText"></span>
-            <input type="text" form="ve-no-form" class="ve-input" name="alt" data-ve-placeholder="altTextPlaceholder" />
-          </label>
+              <span class="ve-input ve-file-control">
+                <span class="ve-file-button" data-ve-text="chooseFile"></span>
+                <span class="ve-file-name" aria-hidden="true"></span>
+                <input type="file" form="ve-no-form" class="ve-file-input" accept="image/*" />
+              </span>
+            </label>
+            <div class="ve-divider-label" data-ve-text="orPasteUrl"></div>
+            <label class="ve-field">
+              <span data-ve-text="imageUrl"></span>
+              <input type="text" form="ve-no-form" inputmode="url" class="ve-input" name="src" data-ve-placeholder="imageUrlPlaceholder" />
+            </label>
+            <label class="ve-field">
+              <span data-ve-text="altText"></span>
+              <input type="text" form="ve-no-form" class="ve-input" name="alt" data-ve-placeholder="altTextPlaceholder" />
+            </label>
+          </fieldset>
+          <div class="ve-popover-status" role="status"></div>
           <div class="ve-popover-actions">
             <span class="ve-spacer"></span>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-insert-image data-ve-text="insert"></button>
+            <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
+            <button type="button" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-insert-image data-ve-text="insert"></button>
           </div>
         </div>
       `;
 				applyLabels(popover, ctx.t);
+				labelResourcePopover(popover, popover.querySelector("h2"));
 				root.append(popover);
-				const fileInput = document.createElement("input");
-				fileInput.type = "file";
-				fileInput.setAttribute("form", "ve-no-form");
-				fileInput.accept = "image/*";
-				fileInput.hidden = true;
-				root.append(fileInput);
-				const imageGroup = popover.querySelector("[data-image-form]");
-				const srcInput = imageGroup.querySelector("input[name=\"src\"]");
-				const altInput = imageGroup.querySelector("input[name=\"alt\"]");
+				const fields = popover.querySelector("fieldset");
+				const fileInput = popover.querySelector("input[type=\"file\"]");
+				const fileName = popover.querySelector(".ve-file-name");
+				const srcInput = popover.querySelector("input[name=\"src\"]");
+				const altInput = popover.querySelector("input[name=\"alt\"]");
 				const insertBtn = popover.querySelector("[data-insert-image]");
+				const status = popover.querySelector("[role=status]");
+				function syncFileName() {
+					fileName.textContent = fileInput.files?.[0]?.name ?? ctx.t("noFileChosen");
+				}
+				function setStatusLabel(label, vars = {}) {
+					statusLabel = label;
+					statusVars = vars;
+					status.textContent = label ? ctx.t(label, vars) : "";
+				}
+				ctx.onRefresh(() => {
+					applyLabels(popover, ctx.t);
+					syncFileName();
+					if (statusLabel) status.textContent = ctx.t(statusLabel, statusVars);
+					if (srcInput.validity.customError) srcInput.setCustomValidity(ctx.t("invalidImageUrl"));
+					if (fileInput.validity.customError) fileInput.setCustomValidity(ctx.t("invalidImageFile"));
+				});
+				function resetUpload() {
+					uploadAttempt++;
+					uploading = fields.disabled = insertBtn.disabled = false;
+					setStatusLabel(null);
+				}
 				function closePopover() {
+					if (!popover.matches(":popover-open")) return;
+					resetUpload();
 					ctx.withInternalFocus(() => {
 						ctx.hidePopover(popover);
 						ctx.restoreSelection(savedRange);
 						savedRange = null;
 					});
 				}
-				const submitImage = () => {
-					if (!srcInput.reportValidity()) return;
+				bindResourceControls(popover, insertBtn, closePopover, async () => {
+					if (uploading || !ctx.isEditable()) return;
+					const file = fileInput.files?.[0];
 					const src = srcInput.value.trim();
 					const alt = altInput.value.trim();
-					if (!isSafeUrl(src, "image")) return;
+					if (!file) {
+						if (!isSafeUrl(src, "image") || !URL.canParse(src, surface.ownerDocument.baseURI)) {
+							srcInput.setCustomValidity(ctx.t("invalidImageUrl"));
+							srcInput.reportValidity();
+							return;
+						}
+						closePopover();
+						extension.insertImageUrl(src, alt);
+						return;
+					}
+					if (!file.type.startsWith("image/")) {
+						fileInput.setCustomValidity(ctx.t("invalidImageFile"));
+						fileInput.reportValidity();
+						return;
+					}
+					const attempt = ++uploadAttempt;
+					const isCurrent = () => attempt === uploadAttempt && popover.matches(":popover-open");
+					uploading = fields.disabled = insertBtn.disabled = true;
+					setStatusLabel("uploading", { name: file.name });
 					ctx.withInternalFocus(() => {
-						ctx.hidePopover(popover);
-						ctx.restoreSelection(savedRange);
-						savedRange = null;
+						if (savedRange) ctx.setSelection(savedRange);
 					});
-					extension.insertImageUrl(src, alt);
-					srcInput.value = "";
-					altInput.value = "";
-				};
-				insertBtn.addEventListener("click", submitImage);
-				imageGroup.addEventListener("keydown", (e) => {
-					if (e.key === "Enter" && (e.target === srcInput || e.target === altInput)) {
-						e.preventDefault();
-						if (e.isComposing || e.keyCode === 229) return;
-						submitImage();
+					const image = await extension.insertImageFile(file, {
+						alt,
+						shouldInsert: isCurrent
+					});
+					if (!isCurrent()) return;
+					if (image) {
+						savedRange = null;
+						closePopover();
+					} else {
+						resetUpload();
+						setStatusLabel("uploadFailed");
 					}
 				});
-				popover.querySelector("[data-pick-file]").addEventListener("click", () => {
-					ctx.withInternalFocus(() => {
-						ctx.hidePopover(popover);
-						fileInput.value = "";
-						fileInput.click();
-					});
+				popover.addEventListener("toggle", () => {
+					if (!popover.matches(":popover-open")) {
+						resetUpload();
+						savedRange = null;
+					}
 				});
-				popover.querySelector("[data-close-popover]").addEventListener("click", closePopover);
 				fileInput.addEventListener("change", () => {
-					const file = fileInput.files?.[0];
-					if (!file) return;
-					ctx.restoreSelection(savedRange);
-					savedRange = null;
-					extension.insertImageFile(file);
+					fileInput.setCustomValidity("");
+					srcInput.setCustomValidity("");
+					if (fileInput.files?.length) srcInput.value = "";
+					syncFileName();
+					setStatusLabel(null);
+				});
+				srcInput.addEventListener("input", () => {
+					srcInput.setCustomValidity("");
+					fileInput.setCustomValidity("");
+					if (srcInput.value) fileInput.value = "";
+					syncFileName();
+					setStatusLabel(null);
 				});
 				function openPopover() {
 					if (!ctx.isEditable()) return;
 					savedRange = ctx.saveSelection();
-					srcInput.value = "";
-					altInput.value = "";
+					resetUpload();
+					fileInput.value = srcInput.value = altInput.value = "";
+					syncFileName();
+					fileInput.setCustomValidity("");
+					srcInput.setCustomValidity("");
 					ctx.showPopover(popover, toolbar.querySelector("[data-cmd=\"image\"]"));
-					requestAnimationFrame(() => srcInput.focus({ preventScroll: true }));
+					fileInput.focus({ preventScroll: true });
 				}
 				const findImageOnlyBlock = () => {
 					const node = ctx.saveSelection()?.commonAncestorContainer;
@@ -4755,6 +5080,7 @@ var Vanilia = (function() {
 				});
 				ctx.onEditableChange(() => {
 					if (!ctx.isEditable()) {
+						resetUpload();
 						extension.deselect();
 						ctx.hidePopover(popover);
 					}
@@ -4782,10 +5108,10 @@ var Vanilia = (function() {
 						getUpload: () => resolveUpload()
 					},
 					destroy() {
+						resetUpload();
 						ctx.hidePopover(popover);
 						extension.destroy();
 						popover.remove();
-						fileInput.remove();
 					}
 				};
 			}
@@ -4826,30 +5152,45 @@ var Vanilia = (function() {
 				const { surface, root, toolbar } = ctx;
 				let savedRange = null;
 				let linkRange = null;
+				let editingLink = null;
 				let stopOutsideClose = null;
-				const linkPopover = document.createElement("div");
+				const linkPopover = document.createElement("dialog");
 				linkPopover.className = "ve-popover ve-form-popover";
 				linkPopover.setAttribute("popover", "auto");
 				linkPopover.setAttribute("data-link-popover", "");
 				linkPopover.innerHTML = `
-        <div role="group" class="ve-popover-form" data-link-form>
+        <div class="ve-popover-form" data-link-form>
+          <h2 class="ve-popover-title"></h2>
           <label class="ve-field">
             <span data-ve-text="linkUrl"></span>
-            <input type="url" form="ve-no-form" class="ve-input" name="href" data-ve-placeholder="linkUrlPlaceholder" required />
+            <input type="text" form="ve-no-form" inputmode="url" class="ve-input" name="href" data-ve-placeholder="linkUrlPlaceholder" required />
+          </label>
+          <label class="ve-field" data-link-text-field>
+            <span data-ve-text="linkText"></span>
+            <input type="text" form="ve-no-form" class="ve-input" name="text" />
           </label>
           <div class="ve-popover-actions">
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--danger ve-btn--text" data-remove-link data-ve-text="removeLink" hidden></button>
+            <button type="button" class="ve-btn ve-btn--sm ve-btn--danger ve-btn--text" data-remove-link data-ve-text="removeLink" hidden></button>
             <span class="ve-spacer"></span>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-apply-link data-ve-text="apply"></button>
+            <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
+            <button type="button" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-apply-link data-ve-text="apply"></button>
           </div>
         </div>
       `;
 				applyLabels(linkPopover, ctx.t);
 				root.append(linkPopover);
-				const hrefInput = linkPopover.querySelector("[data-link-form]").querySelector("input[name=\"href\"]");
-				const applyLinkBtn = linkPopover.querySelector("[data-apply-link]");
+				const title = linkPopover.querySelector("h2");
+				labelResourcePopover(linkPopover, title);
+				const hrefInput = linkPopover.querySelector("input[name=\"href\"]");
+				const textInput = linkPopover.querySelector("input[name=\"text\"]");
+				const textField = linkPopover.querySelector("[data-link-text-field]");
+				const applyBtn = linkPopover.querySelector("[data-apply-link]");
 				const removeLinkBtn = linkPopover.querySelector("[data-remove-link]");
+				ctx.onRefresh(() => {
+					applyLabels(linkPopover, ctx.t);
+					if (hrefInput.validity.customError) hrefInput.setCustomValidity(ctx.t("invalidLinkUrl"));
+					if (linkPopover.matches(":popover-open")) title.textContent = ctx.t(editingLink ? "editLink" : "insertLink");
+				});
 				function getSelectedLink() {
 					const node = ctx.saveSelection()?.commonAncestorContainer;
 					const anchor = (node instanceof Element ? node : node?.parentElement)?.closest("a");
@@ -4885,7 +5226,7 @@ var Vanilia = (function() {
 				function closeLinkPopoverOutside(anchor) {
 					stopOutsideClose?.();
 					const onSelectionChange = () => {
-						if (linkPopover.contains(document.activeElement)) return;
+						if (linkPopover.matches(":focus-within")) return;
 						const node = ctx.saveSelection()?.startContainer;
 						if (!node || !anchor.isConnected || !anchor.contains(node)) ctx.hidePopover(linkPopover);
 					};
@@ -4906,17 +5247,20 @@ var Vanilia = (function() {
 					if (!ctx.isEditable()) return;
 					stopOutsideClose?.();
 					const selection = ctx.saveSelection();
-					savedRange = focus ? selection : null;
-					const link = anchor ?? getSelectedLink();
+					savedRange = selection;
+					const link = editingLink = anchor ?? getSelectedLink();
 					linkRange = null;
-					if (link && (anchor || !selection || selection.collapsed)) {
+					if (link) {
 						const range = document.createRange();
 						range.selectNodeContents(link);
 						linkRange = range;
 					}
-					const existingHref = link?.getAttribute("href") || "";
-					hrefInput.value = existingHref;
-					removeLinkBtn.hidden = !existingHref;
+					textInput.value = "";
+					hrefInput.setCustomValidity("");
+					hrefInput.value = link?.getAttribute("href") ?? "";
+					title.textContent = ctx.t(link ? "editLink" : "insertLink");
+					removeLinkBtn.hidden = !link;
+					textField.hidden = Boolean(link || selection && !selection.collapsed);
 					ctx.showPopover(linkPopover, anchor ?? toolbar.querySelector("[data-cmd=\"link\"]"));
 					if (focus) requestAnimationFrame(() => {
 						hrefInput.focus({ preventScroll: true });
@@ -4929,26 +5273,37 @@ var Vanilia = (function() {
 					ctx.withInternalFocus(() => {
 						ctx.hidePopover(linkPopover);
 						linkRange = null;
+						editingLink = null;
 						ctx.restoreSelection(savedRange);
 						savedRange = null;
 					});
 				}
-				const submitLink = () => {
+				hrefInput.addEventListener("input", () => hrefInput.setCustomValidity(""));
+				bindResourceControls(linkPopover, applyBtn, closePopover, () => {
+					if (hrefInput.validity.valueMissing) hrefInput.setCustomValidity(ctx.t("invalidLinkUrl"));
 					if (!hrefInput.reportValidity()) return;
 					const href = hrefInput.value.trim();
-					if (!isSafeUrl(href, "link")) return;
+					if (!isSafeUrl(href, "link") || !URL.canParse(href, surface.ownerDocument.baseURI)) {
+						hrefInput.setCustomValidity(ctx.t("invalidLinkUrl"));
+						hrefInput.reportValidity();
+						return;
+					}
+					const label = textField.hidden ? "" : textInput.value.trim();
+					const link = editingLink;
 					ctx.withInternalFocus(() => {
 						ctx.hidePopover(linkPopover);
-						restoreLinkRange();
+						ctx.restoreSelection(savedRange);
+						savedRange = null;
 					});
-					makeLink(href);
-				};
-				applyLinkBtn.addEventListener("click", submitLink);
-				hrefInput.addEventListener("keydown", (e) => {
-					if (e.key === "Enter") {
-						e.preventDefault();
-						if (e.isComposing || e.keyCode === 229) return;
-						submitLink();
+					if (!link) ctx.makeLink(href, {
+						target,
+						rel,
+						text: label
+					});
+					else if (surface.contains(link) && link.getAttribute("href") !== href) {
+						ctx.saveUndoState();
+						link.setAttribute("href", href);
+						ctx.notifyChange();
 					}
 				});
 				removeLinkBtn.addEventListener("click", () => {
@@ -4958,7 +5313,12 @@ var Vanilia = (function() {
 					});
 					removeLink();
 				});
-				linkPopover.querySelector("[data-close-popover]").addEventListener("click", closePopover);
+				linkPopover.addEventListener("toggle", () => {
+					if (!linkPopover.matches(":popover-open")) {
+						savedRange = linkRange = null;
+						editingLink = null;
+					}
+				});
 				const onSurfaceClick = (e) => {
 					if (e.button !== 0 || ctx.isDisabled()) return;
 					const anchor = e.target.closest?.("a[href]");
@@ -5014,6 +5374,63 @@ var Vanilia = (function() {
 	const SUPPORTS_HIGHLIGHTS = typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
 	const allHighlights = SUPPORTS_HIGHLIGHTS ? new Highlight() : null;
 	const activeHighlights = SUPPORTS_HIGHLIGHTS ? new Highlight() : null;
+	function findRanges(surface, query) {
+		const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
+		const ranges = [];
+		let nodes = [];
+		function searchRun() {
+			if (!nodes.length) return;
+			const text = nodes.map((node) => node.data).join("");
+			let index = 0;
+			let offset = 0;
+			for (const match of text.matchAll(pattern)) {
+				while (offset + nodes[index].length <= match.index) offset += nodes[index++].length;
+				const range = new Range();
+				range.setStart(nodes[index], match.index - offset);
+				const end = match.index + match[0].length;
+				while (offset + nodes[index].length < end) offset += nodes[index++].length;
+				range.setEnd(nodes[index], end - offset);
+				ranges.push(range);
+			}
+			nodes = [];
+		}
+		function visit(parent) {
+			for (const child of parent.childNodes) if (child instanceof Text) {
+				if (child.length) nodes.push(child);
+			} else if (child instanceof Element) {
+				if (isLeaf(child) || child.getAttribute("contenteditable") === "false") searchRun();
+				else if (isInline(child)) visit(child);
+				else {
+					searchRun();
+					visit(child);
+					searchRun();
+				}
+			}
+		}
+		visit(surface);
+		searchRun();
+		return ranges;
+	}
+	function replaceRange(range, replacement) {
+		const start = range.startContainer;
+		const offset = range.startOffset;
+		let end = range.endContainer;
+		if (range.endOffset === end.length) while (isInline(end)) {
+			range.setEndAfter(end);
+			if (end.nextSibling) break;
+			end = end.parentNode;
+		}
+		if (!replacement && offset === 0) {
+			let node = start;
+			while (isInline(node)) {
+				range.setStartBefore(node);
+				if (node.previousSibling) break;
+				node = node.parentNode;
+			}
+		}
+		range.deleteContents();
+		if (replacement) start.insertData(offset, replacement);
+	}
 	function createFindReplaceExtension({ surface, barSlot, saveUndoState, focusSurface, onContentChange, onChange, renderIcon = icon, t = defaultTranslate, isEditable = () => true, withInternalFocus = (fn) => fn() }) {
 		const bar = document.createElement("div");
 		bar.className = "ve-find-bar";
@@ -5066,27 +5483,8 @@ var Vanilia = (function() {
 		}
 		function computeMatches() {
 			clearHighlights();
-			matches = [];
 			const query = findInput.value;
-			if (!query) {
-				activeIndex = -1;
-				countEl.textContent = zeroCount();
-				return;
-			}
-			const needle = query.toLowerCase();
-			const walker = document.createTreeWalker(surface, NodeFilter.SHOW_TEXT);
-			let node;
-			while (node = walker.nextNode()) {
-				const haystack = (node.nodeValue || "").toLowerCase();
-				let idx = 0;
-				while ((idx = haystack.indexOf(needle, idx)) !== -1) {
-					const range = new Range();
-					range.setStart(node, idx);
-					range.setEnd(node, idx + needle.length);
-					matches.push(range);
-					idx += needle.length;
-				}
-			}
+			matches = query ? findRanges(surface, query) : [];
 			if (matches.length === 0) activeIndex = -1;
 			else if (activeIndex < 0 || activeIndex >= matches.length) activeIndex = 0;
 			paintHighlights();
@@ -5121,9 +5519,7 @@ var Vanilia = (function() {
 			const replacement = replaceInput.value;
 			saveUndoState();
 			computeMatches();
-			const range = matches[activeIndex];
-			range.deleteContents();
-			if (replacement) range.insertNode(document.createTextNode(replacement));
+			if (matches[activeIndex]) replaceRange(matches[activeIndex], replacement);
 			surface.normalize();
 			onChange?.();
 			computeMatches();
@@ -5133,11 +5529,7 @@ var Vanilia = (function() {
 			const replacement = replaceInput.value;
 			saveUndoState();
 			computeMatches();
-			for (let i = matches.length - 1; i >= 0; i -= 1) {
-				const range = matches[i];
-				range.deleteContents();
-				if (replacement) range.insertNode(document.createTextNode(replacement));
-			}
+			for (let i = matches.length - 1; i >= 0; i -= 1) replaceRange(matches[i], replacement);
 			surface.normalize();
 			onChange?.();
 			computeMatches();
@@ -5375,12 +5767,17 @@ var Vanilia = (function() {
 			const viewport = window.visualViewport;
 			const vpLeft = viewport?.offsetLeft ?? 0;
 			const vpWidth = viewport?.width ?? window.innerWidth;
-			const topEdge = (viewport?.offsetTop ?? 0) + 8;
-			const bottomEdge = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - 8;
+			const gap = popupGutter(menu);
+			const topEdge = (viewport?.offsetTop ?? 0) + gap;
+			const bottomEdge = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - gap;
 			if (rect.bottom < topEdge || rect.top > bottomEdge) {
 				hide();
 				return;
 			}
+			show();
+			if (centerMobilePopup(menu, surface)) return;
+			menu.style.maxWidth = "";
+			menu.style.maxHeight = "";
 			let minTop = topEdge;
 			if (editorToolbar && !editorToolbar.hidden) {
 				const tbRect = editorToolbar.getBoundingClientRect();
@@ -5394,22 +5791,20 @@ var Vanilia = (function() {
 				anchor.style.left = `${rect.left}px`;
 				anchor.style.width = `${Math.max(1, rect.width)}px`;
 				anchor.style.height = `${Math.max(1, rect.height)}px`;
-				show();
 				const menuHeight = menu.getBoundingClientRect().height || 38;
-				const wouldOverlapAbove = rect.top - menuHeight - 8 < minTop;
-				const fitsBelow = rect.bottom + 8 + menuHeight <= bottomEdge;
+				const wouldOverlapAbove = rect.top - menuHeight - gap < minTop;
+				const fitsBelow = rect.bottom + gap + menuHeight <= bottomEdge;
 				menu.classList.toggle("is-flipped", wouldOverlapAbove && fitsBelow);
 			} else {
 				menu.style.removeProperty("position-anchor");
 				menu.classList.remove("is-flipped");
-				show();
 				const menuRect = menu.getBoundingClientRect();
-				let top = touch ? rect.bottom + 32 : rect.top - menuRect.height - 8;
-				if (!touch && top < minTop) top = rect.bottom + 8;
-				if (top < topEdge) top = rect.bottom + 8;
+				let top = touch ? rect.bottom + 32 : rect.top - menuRect.height - gap;
+				if (!touch && top < minTop) top = rect.bottom + gap;
+				if (top < topEdge) top = rect.bottom + gap;
 				top = Math.max(topEdge, Math.min(top, bottomEdge - menuRect.height));
-				const minLeft = vpLeft + 8;
-				const maxLeft = Math.max(minLeft, vpLeft + vpWidth - menuRect.width - 8);
+				const minLeft = vpLeft + gap;
+				const maxLeft = Math.max(minLeft, vpLeft + vpWidth - menuRect.width - gap);
 				let left = rect.left + rect.width / 2 - menuRect.width / 2;
 				left = Math.max(minLeft, Math.min(left, maxLeft));
 				menu.style.top = `${Math.round(top)}px`;
@@ -5929,6 +6324,7 @@ var Vanilia = (function() {
 	* @cssprop --ve-surface-bg - Background of the editing area.
 	* @cssprop --ve-chrome-bg - Background of the toolbar, find bar and footer.
 	* @cssprop --ve-popover-bg - Background of popovers and the selection menu.
+	* @cssprop --ve-popup-gutter - Minimum gutter between popovers and the viewport edges.
 	* @cssprop --ve-border - Borders.
 	* @cssprop --ve-border-strong - Borders of inputs, the upload button and horizontal rules.
 	* @cssprop --ve-text - Text color.
@@ -6671,12 +7067,12 @@ var Vanilia = (function() {
 					if (style !== void 0) attrs.style = style;
 					return engine.insertImage(src, attrs);
 				},
-				makeLink: (href, { target, rel } = {}) => {
+				makeLink: (href, { target, rel, text } = {}) => {
 					if (!isEditable() || !isSafeUrl(href, "link")) return;
 					const attrs = {};
 					if (target) attrs.target = target;
 					if (rel) attrs.rel = rel;
-					engine.makeLink(href, attrs);
+					engine.makeLink(href, attrs, text);
 					this.#afterChange();
 				},
 				removeLink: () => {
@@ -6842,29 +7238,36 @@ var Vanilia = (function() {
 			}
 			const viewport = window.visualViewport;
 			const position = () => {
-				const topEdge = (viewport?.offsetTop ?? 0) + 8;
-				const leftEdge = (viewport?.offsetLeft ?? 0) + 8;
-				const height = viewport?.height ?? window.innerHeight;
-				const width = viewport?.width ?? window.innerWidth;
-				popoverEl.style.maxHeight = `${Math.max(0, height - 16)}px`;
-				popoverEl.style.maxWidth = `${Math.max(0, width - 16)}px`;
+				if (this.#root && centerMobilePopup(popoverEl, this.#root)) return;
+				const gap = popupGutter(popoverEl);
+				const topEdge = (viewport?.offsetTop ?? 0) + gap;
+				const leftEdge = (viewport?.offsetLeft ?? 0) + gap;
+				const height = Math.max(0, (viewport?.height ?? window.innerHeight) - 2 * gap);
+				const width = Math.max(0, (viewport?.width ?? window.innerWidth) - 2 * gap);
+				popoverEl.style.maxHeight = `${height}px`;
+				popoverEl.style.maxWidth = `${width}px`;
 				const bRect = btnEl?.getClientRects().length ? btnEl.getBoundingClientRect() : this.#selectionRect();
 				if (!bRect) return;
-				const pRect = popoverEl.getBoundingClientRect();
-				let top = bRect.bottom + 8;
-				if (top + pRect.height > topEdge + height - 16) top = bRect.top - pRect.height - 8;
-				top = Math.max(topEdge, Math.min(top, topEdge + height - 16 - pRect.height));
-				const left = Math.max(leftEdge, Math.min(bRect.left, leftEdge + width - pRect.width - 16));
+				const { offsetHeight, offsetWidth } = popoverEl;
+				let top = bRect.bottom + gap;
+				if (top + offsetHeight > topEdge + height) top = bRect.top - offsetHeight - gap;
+				top = Math.max(topEdge, Math.min(top, topEdge + height - offsetHeight));
+				const left = Math.max(leftEdge, Math.min(bRect.left, leftEdge + width - offsetWidth));
 				popoverEl.style.top = `${Math.round(top)}px`;
 				popoverEl.style.left = `${Math.round(left)}px`;
 			};
 			const onToggle = (event) => {
 				if (event.newState === "closed") this.#stopPositioningPopover?.();
 			};
+			const resizeObserver = new ResizeObserver(position);
+			resizeObserver.observe(popoverEl);
+			if (this.#root) resizeObserver.observe(this.#root);
 			this.#stopPositioningPopover = () => {
+				resizeObserver.disconnect();
 				viewport?.removeEventListener("resize", position);
 				viewport?.removeEventListener("scroll", position);
 				window.removeEventListener("resize", position);
+				window.removeEventListener("scroll", position, true);
 				popoverEl.removeEventListener("toggle", onToggle);
 				this.#stopPositioningPopover = null;
 				this.#positionedPopover = null;
@@ -6872,6 +7275,7 @@ var Vanilia = (function() {
 			viewport?.addEventListener("resize", position);
 			viewport?.addEventListener("scroll", position);
 			window.addEventListener("resize", position);
+			window.addEventListener("scroll", position, true);
 			popoverEl.addEventListener("toggle", onToggle);
 			position();
 		}
@@ -6966,19 +7370,27 @@ var Vanilia = (function() {
 			const custom = this.#namedButton(name);
 			if (!custom) return "";
 			const iconHTML = !custom.icon ? "" : custom.icon.includes("<") ? `<span class="ve-icon ve-icon--custom" aria-hidden="true">${custom.icon}</span>` : this.#icon(custom.icon, size);
-			const text = custom.text ? `<span class="ve-btn-text">${escapeAttr(custom.text)}</span>` : "";
+			const labelKey = `button.${name}.label`;
+			const translatedLabel = this.#t(labelKey);
+			const label = translatedLabel === labelKey ? custom.label : translatedLabel;
+			const translatedText = custom.text ? this.#t(`button.${name}.text`) : "";
+			const buttonText = custom.text ? translatedText && translatedText !== `button.${name}.text` ? translatedText : custom.text : "";
+			const text = buttonText ? `<span class="ve-btn-text">${escapeAttr(buttonText)}</span>` : "";
 			const featureButton = this.#pluginButtons.get(name) === custom && BUTTON_NAMES.includes(name);
-			const label = featureButton ? this.#t(custom.label) : custom.label;
+			const accessibleLabel = featureButton ? this.#t(custom.label) : label;
 			return this.#buttonMarkup({
 				name,
-				label,
+				label: accessibleLabel,
 				shortcut: this.#shortcutFor(name),
 				iconHTML: iconHTML + text,
 				className: `ve-btn${small}${custom.text ? " ve-btn--text" : ""}${featureButton ? "" : " ve-btn--custom"}`
 			});
 		}
 		#buttonMarkup(b) {
-			const title = b.shortcut ? `${b.label} (${formatShortcut(b.shortcut)})` : b.label;
+			const title = b.shortcut ? this.#t("shortcutTitle", {
+				label: b.label,
+				shortcut: formatShortcut(b.shortcut, this.#t)
+			}) : b.label;
 			const keys = b.shortcut ? ` aria-keyshortcuts="${escapeAttr(ariaShortcut(b.shortcut))}"` : "";
 			return `<button type="button" form="ve-no-form" class="${b.className}" data-cmd="${escapeAttr(b.name)}" title="${escapeAttr(title)}" aria-label="${escapeAttr(b.label)}"${keys}>${b.iconHTML}</button>`;
 		}

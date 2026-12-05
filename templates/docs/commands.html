@@ -23,15 +23,16 @@
       <tr><td><code>indent</code> <code>outdent</code></td><td>List level inside lists, quote level elsewhere (no button).</td><td>{{template "squire" .BasePath}}</td></tr>
       <tr><td><code>hr</code></td><td>Insert a horizontal rule.</td><td>{{template "vanilia" .BasePath}}</td></tr>
       <tr><td><code>alignLeft</code> <code>alignCenter</code> <code>alignRight</code></td><td>Align text; with an image selected, align the image.</td><td>{{template "squire" .BasePath}} text<br>{{template "vanilia" .BasePath}} images</td></tr>
-      <tr><td><code>link</code></td><td>Open the link popover. Clicking a link in the text opens it too, under the link, without moving the caret; Ctrl/Cmd+click opens the link in a new tab.</td><td>{{template "vanilia" .BasePath}}</td></tr>
+      <tr><td><code>link</code></td><td>Insert a link or edit the link at the cursor. Click an existing link to edit it; Ctrl/Cmd+click opens it.</td><td>{{template "vanilia" .BasePath}}</td></tr>
       <tr><td><code>makeLink</code> + URL<br><code>removeLink</code></td><td>Link the selection to a URL, or unlink it (no button).</td><td>{{template "squire" .BasePath}}</td></tr>
-      <tr><td><code>image</code></td><td>Open the image popover (upload or URL).</td><td>{{template "vanilia" .BasePath}}</td></tr>
+      <tr><td><code>image</code></td><td>Choose an image file or URL and add alt text before inserting it.</td><td>{{template "vanilia" .BasePath}}</td></tr>
       <tr><td><code>find</code></td><td>Toggle find &amp; replace.</td><td>{{template "vanilia" .BasePath}}</td></tr>
       <tr><td><code>undo</code> <code>redo</code></td><td>Step through the undo history.</td><td>{{template "squire" .BasePath}}</td></tr>
       <tr><td><em>custom name</em></td><td>Runs a <a href="{{.BasePath}}/docs/toolbar#custom-buttons">custom button</a>'s <code>run()</code>.</td><td>{{template "vanilia" .BasePath}}</td></tr>
     </tbody>
   </table>
 </div>
+<p>Drop a web link into the editor to insert it at the drop point.</p>
 <h2 id="running">Running commands</h2>
 {{template "code" `const editor = document.querySelector("vanilia-editor");
 editor.exec("h2");

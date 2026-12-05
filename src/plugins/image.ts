@@ -6,6 +6,7 @@
 import { applyLabels } from "../labels.js";
 import type { VaniliaPlugin } from "../plugins.js";
 import { isSafeUrl } from "../sanitizer.js";
+import { bindResourceControls, labelResourcePopover } from "./resource-popover.js";
 import {
   createImageResizeExtension,
   type ImageAlign,
@@ -83,6 +84,10 @@ export function imagePlugin(): VaniliaPlugin<ImagePluginApi> {
 
       let uploadOverride: UploadHandler | null = null;
       let savedRange: Range | null = null;
+      let uploadAttempt = 0;
+      let uploading = false;
+      let statusLabel: "uploading" | "uploadFailed" | null = null;
+      let statusVars: { name?: string } = {};
 
       const resolveUpload = (): UploadHandler | null => {
         if (uploadOverride) return uploadOverride;
@@ -94,6 +99,7 @@ export function imagePlugin(): VaniliaPlugin<ImagePluginApi> {
       const extension = createImageResizeExtension({
         saveUndoState: ctx.saveUndoState,
         focusSurface: ctx.focusSurface,
+        saveSelection: ctx.saveSelection,
         setSelection: ctx.setSelection,
         insertImage: ctx.insertImage,
         onImagePaste: ctx.onImagePaste,
@@ -116,54 +122,88 @@ export function imagePlugin(): VaniliaPlugin<ImagePluginApi> {
         withInternalFocus: (fn) => ctx.withInternalFocus(fn),
         renderIcon: ctx.icon,
         t: ctx.t,
-        onStatus: (msg) => ctx.setStatus(msg),
+        onStatus: (msg) => {
+          if (!uploading) ctx.setStatus(msg);
+        },
       });
+      ctx.onRefresh(() => extension.refreshLabels());
 
-      // Insert popover (file picker + URL + alt)
-      const popover = document.createElement("div");
+      const popover = document.createElement("dialog");
       popover.className = "ve-popover ve-form-popover";
       popover.setAttribute("popover", "auto");
       popover.setAttribute("data-image-popover", "");
       popover.innerHTML = `
-        <div role="group" class="ve-popover-form" data-image-form>
-          <div class="ve-upload-row">
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--text ve-btn--upload" data-pick-file>
-              ${ctx.icon("upload", 15)}
+        <div class="ve-popover-form" data-image-form>
+          <h2 class="ve-popover-title" data-ve-text="insertImage"></h2>
+          <fieldset class="ve-popover-fields">
+            <label class="ve-field">
               <span data-ve-text="chooseImageFile"></span>
-            </button>
-          </div>
-          <div class="ve-divider-label"><span data-ve-text="orPasteUrl"></span></div>
-          <label class="ve-field">
-            <span data-ve-text="imageUrl"></span>
-            <input type="url" form="ve-no-form" class="ve-input" name="src" data-ve-placeholder="imageUrlPlaceholder" required />
-          </label>
-          <label class="ve-field">
-            <span data-ve-text="altText"></span>
-            <input type="text" form="ve-no-form" class="ve-input" name="alt" data-ve-placeholder="altTextPlaceholder" />
-          </label>
+              <span class="ve-input ve-file-control">
+                <span class="ve-file-button" data-ve-text="chooseFile"></span>
+                <span class="ve-file-name" aria-hidden="true"></span>
+                <input type="file" form="ve-no-form" class="ve-file-input" accept="image/*" />
+              </span>
+            </label>
+            <div class="ve-divider-label" data-ve-text="orPasteUrl"></div>
+            <label class="ve-field">
+              <span data-ve-text="imageUrl"></span>
+              <input type="text" form="ve-no-form" inputmode="url" class="ve-input" name="src" data-ve-placeholder="imageUrlPlaceholder" />
+            </label>
+            <label class="ve-field">
+              <span data-ve-text="altText"></span>
+              <input type="text" form="ve-no-form" class="ve-input" name="alt" data-ve-placeholder="altTextPlaceholder" />
+            </label>
+          </fieldset>
+          <div class="ve-popover-status" role="status"></div>
           <div class="ve-popover-actions">
             <span class="ve-spacer"></span>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
-            <button type="button" form="ve-no-form" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-insert-image data-ve-text="insert"></button>
+            <button type="button" class="ve-btn ve-btn--sm ve-btn--text" data-close-popover data-ve-text="cancel"></button>
+            <button type="button" class="ve-btn ve-btn--sm ve-btn--primary ve-btn--text" data-insert-image data-ve-text="insert"></button>
           </div>
         </div>
       `;
       applyLabels(popover, ctx.t);
+      labelResourcePopover(popover, popover.querySelector("h2")!);
       root.append(popover);
 
-      const fileInput = document.createElement("input");
-      fileInput.type = "file";
-      fileInput.setAttribute("form", "ve-no-form");
-      fileInput.accept = "image/*";
-      fileInput.hidden = true;
-      root.append(fileInput);
-
-      const imageGroup = popover.querySelector<HTMLElement>("[data-image-form]")!;
-      const srcInput = imageGroup.querySelector<HTMLInputElement>('input[name="src"]')!;
-      const altInput = imageGroup.querySelector<HTMLInputElement>('input[name="alt"]')!;
+      const fields = popover.querySelector("fieldset")!;
+      const fileInput = popover.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const fileName = popover.querySelector<HTMLElement>(".ve-file-name")!;
+      const srcInput = popover.querySelector<HTMLInputElement>('input[name="src"]')!;
+      const altInput = popover.querySelector<HTMLInputElement>('input[name="alt"]')!;
       const insertBtn = popover.querySelector<HTMLButtonElement>("[data-insert-image]")!;
+      const status = popover.querySelector<HTMLElement>("[role=status]")!;
+
+      function syncFileName() {
+        fileName.textContent = fileInput.files?.[0]?.name ?? ctx.t("noFileChosen");
+      }
+
+      function setStatusLabel(
+        label: "uploading" | "uploadFailed" | null,
+        vars: { name?: string } = {},
+      ) {
+        statusLabel = label;
+        statusVars = vars;
+        status.textContent = label ? ctx.t(label, vars) : "";
+      }
+
+      ctx.onRefresh(() => {
+        applyLabels(popover, ctx.t);
+        syncFileName();
+        if (statusLabel) status.textContent = ctx.t(statusLabel, statusVars);
+        if (srcInput.validity.customError) srcInput.setCustomValidity(ctx.t("invalidImageUrl"));
+        if (fileInput.validity.customError) fileInput.setCustomValidity(ctx.t("invalidImageFile"));
+      });
+
+      function resetUpload() {
+        uploadAttempt++;
+        uploading = fields.disabled = insertBtn.disabled = false;
+        setStatusLabel(null);
+      }
 
       function closePopover() {
+        if (!popover.matches(":popover-open")) return;
+        resetUpload();
         ctx.withInternalFocus(() => {
           ctx.hidePopover(popover);
           ctx.restoreSelection(savedRange);
@@ -171,55 +211,76 @@ export function imagePlugin(): VaniliaPlugin<ImagePluginApi> {
         });
       }
 
-      const submitImage = () => {
-        if (!srcInput.reportValidity()) return;
+      bindResourceControls(popover, insertBtn, closePopover, async () => {
+        if (uploading || !ctx.isEditable()) return;
+        const file = fileInput.files?.[0];
         const src = srcInput.value.trim();
         const alt = altInput.value.trim();
-        if (!isSafeUrl(src, "image")) return;
-        ctx.withInternalFocus(() => {
-          ctx.hidePopover(popover);
-          ctx.restoreSelection(savedRange);
-          savedRange = null;
-        });
-        extension.insertImageUrl(src, alt);
-        srcInput.value = "";
-        altInput.value = "";
-      };
+        if (!file) {
+          if (!isSafeUrl(src, "image") || !URL.canParse(src, surface.ownerDocument.baseURI)) {
+            srcInput.setCustomValidity(ctx.t("invalidImageUrl"));
+            srcInput.reportValidity();
+            return;
+          }
+          closePopover();
+          extension.insertImageUrl(src, alt);
+          return;
+        }
 
-      insertBtn.addEventListener("click", submitImage);
-      imageGroup.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && (e.target === srcInput || e.target === altInput)) {
-          e.preventDefault();
-          if (e.isComposing || e.keyCode === 229) return;
-          submitImage();
+        if (!file.type.startsWith("image/")) {
+          fileInput.setCustomValidity(ctx.t("invalidImageFile"));
+          fileInput.reportValidity();
+          return;
+        }
+        const attempt = ++uploadAttempt;
+        const isCurrent = () => attempt === uploadAttempt && popover.matches(":popover-open");
+        uploading = fields.disabled = insertBtn.disabled = true;
+        setStatusLabel("uploading", { name: file.name });
+        ctx.withInternalFocus(() => {
+          if (savedRange) ctx.setSelection(savedRange);
+        });
+        const image = await extension.insertImageFile(file, { alt, shouldInsert: isCurrent });
+        if (!isCurrent()) return;
+        if (image) {
+          savedRange = null;
+          closePopover();
+        } else {
+          resetUpload();
+          setStatusLabel("uploadFailed");
+        }
+      });
+      popover.addEventListener("toggle", () => {
+        if (!popover.matches(":popover-open")) {
+          resetUpload();
+          savedRange = null;
         }
       });
 
-      popover.querySelector("[data-pick-file]")!.addEventListener("click", () => {
-        ctx.withInternalFocus(() => {
-          ctx.hidePopover(popover);
-          fileInput.value = "";
-          fileInput.click();
-        });
-      });
-
-      popover.querySelector("[data-close-popover]")!.addEventListener("click", closePopover);
-
       fileInput.addEventListener("change", () => {
-        const file = fileInput.files?.[0];
-        if (!file) return;
-        ctx.restoreSelection(savedRange);
-        savedRange = null;
-        void extension.insertImageFile(file);
+        fileInput.setCustomValidity("");
+        srcInput.setCustomValidity("");
+        if (fileInput.files?.length) srcInput.value = "";
+        syncFileName();
+        setStatusLabel(null);
+      });
+      srcInput.addEventListener("input", () => {
+        srcInput.setCustomValidity("");
+        fileInput.setCustomValidity("");
+        if (srcInput.value) fileInput.value = "";
+        syncFileName();
+        setStatusLabel(null);
       });
 
       function openPopover() {
         if (!ctx.isEditable()) return;
         savedRange = ctx.saveSelection();
-        srcInput.value = "";
-        altInput.value = "";
+        resetUpload();
+        fileInput.value = srcInput.value = altInput.value = "";
+        syncFileName();
+        fileInput.setCustomValidity("");
+        srcInput.setCustomValidity("");
         ctx.showPopover(popover, toolbar.querySelector('[data-cmd="image"]'));
-        requestAnimationFrame(() => srcInput.focus({ preventScroll: true }));
+        fileInput.focus({ preventScroll: true });
       }
 
       // A single image alone in its block aligns the image itself rather than the text.
@@ -262,6 +323,7 @@ export function imagePlugin(): VaniliaPlugin<ImagePluginApi> {
 
       ctx.onEditableChange(() => {
         if (!ctx.isEditable()) {
+          resetUpload();
           extension.deselect();
           ctx.hidePopover(popover);
         }
@@ -292,10 +354,10 @@ export function imagePlugin(): VaniliaPlugin<ImagePluginApi> {
       return {
         api,
         destroy() {
+          resetUpload();
           ctx.hidePopover(popover);
           extension.destroy();
           popover.remove();
-          fileInput.remove();
         },
       };
     },

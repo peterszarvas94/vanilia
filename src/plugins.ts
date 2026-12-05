@@ -69,7 +69,7 @@ export interface PluginContext {
     attrs?: { alt?: string; style?: string },
   ): HTMLImageElement | null;
   /** Turn the selection into a link. */
-  makeLink(href: string, attrs?: { target?: string; rel?: string }): void;
+  makeLink(href: string, attrs?: { target?: string; rel?: string; text?: string }): void;
   /** Remove a link at the selection. */
   removeLink(): void;
   /** Modify a sanitized HTML fragment before paste or drop inserts it. Return false to cancel. */
