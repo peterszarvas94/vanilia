@@ -20,6 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v7
         with:
@@ -33,10 +35,24 @@ jobs:
             import { execFileSync } from "node:child_process";
             import { appendFileSync, readFileSync } from "node:fs";
             const pkg = JSON.parse(readFileSync("./package.json", "utf8"));
-            const raw = execFileSync("npm", ["view", pkg.name, "versions", "--json"], { encoding: "utf8" });
+            const run = (command, args) => execFileSync(command, args, { encoding: "utf8" }).trim();
+            const raw = run("npm", ["view", pkg.name, "versions", "--json", "--prefer-online"]);
             const parsed = JSON.parse(raw);
             const versions = Array.isArray(parsed) ? parsed : [parsed];
             const exists = versions.includes(pkg.version);
+            if (exists) {
+              const publishedCommit = run("npm", ["view", `${pkg.name}@${pkg.version}`, "gitHead", "--prefer-online"]);
+              if (!/^[a-f0-9]{40}$/.test(publishedCommit)) {
+                throw new Error(`Could not identify the commit npm published for ${pkg.name}@${pkg.version}.`);
+              }
+              const changed = run("git", [
+                "diff", "--name-only", publishedCommit, "HEAD", "--",
+                "src", "dist", "package.json", "package-lock.json", "vite.config.ts", "custom-elements-manifest.config.js",
+              ]);
+              if (changed) {
+                throw new Error(`${pkg.name}@${pkg.version} is already published and the editor package changed. Run npm run release:prepare with a new version.\n${changed}`);
+              }
+            }
             appendFileSync(process.env.GITHUB_OUTPUT, `should_publish=${!exists}\n`);
             console.log(exists ? `${pkg.name}@${pkg.version} is already published; skipping.` : `Publishing ${pkg.name}@${pkg.version}.`);
           '
