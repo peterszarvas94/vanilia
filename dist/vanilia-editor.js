@@ -3479,6 +3479,9 @@ const THEME_TOKENS = Object.freeze([
 	"accentRing",
 	"accentBorder",
 	"accentHover",
+	"buttonPressedBg",
+	"buttonPressedText",
+	"buttonPressedBorder",
 	"danger",
 	"dangerSoft",
 	"bg",
@@ -5671,7 +5674,7 @@ function findPlugin() {
 * Floating selection toolbar powered by native Popover API (`popover="manual"`)
 * and CSS Anchor Positioning (with automatic rect fallback).
 */
-const SUPPORTS_ANCHOR = typeof CSS !== "undefined" && CSS.supports("anchor-name: --a");
+const SUPPORTS_ANCHOR = typeof CSS !== "undefined" && CSS.supports("(anchor-name: --a) and (position-area: block-start span-all) and (justify-self: anchor-center)");
 let anchorCounter = 0;
 /** Commands that open a popover or panel: the menu closes instead of following the selection. */
 const OPENS_UI = /* @__PURE__ */ new Set([
@@ -6313,10 +6316,13 @@ const BaseHTMLElement = typeof HTMLElement !== "undefined" ? HTMLElement : class
 *
 * @cssprop --ve-accent - Accent color: active buttons, focus rings and primary buttons. The soft, ring, border and hover shades derive from it.
 * @cssprop --ve-accent-contrast - Text on primary buttons.
-* @cssprop --ve-accent-soft - Background of active buttons.
+* @cssprop --ve-accent-soft - Default background of pressed buttons.
 * @cssprop --ve-accent-ring - Focus ring.
-* @cssprop --ve-accent-border - Border of active buttons.
+* @cssprop --ve-accent-border - Default border of pressed buttons.
 * @cssprop --ve-accent-hover - Primary buttons on hover.
+* @cssprop --ve-button-pressed-bg - Background of pressed toolbar and floating formatting buttons. Defaults to `--ve-accent-soft`.
+* @cssprop --ve-button-pressed-text - Text and icon color of pressed toolbar and floating formatting buttons. Defaults to `--ve-accent`.
+* @cssprop --ve-button-pressed-border - Border color of pressed toolbar and floating formatting buttons. Defaults to `--ve-accent-border`.
 * @cssprop --ve-danger - Destructive actions and errors.
 * @cssprop --ve-danger-soft - Destructive buttons on hover.
 * @cssprop --ve-bg - Background of the editor frame, inputs and the fullscreen editor.

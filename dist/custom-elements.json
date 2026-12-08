@@ -22,7 +22,7 @@
               "default": "#ffffff"
             },
             {
-              "description": "Background of active buttons.",
+              "description": "Default background of pressed buttons.",
               "name": "--ve-accent-soft",
               "default": "oklch(from var(--ve-accent) l c h / 0.14)"
             },
@@ -32,7 +32,7 @@
               "default": "oklch(from var(--ve-accent) l c h / 0.35)"
             },
             {
-              "description": "Border of active buttons.",
+              "description": "Default border of pressed buttons.",
               "name": "--ve-accent-border",
               "default": "oklch(from var(--ve-accent) l c h / 0.25)"
             },
@@ -40,6 +40,21 @@
               "description": "Primary buttons on hover.",
               "name": "--ve-accent-hover",
               "default": "oklch(from var(--ve-accent) calc(l - 0.06) c h)"
+            },
+            {
+              "description": "Background of pressed toolbar and floating formatting buttons. Defaults to `--ve-accent-soft`.",
+              "name": "--ve-button-pressed-bg",
+              "default": "var(--_ve-accent-soft)"
+            },
+            {
+              "description": "Text and icon color of pressed toolbar and floating formatting buttons. Defaults to `--ve-accent`.",
+              "name": "--ve-button-pressed-text",
+              "default": "var(--ve-accent)"
+            },
+            {
+              "description": "Border color of pressed toolbar and floating formatting buttons. Defaults to `--ve-accent-border`.",
+              "name": "--ve-button-pressed-border",
+              "default": "var(--_ve-accent-border)"
             },
             {
               "description": "Destructive actions and errors.",

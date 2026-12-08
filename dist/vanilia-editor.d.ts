@@ -141,7 +141,7 @@ declare function formatShortcut(shortcut: Shortcut, t?: Translate): string;
  * truth: `vanilia.setup({ theme })` and `editor.setup({ theme })` only write those properties.
  */
 /** Theme tokens, camelCased: `accentContrast` is `--ve-accent-contrast`. */
-declare const THEME_TOKENS: readonly ["accent", "accentContrast", "accentSoft", "accentRing", "accentBorder", "accentHover", "danger", "dangerSoft", "bg", "surfaceBg", "chromeBg", "popoverBg", "popupGutter", "hoverBg", "codeBg", "shadow", "border", "borderStrong", "text", "textMuted", "radius", "radiusSm", "minHeight", "maxHeight", "paddingX", "paddingY", "fontSize", "lineHeight", "fontSans", "fontMono", "highlightBg", "highlightActiveBg", "highlightActiveText", "iconSize", "iconSizeSm", "iconStroke", "h1Size", "h2Size", "h3Size", "h1Weight", "h2Weight", "h3Weight", "blockGap", "listIndent", "itemGap", "linkColor"];
+declare const THEME_TOKENS: readonly ["accent", "accentContrast", "accentSoft", "accentRing", "accentBorder", "accentHover", "buttonPressedBg", "buttonPressedText", "buttonPressedBorder", "danger", "dangerSoft", "bg", "surfaceBg", "chromeBg", "popoverBg", "popupGutter", "hoverBg", "codeBg", "shadow", "border", "borderStrong", "text", "textMuted", "radius", "radiusSm", "minHeight", "maxHeight", "paddingX", "paddingY", "fontSize", "lineHeight", "fontSans", "fontMono", "highlightBg", "highlightActiveBg", "highlightActiveText", "iconSize", "iconSizeSm", "iconStroke", "h1Size", "h2Size", "h3Size", "h1Weight", "h2Weight", "h3Weight", "blockGap", "listIndent", "itemGap", "linkColor"];
 /** Name of a theme token. */
 type ThemeToken = (typeof THEME_TOKENS)[number];
 /** Token values (any CSS value). `null` or `""` removes an override. */
@@ -499,10 +499,13 @@ declare const BaseHTMLElement: typeof HTMLElement;
  *
  * @cssprop --ve-accent - Accent color: active buttons, focus rings and primary buttons. The soft, ring, border and hover shades derive from it.
  * @cssprop --ve-accent-contrast - Text on primary buttons.
- * @cssprop --ve-accent-soft - Background of active buttons.
+ * @cssprop --ve-accent-soft - Default background of pressed buttons.
  * @cssprop --ve-accent-ring - Focus ring.
- * @cssprop --ve-accent-border - Border of active buttons.
+ * @cssprop --ve-accent-border - Default border of pressed buttons.
  * @cssprop --ve-accent-hover - Primary buttons on hover.
+ * @cssprop --ve-button-pressed-bg - Background of pressed toolbar and floating formatting buttons. Defaults to `--ve-accent-soft`.
+ * @cssprop --ve-button-pressed-text - Text and icon color of pressed toolbar and floating formatting buttons. Defaults to `--ve-accent`.
+ * @cssprop --ve-button-pressed-border - Border color of pressed toolbar and floating formatting buttons. Defaults to `--ve-accent-border`.
  * @cssprop --ve-danger - Destructive actions and errors.
  * @cssprop --ve-danger-soft - Destructive buttons on hover.
  * @cssprop --ve-bg - Background of the editor frame, inputs and the fullscreen editor.
@@ -858,7 +861,7 @@ declare const vanilia: Readonly<{
     labels: readonly ("alignCenter" | "alignLeft" | "alignRight" | "altButton" | "altInputPlaceholder" | "altText" | "altTextPlaceholder" | "apply" | "blockquote" | "bold" | "bubbleMenu" | "bulletList" | "cancel" | "chooseFile" | "chooseImageFile" | "clearFormatting" | "close" | "code" | "deleteImage" | "done" | "edit" | "editAlt" | "editLink" | "editor" | "find" | "findLabel" | "findPlaceholder" | "h1" | "h2" | "h3" | "handleEast" | "handleNorthEast" | "handleNorthWest" | "handleSouthEast" | "handleSouthWest" | "handleWest" | "hr" | "image" | "imageAlignment" | "imageCount" | "imageOptions" | "imageSize" | "imageUrl" | "imageUrlPlaceholder" | "imageWidth" | "insert" | "insertImage" | "insertLink" | "invalidImageFile" | "invalidImageUrl" | "invalidLinkUrl" | "italic" | "link" | "linkText" | "linkUrl" | "linkUrlPlaceholder" | "matchCount" | "nextMatch" | "noFileChosen" | "orPasteUrl" | "orderedList" | "paragraph" | "placeholder" | "previousMatch" | "redo" | "removeLink" | "replace" | "replaceAll" | "replaceLabel" | "replacePlaceholder" | "resizeImage" | "saveAlt" | "shortcutAlt" | "shortcutCtrl" | "shortcutMeta" | "shortcutShift" | "shortcutTitle" | "strike" | "toolbar" | "underline" | "undo" | "uploadFailed" | "uploading" | "valueMissing" | "widthPreset" | "widthPresetText" | "wordCount")[];
     icons: readonly IconName[];
     buttons: readonly BuiltinButtonName[];
-    themeTokens: readonly ["accent", "accentContrast", "accentSoft", "accentRing", "accentBorder", "accentHover", "danger", "dangerSoft", "bg", "surfaceBg", "chromeBg", "popoverBg", "popupGutter", "hoverBg", "codeBg", "shadow", "border", "borderStrong", "text", "textMuted", "radius", "radiusSm", "minHeight", "maxHeight", "paddingX", "paddingY", "fontSize", "lineHeight", "fontSans", "fontMono", "highlightBg", "highlightActiveBg", "highlightActiveText", "iconSize", "iconSizeSm", "iconStroke", "h1Size", "h2Size", "h3Size", "h1Weight", "h2Weight", "h3Weight", "blockGap", "listIndent", "itemGap", "linkColor"];
+    themeTokens: readonly ["accent", "accentContrast", "accentSoft", "accentRing", "accentBorder", "accentHover", "buttonPressedBg", "buttonPressedText", "buttonPressedBorder", "danger", "dangerSoft", "bg", "surfaceBg", "chromeBg", "popoverBg", "popupGutter", "hoverBg", "codeBg", "shadow", "border", "borderStrong", "text", "textMuted", "radius", "radiusSm", "minHeight", "maxHeight", "paddingX", "paddingY", "fontSize", "lineHeight", "fontSans", "fontMono", "highlightBg", "highlightActiveBg", "highlightActiveText", "iconSize", "iconSizeSm", "iconStroke", "h1Size", "h2Size", "h3Size", "h1Weight", "h2Weight", "h3Weight", "blockGap", "listIndent", "itemGap", "linkColor"];
   }>;
   icon: typeof icon;
   createTranslator: typeof createTranslator;
