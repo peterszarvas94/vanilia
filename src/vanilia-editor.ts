@@ -139,10 +139,13 @@ const BaseHTMLElement = (
  *
  * @cssprop --ve-accent - Accent color: active buttons, focus rings and primary buttons. The soft, ring, border and hover shades derive from it.
  * @cssprop --ve-accent-contrast - Text on primary buttons.
- * @cssprop --ve-accent-soft - Background of active buttons.
+ * @cssprop --ve-accent-soft - Default background of pressed buttons.
  * @cssprop --ve-accent-ring - Focus ring.
- * @cssprop --ve-accent-border - Border of active buttons.
+ * @cssprop --ve-accent-border - Default border of pressed buttons.
  * @cssprop --ve-accent-hover - Primary buttons on hover.
+ * @cssprop --ve-button-pressed-bg - Background of pressed toolbar and floating formatting buttons. Defaults to `--ve-accent-soft`.
+ * @cssprop --ve-button-pressed-text - Text and icon color of pressed toolbar and floating formatting buttons. Defaults to `--ve-accent`.
+ * @cssprop --ve-button-pressed-border - Border color of pressed toolbar and floating formatting buttons. Defaults to `--ve-accent-border`.
  * @cssprop --ve-danger - Destructive actions and errors.
  * @cssprop --ve-danger-soft - Destructive buttons on hover.
  * @cssprop --ve-bg - Background of the editor frame, inputs and the fullscreen editor.

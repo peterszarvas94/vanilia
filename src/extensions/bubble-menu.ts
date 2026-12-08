@@ -5,7 +5,11 @@
 
 import { centerMobilePopup, popupGutter } from "./popup-position.js";
 
-const SUPPORTS_ANCHOR = typeof CSS !== "undefined" && CSS.supports("anchor-name: --a");
+const SUPPORTS_ANCHOR =
+  typeof CSS !== "undefined" &&
+  CSS.supports(
+    "(anchor-name: --a) and (position-area: block-start span-all) and (justify-self: anchor-center)",
+  );
 let anchorCounter = 0;
 
 interface BubbleMenuOptions {

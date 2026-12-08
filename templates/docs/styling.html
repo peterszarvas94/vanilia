@@ -60,7 +60,13 @@ editor.theme = "auto"; // follow the page again`}}
 {{template "code" `import vanilia from "vanilia-editor";
 
 // every editor: an unlayered :root rule
-vanilia.setup({ theme: { accent: "#e11d48", radius: "8px", fontSans: "Inter, sans-serif" } });
+vanilia.setup({
+  theme: {
+    buttonPressedBg: "#fce7f3",
+    buttonPressedText: "#831843",
+    buttonPressedBorder: "#db2777",
+  },
+});
 
 // one editor: inline --ve-* properties on the element
 const editor = document.querySelector("vanilia-editor");

@@ -381,7 +381,7 @@
       }
     }
 
-    &:hover:not(:disabled) {
+    &:hover:not(:disabled, .is-active) {
       background: var(--ve-hover-bg);
     }
 
@@ -391,9 +391,9 @@
     }
 
     &.is-active {
-      background: var(--_ve-accent-soft);
-      color: var(--ve-accent);
-      border-color: var(--_ve-accent-border);
+      background: var(--ve-button-pressed-bg, var(--_ve-accent-soft));
+      color: var(--ve-button-pressed-text, var(--ve-accent));
+      border-color: var(--ve-button-pressed-border, var(--_ve-accent-border));
     }
 
     &:disabled {
@@ -1034,17 +1034,21 @@
   }
 
   .ve-bubble-menu {
+    inline-size: max-content;
     white-space: nowrap;
   }
 
-  @supports (anchor-name: --a) {
+  @supports (anchor-name: --a) and (position-area: block-start span-all) and
+    (justify-self: anchor-center) {
     .ve-bubble-menu {
-      position-area: top center;
+      position-area: block-start span-all;
+      justify-self: anchor-center;
       position-try-fallbacks: flip-block;
       margin-block: var(--ve-popup-gutter);
+      margin-inline: var(--ve-popup-gutter);
 
       &.is-flipped {
-        position-area: bottom center;
+        position-area: block-end span-all;
       }
     }
   }
