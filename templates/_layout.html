@@ -75,15 +75,12 @@
 {{define "foot"}}
     <footer class="site-footer">
       <p>
-        Vanilia · MIT · built on <a href="https://github.com/fastmail/Squire" target="_blank" rel="noopener noreferrer">Squire</a>
+        Vanilia · <a href="{{.BasePath}}/docs/credits">Credits &amp; licenses</a>
         · <a href="https://github.com/peterszarvas94/vanilia" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
-        · Logo: <a href="https://www.svgrepo.com/svg/447094/vanilla" target="_blank" rel="noopener noreferrer">Vanilla, SVG Repo</a> (<a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0</a>)
       </p>
     </footer>
 {{end}}
 
-{{define "squire"}}<a class="badge badge--squire" href="{{.}}/docs/squire" title="Behavior from Squire, the editing engine Vanilia is built on">Squire</a>{{end}}
-{{define "vanilia"}}<a class="badge badge--product" href="{{.}}/docs/squire" title="Built in Vanilia, on top of Squire">Vanilia</a>{{end}}
 {{define "copy-button"}}<button type="button" class="copy-btn">Copy</button>{{end}}
 {{define "code"}}<div class="code-block">{{template "copy-button"}}<pre><code data-highlight>{{formatSnippet .}}</code></pre></div>{{end}}
 

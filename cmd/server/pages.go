@@ -96,10 +96,9 @@ func mustLoadExamples(dir string) {
 }
 
 type pageData struct {
-	IncludesSquire bool
-	BasePath       string
-	Active         string
-	Title          string
+	BasePath string
+	Active   string
+	Title    string
 	// Docs and examples pages: sidebar, current page and pager
 	Section string
 	Heading string

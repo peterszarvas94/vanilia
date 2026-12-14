@@ -16,8 +16,7 @@ const declarations = (manifest) => manifest.modules.flatMap((m) => m.declaration
 /**
  * Class members as the TypeScript source declares them. The analyzer also reads any
  * `a.b = ...` in a constructor as a field (`this.#internals.role =` becomes `role`), so
- * members the class doesn't declare are dropped. Members marked `@squire` pass straight
- * through to Squire; the site badges them.
+ * members the class doesn't declare are dropped.
  */
 function classMembers() {
   return {
@@ -35,8 +34,6 @@ function classMembers() {
           const type = member.parameters[0]?.type?.getText();
           if (type && type !== doc.type?.text) doc.setterType = type;
         }
-        const tagged = ts.getJSDocTags(member).some((tag) => tag.tagName.getText() === "squire");
-        if (tagged) doc.squire = true;
       }
     },
   };

@@ -58,6 +58,8 @@ function redirectOldHash(sidebar) {
     if (slug === "attributes" || slug.startsWith("attr-")) moved = "attributes" + location.hash;
     if (slug === "css" || slug.startsWith("css--")) moved = "styling" + location.hash;
     if (slug === "content") moved = "content#initial-content";
+  } else if (docsPage === "credits" && slug === "migrating") {
+    moved = "plugins#migrating";
   } else if (docsPage === "usage" && ["initial-content", "reading", "showing"].includes(slug)) {
     moved = "content" + location.hash;
   } else if (docsPage === "toolbar" && slug === "bubble-menu") {

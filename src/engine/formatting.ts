@@ -1,10 +1,6 @@
 import type { Squire } from "./upstream/Editor.js";
 import { isHeadingActive, setParagraph, toggleHeading, type HeadingLevel } from "./headings.js";
 
-/**
- * TipTap-inspired command & active-state adapter on top of Squire.
- */
-
 /** Names accepted by `isActive()`. */
 export type FormatName =
   | "bold"

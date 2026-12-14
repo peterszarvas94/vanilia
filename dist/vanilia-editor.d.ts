@@ -1,4 +1,4 @@
-/*! Vanilia | includes Squire (MIT) | see accompanying licenses */
+
 /**
  * User-facing text: button labels, popovers, find & replace, status messages.
  * Override any of them for the page with `vanilia.setup({ labels })` or per editor
@@ -151,9 +151,6 @@ type ColorScheme = "light" | "dark" | "auto";
 /** The CSS custom property of a token: `tokenVar("accentSoft")` is `"--ve-accent-soft"`. */
 declare function tokenVar(token: ThemeToken): string;
 type HeadingLevel = 1 | 2 | 3;
-/**
- * TipTap-inspired command & active-state adapter on top of Squire.
- */
 /** Names accepted by `isActive()`. */
 type FormatName = "bold" | "italic" | "underline" | "strike" | "code" | "subscript" | "superscript" | "link" | "bulletList" | "orderedList" | "blockquote" | "heading" | "paragraph";
 /** Editing operations that plugins can expose as editor commands. */
@@ -477,7 +474,7 @@ interface VaniliaEditorDetail {
 }
 declare const BaseHTMLElement: typeof HTMLElement;
 /**
- * A rich text editor that works as a form field, built on Squire.
+ * A rich text editor that works as a form field.
  *
  * @tag vanilia-editor
  *
@@ -662,30 +659,15 @@ declare class VaniliaEditorElement extends BaseHTMLElement {
   setup(options?: VaniliaSetup): void;
   /** The shortcuts in effect, by command or button name: `{ bold: ["Mod+B"], ... }`. See [Keyboard shortcuts](/docs/shortcuts). */
   getShortcuts(): Record<string, Shortcut[]>;
-  /**
-   * Insert an image at the cursor. Returns the `<img>`, or `null` for an unsafe URL.
-   * @squire
-   */
+  /** Insert an image at the cursor. Returns the `<img>`, or `null` for an unsafe URL. */
   insertImage(url: string, alt?: string): HTMLImageElement | null;
-  /**
-   * Insert HTML at the cursor, replacing the selection. Sanitized like pasted content.
-   * @squire
-   */
+  /** Insert HTML at the cursor, replacing the selection. Sanitized like pasted content. */
   insertHTML(html: string): void;
-  /**
-   * Insert plain text at the cursor, replacing the selection.
-   * @squire
-   */
+  /** Insert plain text at the cursor, replacing the selection. */
   insertText(text: string): void;
-  /**
-   * The selected text, `""` when nothing is selected.
-   * @squire
-   */
+  /** The selected text, `""` when nothing is selected. */
   getSelectedText(): string;
-  /**
-   * Focus the editing area.
-   * @squire
-   */
+  /** Focus the editing area. */
   focus(options?: FocusOptions): void;
   /**
    * The live public API of an active plugin by name, e.g. `editor.getPlugin("image").setUpload(...)`.
