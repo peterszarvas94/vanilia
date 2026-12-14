@@ -10,10 +10,7 @@
 </ul>
 
 <h2 id="editor">Editor</h2>
-<p>
-  Wait for the element to be defined before calling its methods. Members marked {{template "squire" $base}}
-  are implemented by the Squire-derived editing engine.
-</p>
+<p>Wait for the element to be defined before calling its methods.</p>
 {{template "code" `await customElements.whenDefined("vanilia-editor");
 const editor = document.querySelector("vanilia-editor");`}}
 
@@ -26,7 +23,7 @@ const editor = document.querySelector("vanilia-editor");`}}
       <tr id="{{.ID}}">
         <th scope="row">{{template "ref/entry" entry $base .Guide (printf "editor.%s" .Name)}}</th>
         <td>
-          {{if .Squire}}{{template "squire" $base}} {{end}}{{md $base .Description}}{{template "ref/meta" .}}
+          {{md $base .Description}}{{template "ref/meta" .}}
           {{if .Attribute}}<span class="ref-meta">Reflects <a href="{{$base}}/docs/attributes#attr-{{.Attribute}}"><code>{{.Attribute}}</code></a></span>{{end}}
         </td>
       </tr>
@@ -67,7 +64,7 @@ const editor = document.querySelector("vanilia-editor");`}}
       {{range .Rows}}
       <tr id="{{.ID}}">
         <th scope="row">{{template "ref/entry" entry $.BasePath .Guide .Name}}</th>
-        <td>{{if .Squire}}{{template "squire" $.BasePath}} {{end}}{{md $.BasePath .Description}}</td>
+        <td>{{md $.BasePath .Description}}</td>
       </tr>
       {{end}}
     </tbody>

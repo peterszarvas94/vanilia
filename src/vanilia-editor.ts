@@ -117,7 +117,7 @@ const BaseHTMLElement = (
 ) as typeof HTMLElement;
 
 /**
- * A rich text editor that works as a form field, built on Squire.
+ * A rich text editor that works as a form field.
  *
  * @tag vanilia-editor
  *
@@ -680,46 +680,31 @@ export class VaniliaEditorElement extends BaseHTMLElement {
     return Object.fromEntries(this.#effectiveShortcuts());
   }
 
-  /**
-   * Insert an image at the cursor. Returns the `<img>`, or `null` for an unsafe URL.
-   * @squire
-   */
+  /** Insert an image at the cursor. Returns the `<img>`, or `null` for an unsafe URL. */
   insertImage(url: string, alt = ""): HTMLImageElement | null {
     return this.getPlugin("image")?.insertImage(url, alt) ?? null;
   }
 
-  /**
-   * Insert HTML at the cursor, replacing the selection. Sanitized like pasted content.
-   * @squire
-   */
+  /** Insert HTML at the cursor, replacing the selection. Sanitized like pasted content. */
   insertHTML(html: string): void {
     if (!this.#squire) return;
     this.#squire.insertHTML(html);
     this.#afterChange();
   }
 
-  /**
-   * Insert plain text at the cursor, replacing the selection.
-   * @squire
-   */
+  /** Insert plain text at the cursor, replacing the selection. */
   insertText(text: string): void {
     if (!this.#squire) return;
     this.#squire.insertPlainText(text, false);
     this.#afterChange();
   }
 
-  /**
-   * The selected text, `""` when nothing is selected.
-   * @squire
-   */
+  /** The selected text, `""` when nothing is selected. */
   getSelectedText(): string {
     return this.#squire?.getSelectedText() ?? "";
   }
 
-  /**
-   * Focus the editing area.
-   * @squire
-   */
+  /** Focus the editing area. */
   override focus(options?: FocusOptions): void {
     if (this.#isDisabled()) return;
     for (const handler of this.#focusHandlers) {

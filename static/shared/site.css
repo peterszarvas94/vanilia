@@ -1020,7 +1020,7 @@ kbd {
   font: 600 12px / 1.4 var(--mono);
 }
 
-/* Feature origin and stack labels. */
+/* Demo stack labels. */
 .badge {
   display: inline-block;
   padding: 1px 7px;
@@ -1030,21 +1030,8 @@ kbd {
   font-weight: 650;
   line-height: 1.5;
   letter-spacing: 0.02em;
-  text-decoration: none;
   white-space: nowrap;
   vertical-align: 1px;
-
-  &:hover {
-    text-decoration: none;
-    filter: brightness(1.05);
-  }
-}
-
-.badge--product {
-  font-size: 12px;
-  color: var(--feature-badge-text, var(--accent));
-  background: var(--accent-soft);
-  border-color: oklch(from var(--accent) l c h / 0.3);
 }
 
 /* Demos get more room for the live editor */
@@ -1118,20 +1105,5 @@ site-tabs {
   }
   & .code-block pre {
     max-block-size: 42rem;
-  }
-}
-
-.feature-origin {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 10px 0 24px;
-  color: var(--muted);
-  font-size: 13px;
-
-  & .badge {
-    padding: 3px 10px;
-    font-size: 13px;
   }
 }

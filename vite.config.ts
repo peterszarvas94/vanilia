@@ -1,4 +1,12 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite-plus";
+
+// A standalone script can be the only file a CDN user downloads.
+const licenses = [
+  { name: "Vanilia", from: "LICENSE" },
+  { name: "Squire", from: "src/engine/upstream/LICENSE" },
+  { name: "Lucide", from: "src/LUCIDE-LICENSE.txt" },
+];
 
 export default defineConfig({
   pack: {
@@ -7,10 +15,14 @@ export default defineConfig({
     format: { esm: {}, iife: { dts: false } },
     globalName: "Vanilia",
     platform: "browser",
-    banner: "/*! Vanilia | includes Squire (MIT) | see accompanying licenses */",
+    banner: {
+      js: licenses
+        .map(({ name, from }) => `/*! ${name}\n${readFileSync(from, "utf8")}\n*/`)
+        .join("\n"),
+    },
     copy: [
       { from: "src/styles/editor.css", rename: "vanilia-editor.css" },
-      { from: "src/engine/upstream/LICENSE", rename: "SQUIRE-LICENSE.txt" },
+      ...licenses.map(({ name, from }) => ({ from, rename: `${name.toUpperCase()}-LICENSE.txt` })),
     ],
   },
   lint: {

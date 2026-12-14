@@ -1,6 +1,6 @@
 # Vanilia
 
-A drop-in, framework-agnostic `<vanilia-editor>` Web Component with an editing engine adapted from [Fastmail Squire](https://github.com/fastmail/Squire) (MIT), plus a lightweight Go + Datastar demo backend.
+A drop-in, framework-agnostic `<vanilia-editor>` Web Component with a lightweight Go + Datastar demo backend.
 
 **Live demo:** https://vanilia.peterszarvas.hu
 
@@ -60,7 +60,7 @@ The inline script needs `DOMContentLoaded` because it runs while the page is par
 
 ## ES module with an import map
 
-The same editor as one ES module: [`dist/vanilia-editor.js`](./dist/vanilia-editor.js) (~52 kB gzipped, no imports of its own) with optional types in [`dist/vanilia-editor.d.ts`](./dist/vanilia-editor.d.ts), next to [`dist/vanilia-editor.css`](./dist/vanilia-editor.css) (~4 kB gzipped). Map the module once in your base layout:
+The same editor as one ES module: [`dist/vanilia-editor.js`](./dist/vanilia-editor.js) (~68 kB gzipped, no imports of its own) with optional types in [`dist/vanilia-editor.d.ts`](./dist/vanilia-editor.d.ts), next to [`dist/vanilia-editor.css`](./dist/vanilia-editor.css) (~6 kB gzipped). Map the module once in your base layout:
 
 ```html
 <script type="importmap">
@@ -164,13 +164,9 @@ Tokens: `--ve-accent`, `--ve-accent-contrast`, `--ve-accent-soft`, `--ve-accent-
 
 Names and defaults: [labels](https://vanilia.peterszarvas.hu/docs/labels), [icons](https://vanilia.peterszarvas.hu/docs/icons) and [keyboard shortcuts](https://vanilia.peterszarvas.hu/docs/shortcuts). See the [Attribute Reference](https://vanilia.peterszarvas.hu/docs/attributes) and [JavaScript API](https://vanilia.peterszarvas.hu/docs/api).
 
-## Credits
+## Credits & licenses
 
-The logo and favicon use the [Vanilla outline icon](https://www.svgrepo.com/svg/447094/vanilla) from SVG Repo, listed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/), with rounded strokes and a blue rounded-square background. The header and standalone demo reuse the favicon SVG. Squire is MIT-licensed by Neil Jenkins and Fastmail.
-
-## Credits
-
-The logo and favicon use the [vanilla flower](https://game-icons.net/1x1/lorc/vanilla-flower.html) icon by [Lorc](https://lorcblog.blogspot.com) from [game-icons.net](https://game-icons.net), licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (placed on a rounded square). Squire is MIT-licensed by Neil Jenkins and Fastmail.
+Vanilia is [MIT-licensed](./LICENSE). Both scripts include the notices for Squire, Lucide and Feather. See [Credits & licenses](https://vanilia.peterszarvas.hu/docs/credits) for the original licenses and website credits.
 
 ## Local Development
 
@@ -184,7 +180,7 @@ go run ./cmd/server
 ./scripts/dev-server.sh start
 ```
 
-The editor is TypeScript in `src/`, built with [Vite+](https://viteplus.dev) (`vp`): `vp pack` bundles it into `dist/`, `vp check` formats, lints and type-checks, and `vp test` runs Vitest. The [private editing engine](./src/engine/upstream/README.md) tracks its Squire source and license. See [the migration guide](https://vanilia.peterszarvas.hu/docs/squire#migrating) if you used the raw Squire instance.
+The editor is TypeScript in `src/`, built with [Vite+](https://viteplus.dev) (`vp`): `vp pack` bundles it into `dist/`, `vp check` formats, lints and type-checks, and `vp test` runs Vitest. The [private editing engine](./src/engine/upstream/README.md) tracks its upstream source and local changes. See [Migrating older plugins](https://vanilia.peterszarvas.hu/docs/plugins#migrating) if you used the engine directly.
 
 ```bash
 npm install

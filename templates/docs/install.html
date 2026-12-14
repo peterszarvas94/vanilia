@@ -9,14 +9,14 @@
   <table>
     <thead><tr><th>File</th><th>Size (gzip)</th><th>What</th></tr></thead>
     <tbody>
-      <tr><td><a href="{{.BasePath}}/dist/vanilia-editor.css"><code>vanilia-editor.css</code></a></td><td>~5 kB</td><td>All styles, in cascade layers. Always needed.</td></tr>
-      <tr><td><a href="{{.BasePath}}/dist/vanilia-editor.iife.js"><code>vanilia-editor.iife.js</code></a></td><td>~62 kB</td><td>Classic script for a plain <code>&lt;script&gt;</code> tag. Registers the element and exposes the API as <code>window.Vanilia</code>.</td></tr>
-      <tr><td><a href="{{.BasePath}}/dist/vanilia-editor.js"><code>vanilia-editor.js</code></a></td><td>~62 kB</td><td>ES module, for import maps and bundlers.</td></tr>
-      <tr><td><a href="{{.BasePath}}/dist/vanilia-editor.d.ts"><code>vanilia-editor.d.ts</code></a></td><td></td><td>TypeScript types for the ES module (optional).</td></tr>
+      <tr><td><a href="{{.BasePath}}{{asset "/dist/vanilia-editor.css"}}"><code>vanilia-editor.css</code></a></td><td>~6 kB</td><td>All styles, in cascade layers. Always needed.</td></tr>
+      <tr><td><a href="{{.BasePath}}{{asset "/dist/vanilia-editor.iife.js"}}"><code>vanilia-editor.iife.js</code></a></td><td>~68 kB</td><td>Classic script for a plain <code>&lt;script&gt;</code> tag. Registers the element and exposes the API as <code>window.Vanilia</code>.</td></tr>
+      <tr><td><a href="{{.BasePath}}{{asset "/dist/vanilia-editor.js"}}"><code>vanilia-editor.js</code></a></td><td>~68 kB</td><td>ES module, for import maps and bundlers.</td></tr>
+      <tr><td><a href="{{.BasePath}}{{asset "/dist/vanilia-editor.d.ts"}}"><code>vanilia-editor.d.ts</code></a></td><td></td><td>TypeScript types for the ES module (optional).</td></tr>
     </tbody>
   </table>
 </div>
-<p>Both scripts include the <a href="{{.BasePath}}/docs/squire">editing engine</a>. Load one of them.</p>
+<p>Both scripts include the editing engine. Load only one.</p>
 
 <h2 id="script-tag">Script tag</h2>
 <p>The simplest setup: no import map, no module script, no build step. Put this in your page's <code>&lt;head&gt;</code> (the files come from <a href="https://www.jsdelivr.com/package/npm/vanilia-editor" target="_blank" rel="noopener noreferrer">jsDelivr</a>):</p>

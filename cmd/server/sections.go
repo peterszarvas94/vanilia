@@ -8,16 +8,13 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-// doc is one page under /docs, rendered from the "doc/<slug>" template in
-// templates/docs/<slug>.html.
-type doc struct {
-	Group          string
-	Slug           string
-	Title          string
-	IncludesSquire bool
+// navEntry is one page of a sidebar section, in reading order.
+type navEntry struct {
+	Group, Slug, Title string
 }
 
-var docIndex = []doc{
+// Pages under /docs render the "doc/<slug>" template in templates/docs/<slug>.html.
+var docIndex = []navEntry{
 	{Group: "Getting started", Slug: "install", Title: "Installation"},
 	{Group: "Getting started", Slug: "usage", Title: "First editor"},
 	{Group: "Getting started", Slug: "setup", Title: "Configuration"},
@@ -26,7 +23,7 @@ var docIndex = []doc{
 	{Group: "Features", Slug: "toolbar", Title: "Toolbar"},
 	{Group: "Features", Slug: "selection-menu", Title: "Selection menu"},
 	{Group: "Features", Slug: "plugins", Title: "Plugins"},
-	{Group: "Features", Slug: "shortcuts", Title: "Keyboard shortcuts", IncludesSquire: true},
+	{Group: "Features", Slug: "shortcuts", Title: "Keyboard shortcuts"},
 	{Group: "Features", Slug: "uploads", Title: "Image uploads"},
 	{Group: "Features", Slug: "mobile", Title: "Mobile editing"},
 	{Group: "Features", Slug: "styling", Title: "Styling & themes"},
@@ -35,20 +32,21 @@ var docIndex = []doc{
 	{Group: "Features", Slug: "events", Title: "Events"},
 	{Group: "Integration", Slug: "sanitize", Title: "Sanitizing on the server"},
 	{Group: "Integration", Slug: "typescript", Title: "TypeScript"},
-	{Group: "Integration", Slug: "squire", Title: "Squire & Vanilia", IncludesSquire: true},
 	{Group: "Integration", Slug: "browsers", Title: "Browser support"},
+	{Group: "About", Slug: "credits", Title: "Credits & licenses"},
 }
 
-var referenceIndex = []doc{
+var referenceIndex = []navEntry{
 	{Group: "Reference", Slug: "attributes", Title: "Attributes"},
-	{Group: "Reference", Slug: "api", Title: "JavaScript API", IncludesSquire: true},
-	{Group: "Reference", Slug: "commands", Title: "Commands", IncludesSquire: true},
+	{Group: "Reference", Slug: "api", Title: "JavaScript API"},
+	{Group: "Reference", Slug: "commands", Title: "Commands"},
 }
 
 // movedDocs are old docs pages and where their content lives now.
 var movedDocs = map[string]string{
 	"element": "api",
 	"exports": "api",
+	"squire":  "credits",
 }
 
 // navItem is one sidebar link.
@@ -65,14 +63,8 @@ type navGroup struct {
 	Items []navItem
 }
 
-// navEntry is one page of a sidebar section, in reading order.
-type navEntry struct {
-	Group, Slug, Title string
-}
-
 // sectionNav builds the sidebar groups (in first-seen order) and the previous
 // and next pages around current.
-
 func sectionNav(base string, entries []navEntry, current string) (groups []navGroup, prev, next *navItem) {
 	index := map[string]int{}
 	for i, e := range entries {
@@ -104,17 +96,13 @@ func docsHandler(basePath string) echo.HandlerFunc {
 		Entries      []navEntry
 	}
 	sections := map[string]*docSection{}
-	bySlug := map[string]doc{}
-	for _, index := range []struct {
-		Section *docSection
-		Docs    []doc
-	}{
-		{Section: &docSection{Name: "Guide", Active: "guide"}, Docs: docIndex},
-		{Section: &docSection{Name: "Reference", Active: "reference"}, Docs: referenceIndex},
+	bySlug := map[string]navEntry{}
+	for _, section := range []*docSection{
+		{Name: "Guide", Active: "guide", Entries: docIndex},
+		{Name: "Reference", Active: "reference", Entries: referenceIndex},
 	} {
-		for _, d := range index.Docs {
-			index.Section.Entries = append(index.Section.Entries, navEntry{d.Group, d.Slug, d.Title})
-			sections[d.Slug] = index.Section
+		for _, d := range section.Entries {
+			sections[d.Slug] = section
 			bySlug[d.Slug] = d
 		}
 	}
@@ -129,7 +117,7 @@ func docsHandler(basePath string) echo.HandlerFunc {
 			return echo.NewHTTPError(http.StatusNotFound)
 		}
 		section := sections[slug]
-		data := pageData{BasePath: basePath, Active: section.Active, Title: d.Title + " · " + section.Name, Section: section.Name, Heading: d.Title, IncludesSquire: d.IncludesSquire}
+		data := pageData{BasePath: basePath, Active: section.Active, Title: d.Title + " · " + section.Name, Section: section.Name, Heading: d.Title}
 		data.Nav, data.Prev, data.Next = sectionNav(basePath+"/docs", section.Entries, slug)
 		if section.Active == "reference" {
 			data.Nav = referenceNav(basePath+"/docs", slug)

@@ -8,7 +8,7 @@
       "declarations": [
         {
           "kind": "class",
-          "description": "A rich text editor that works as a form field, built on Squire.",
+          "description": "A rich text editor that works as a form field.",
           "name": "VaniliaEditorElement",
           "cssProperties": [
             {
@@ -604,8 +604,7 @@
                   }
                 }
               ],
-              "description": "Insert an image at the cursor. Returns the `<img>`, or `null` for an unsafe URL.",
-              "squire": true
+              "description": "Insert an image at the cursor. Returns the `<img>`, or `null` for an unsafe URL."
             },
             {
               "kind": "method",
@@ -623,8 +622,7 @@
                   }
                 }
               ],
-              "description": "Insert HTML at the cursor, replacing the selection. Sanitized like pasted content.",
-              "squire": true
+              "description": "Insert HTML at the cursor, replacing the selection. Sanitized like pasted content."
             },
             {
               "kind": "method",
@@ -642,8 +640,7 @@
                   }
                 }
               ],
-              "description": "Insert plain text at the cursor, replacing the selection.",
-              "squire": true
+              "description": "Insert plain text at the cursor, replacing the selection."
             },
             {
               "kind": "method",
@@ -653,8 +650,7 @@
                   "text": "string"
                 }
               },
-              "description": "The selected text, `\"\"` when nothing is selected.",
-              "squire": true
+              "description": "The selected text, `\"\"` when nothing is selected."
             },
             {
               "kind": "method",
@@ -673,8 +669,7 @@
                   }
                 }
               ],
-              "description": "Focus the editing area.",
-              "squire": true
+              "description": "Focus the editing area."
             },
             {
               "kind": "method",

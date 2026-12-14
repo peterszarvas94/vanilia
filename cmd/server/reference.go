@@ -37,7 +37,6 @@ type cemMember struct {
 	Default     string     `json:"default"`
 	Readonly    bool       `json:"readonly"`
 	Attribute   string     `json:"attribute"`
-	Squire      bool       `json:"squire"`
 	Parameters  []cemParam `json:"parameters"`
 	Return      *cemReturn `json:"return"`
 }
@@ -88,7 +87,6 @@ type refRow struct {
 	SetterType  string
 	Default     string
 	Readonly    bool
-	Squire      bool
 	Description string // Markdown: `code` and [links](...)
 }
 
@@ -310,7 +308,7 @@ func (ref *apiReference) addElement(d cemDeclaration) {
 			ref.Properties = append(ref.Properties, refRow{
 				ID: "prop-" + m.Name, Guide: javascriptGuides["prop-"+m.Name], Name: m.Name, Attribute: m.Attribute,
 				Type: typeText(m.Type), SetterType: m.SetterType, Default: m.Default,
-				Readonly: m.Readonly, Squire: m.Squire, Description: m.Description,
+				Readonly: m.Readonly, Description: m.Description,
 			})
 		case m.Kind == "method":
 			ref.Methods = append(ref.Methods, methodRow("method-", m))
@@ -335,7 +333,7 @@ func methodRow(prefix string, m cemMember) refRow {
 	id := prefix + m.Name
 	return refRow{
 		ID: id, Guide: javascriptGuides[id], Name: signature(m.Name, m.Parameters, m.Return),
-		Squire: m.Squire, Description: m.Description,
+		Description: m.Description,
 	}
 }
 
