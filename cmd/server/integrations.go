@@ -1,31 +1,12 @@
 package main
 
 import (
-	_ "embed"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/starfederation/datastar-go/datastar"
 )
-
-// This file is embedded into the binary: the code between "// region <slug>" and
-// "// endregion" is shown in the matching demo on /demos as its server code,
-// so the page always shows the handler that actually runs.
-//
-//go:embed integrations.go
-var integrationsSource string
-
-// sourceRegion returns the code between "// region <name>" and "// endregion".
-func sourceRegion(src, name string) string {
-	_, rest, ok := strings.Cut(src, "// region "+name+"\n")
-	if !ok {
-		return ""
-	}
-	region, _, _ := strings.Cut(rest, "// endregion")
-	return strings.TrimSpace(region)
-}
 
 // region datastar
 type postSignals struct {

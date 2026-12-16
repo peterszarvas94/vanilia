@@ -1,0 +1,37 @@
+---
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
+import { Card, CardGrid, Code } from "@astrojs/starlight/components";
+import api from "../reference.json";
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const cdn = `https://cdn.jsdelivr.net/npm/vanilia-editor@${api.CDN}/dist`;
+const install = `<link rel="stylesheet" href="${cdn}/vanilia-editor.css" />
+<script src="${cdn}/vanilia-editor.iife.js" defer></script>
+
+<vanilia-editor name="body" aria-label="Rich text"></vanilia-editor>`;
+---
+
+<StarlightPage hasSidebar frontmatter={{
+  title: "A rich text editor for HTML forms",
+  description: "Use Vanilia with plain HTML, a bundler or your favorite framework.",
+  template: "splash",
+  hero: {
+    tagline: "Add <code>&lt;vanilia-editor&gt;</code> to a form and submit HTML. One script, one stylesheet, no build step.",
+    actions: [
+      { text: "Get started", link: `${base}/docs/install`, icon: "right-arrow" },
+      { text: "Examples", link: `${base}/examples/basic`, variant: "minimal" },
+      { text: "Demos", link: `${base}/demos/script-tag`, variant: "minimal" },
+    ],
+  },
+}}>
+  <div class="install">
+    <h2 class="docs-label">Quick start</h2>
+    <Code lang="html" code={install} />
+  </div>
+  <CardGrid>
+    <Card title="Forms">Read the HTML with <a href={`${base}/docs/forms`}>FormData</a> and <a href={`${base}/docs/sanitize`}>sanitize it</a> on your server.</Card>
+    <Card title="Images"><a href={`${base}/docs/uploads`}>Upload images</a>, resize them and add alt text.</Card>
+    <Card title="Customization">Choose <a href={`${base}/docs/toolbar`}>toolbar buttons</a> and style the editor with <a href={`${base}/docs/styling`}>CSS variables</a>.</Card>
+  </CardGrid>
+  <p><a href={`${base}/docs/credits`}>Credits & licenses</a> · <a href="https://www.npmjs.com/package/vanilia-editor">npm</a></p>
+</StarlightPage>

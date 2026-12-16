@@ -1,0 +1,33 @@
+---
+title: htmx
+sidebar:
+  order: 12
+tableOfContents: false
+---
+
+import LiveExample from "@peterszarvas94/docs/LiveExample.astro";
+import client from "../../../examples/htmx.html?raw";
+import { prepare } from "../../../examples/prepare";
+import Inspector from "../../../components/Inspector.astro";
+import source from "../../../../../cmd/server/integrations.go?raw";
+
+<span id="htmx" />
+
+Post the editor like any form field and swap in the server's HTML.
+
+<div id="editor" data-pagefind-ignore>
+  <LiveExample client={prepare(client)} server={{ source, region: "htmx" }} wide />
+  <Inspector />
+</div>
+
+## Notes
+
+- The editor is form-associated, so htmx sends it with the rest of the form, as `body` here, like any
+  `<input>`. No extra attributes or JavaScript.
+- `required` blocks the request until there is content, the same as for a native field.
+- Swap the output, not the editor. Point `hx-target` at an element next to it, so the editor keeps its
+  content, selection and undo history.
+- Sanitize on the server. The editor cleans pasted HTML in the browser, but anyone can send any request. The handler
+  uses the same [bluemonday policy](/docs/sanitize) as the rest of this site.
+
+See the [framework-free examples](/examples/basic).

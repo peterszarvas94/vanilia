@@ -1,0 +1,29 @@
+---
+import EditorHero from "@peterszarvas94/docs/EditorHero.astro";
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+---
+
+<EditorHero>
+  <link rel="stylesheet" href={`${base}/dist/vanilia-editor.css`} />
+  <vanilia-editor
+    aria-label="Try Vanilia"
+    mobile-fullscreen
+    upload-url={`${base}/api/upload`}
+    toolbar="bold italic underline | h1 h2 | bulletList orderedList blockquote | link image | undo redo"
+  >
+    <template>
+      <h2>A little Vanilia</h2>
+      <p>Select some text and try <strong>bold</strong>, <em>italic</em> or a link.</p>
+      <blockquote>Paste an image or drag one into the editor.</blockquote>
+    </template>
+  </vanilia-editor>
+  <script is:inline type="module" src={`${base}/dist/vanilia-editor.js`}></script>
+</EditorHero>
+
+<style>
+  vanilia-editor {
+    --ve-min-height: 14rem;
+    --ve-max-height: min(60dvh, 26rem);
+  }
+</style>

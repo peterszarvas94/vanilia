@@ -1,0 +1,16 @@
+**
+!go.mod
+!go.sum
+!cmd/
+!cmd/*/*.go
+!package.json
+!dist/
+!static/
+!assets/
+!docs/
+cmd/server/webdist
+docs/node_modules
+docs/.astro
+docs/dist
+docs/public
+docs/src/reference.json

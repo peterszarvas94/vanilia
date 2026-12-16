@@ -1,13 +1,27 @@
-/* Vanilia's brand and editor settings. Load after shared/site.css. */
-:root {
-  --accent: oklch(0.58 0.19 258);
-  --ve-accent: var(--accent);
+/* Editor controls shared by the inline and isolated Vanilia demos. */
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block-start: 1rem;
 }
 
-.home-editor {
-  --ve-min-height: 220px;
+.row button {
+  border: 1px solid var(--ve-border, var(--docs-border));
+  padding: 0.55rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  background: var(--ve-bg);
+  color: inherit;
+  cursor: pointer;
 }
 
-.demo-panel vanilia-editor {
-  --ve-max-height: min(60dvh, 34rem);
+.row button:first-child {
+  color: var(--sl-color-text-invert, white);
+  background: var(--sl-color-bg-accent, #185ac5);
+}
+
+.row button:hover {
+  text-decoration: underline;
 }

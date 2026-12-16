@@ -8,7 +8,6 @@ import (
 )
 
 func TestHTMLFormatterReturnsTextAndLimitsInput(t *testing.T) {
-	mustLoadTemplates("../../templates")
 	e := newServer("", newUploadStore())
 	source := `<ul><li>One<ul><li>Two</li></ul></li></ul><script>alert(1)</script>`
 	rec := httptest.NewRecorder()

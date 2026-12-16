@@ -1,0 +1,33 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+---
+<link rel="stylesheet" href={`${base}/static/site.css`} />
+<details id="output" class="not-content">
+  <summary>Output HTML</summary>
+  <div class="row">
+    <button type="button">Copy HTML</button>
+    <span role="status"></span>
+  </div>
+  <pre tabindex="0" role="region" aria-label="Editor HTML"><code></code></pre>
+</details>
+
+<script is:inline type="module" src={`${base}/static/demos.js`}></script>
+
+<style>
+  details {
+    margin-block: 1rem;
+  }
+  summary {
+    cursor: pointer;
+    color: var(--sl-color-text-accent);
+  }
+  pre {
+    margin-block-start: 0.75rem;
+    padding: 1rem;
+    background: var(--docs-surface);
+    max-height: 26rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>

@@ -1,0 +1,124 @@
+---
+title: Styling & themes
+slug: docs/styling
+sidebar:
+  order: 21
+---
+
+import Reference from "../../../components/Reference.astro";
+
+All styles live in the cascade layers `ve-tokens, ve-base, ve-chrome, ve-surface, ve-popovers`, so
+any unlayered CSS of yours wins. Most of the time you only set variables, globally or per editor:
+
+```css
+vanilia-editor {
+  --ve-accent: #e11d48; /* hover, focus ring and active states derive from it */
+  --ve-radius: 8px;
+  --ve-min-height: 220px;
+  --ve-max-height: 520px; /* scroll inside the editor beyond this */
+  --ve-font-sans: Inter, system-ui, sans-serif;
+}
+```
+
+## Tokens [#tokens]
+
+<Reference group="CSSProps" />
+
+The soft, ring, border and hover accents are derived from `--ve-accent` (and the soft danger from
+`--ve-danger`) unless you set them.
+
+The content tokens style headings, paragraphs, lists and links in the editor and in `.ve-prose`, so
+saved HTML looks the same as while editing. Sizes and gaps are in `em` of the text;
+`--ve-link-color` follows `--ve-accent` unless you set it.
+
+## Dark mode [#dark-mode]
+
+Colors use `light-dark()`, so the editor follows the page's `color-scheme`. To pin one
+editor, set `theme` in HTML or `editor.theme` in JavaScript:
+
+```html
+<vanilia-editor theme="dark"></vanilia-editor>
+<!-- "light", "dark" or "auto" (default) -->
+```
+
+### JavaScript [#theme-property]
+
+```js
+const editor = document.querySelector("vanilia-editor");
+editor.theme = "dark";
+editor.theme = "auto"; // follow the page again
+```
+
+To use different colors per scheme, set your own tokens with `light-dark()`:
+
+```css
+vanilia-editor {
+  --ve-bg: light-dark(#fffaf3, #1c1712);
+  --ve-border: light-dark(#e6d6bf, #3a2f24);
+}
+```
+
+## From JavaScript [#javascript]
+
+The `theme` option of `setup()` writes the same variables with typed, camelCase names
+(`accentSoft` is `--ve-accent-soft`). Use it when colors come from data, like a user's brand
+color. `null` removes a value.
+
+```js
+import vanilia from "vanilia-editor";
+
+// every editor: an unlayered :root rule
+vanilia.setup({
+  theme: {
+    buttonPressedBg: "#fce7f3",
+    buttonPressedText: "#831843",
+    buttonPressedBorder: "#db2777",
+  },
+});
+
+// one editor: inline --ve-* properties on the element
+const editor = document.querySelector("vanilia-editor");
+editor.setup({ theme: { accent: user.brandColor, minHeight: "120px" } });
+editor.setup({ theme: { accent: null } });
+```
+
+Token names are in `vanilia.names.themeTokens`, and `vanilia.tokenVar(name)` gives the CSS
+property. Precedence, lowest first: built-in defaults, `vanilia.setup()` and your `:root` CSS,
+CSS on `vanilia-editor` selectors, `editor.setup()`.
+
+## Classes you can style [#classes]
+
+The editor renders into the light DOM, so its parts are plain elements. These classes are stable across minor
+versions; others are internal.
+
+| Selector                                                   | Element                                                                                                     |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `.ve-root`                                                 | The frame around everything. `.is-disabled` while disabled.                                                 |
+| `.ve-toolbar`                                              | The toolbar.                                                                                                |
+| `.ve-btn-group`, `.ve-sep`                                 | A group of buttons and the separator between groups.                                                        |
+| `.ve-btn`                                                  | Any button. `[data-cmd="bold"]` picks one; `.is-active` when pressed; `.ve-btn--custom` for custom buttons. |
+| `.ve-surface`                                              | The editable area. `[data-empty]` while empty.                                                              |
+| `.ve-footer`, `.ve-status`, `.ve-metrics`                  | The footer, its status message and the word count.                                                          |
+| `.ve-bubble-menu`                                          | The selection menu.                                                                                         |
+| `.ve-popover`                                              | Link and image popovers and the image toolbar.                                                              |
+| `.ve-find-bar`                                             | Find & replace.                                                                                             |
+| `.ve-icon`                                                 | An icon (`.ve-icon--custom` when replaced).                                                                 |
+| `.ve-prose`                                                | Add it to any container that shows saved HTML, for the editor's typography and image alignment.             |
+| `.ve-mobile-preview`                                       | The read-only preview shown below 640px with `mobile-fullscreen`.                                           |
+| `.ve-fullscreen`, `.ve-fullscreen-bar`, `.ve-preview-edit` | The fullscreen dialog, its top bar and the preview's **Edit** button.                                       |
+
+```css
+/* hide the word count */
+vanilia-editor .ve-footer {
+  display: none;
+}
+
+/* a sticky toolbar in a long editor */
+vanilia-editor .ve-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+```
+
+See the [theme example](/examples/theme).

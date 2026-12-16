@@ -1,0 +1,38 @@
+---
+title: Script tag
+sidebar:
+  order: 10
+tableOfContents: false
+---
+
+import LiveExample from "@peterszarvas94/docs/LiveExample.astro";
+import client from "../../../examples/script-tag.html?raw";
+import { prepare } from "../../../examples/prepare";
+import Inspector from "../../../components/Inspector.astro";
+
+<span id="script-tag" />
+
+No import map and no modules: one classic `<script>`, with the API on `window.Vanilia`.
+
+<div id="editor" data-pagefind-ignore>
+  <LiveExample
+    client={prepare(client)}
+    preview="isolated"
+    title="Vanilia with a classic script"
+    wide
+  />
+  <Inspector />
+</div>
+
+## Notes
+
+- `vanilia-editor.iife.js` is the classic-script build. It registers `<vanilia-editor>`
+  and puts the [vanilia object](/docs/api#vanilia) on `window.Vanilia`.
+- With `defer` (usually in the `<head>`), the script runs once the page has been parsed.
+  An inline `<script>` runs earlier, while the page is parsed, so `window.Vanilia`
+  doesn't exist yet: put that code in a `DOMContentLoaded` listener. See
+  [When to call it](/docs/setup#when).
+- Load either this file or the ES module on a page, not both: each has its own settings, so
+  `Vanilia.setup()` only reaches editors created by the same build.
+
+See the [framework-free examples](/examples/basic).

@@ -14,7 +14,7 @@ func TestFormatSnippetNestedHTML(t *testing.T) {
 <ul><li>One<ul><li>Two<ol><li>Three</li></ol></li></ul></li></ul>
   </template>
 </div>`
-	formatted := formatSnippet(source)
+	formatted := formatHTMLSnippet(source)
 	for _, want := range []string{
 		"\n    <h1>Title</h1>\n",
 		"\n    <p>H<sub>2</sub>O and <strong>bold</strong>.</p>\n",
@@ -26,7 +26,7 @@ func TestFormatSnippetNestedHTML(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, formatted)
 		}
 	}
-	if again := formatSnippet(formatted); again != formatted {
+	if again := formatHTMLSnippet(formatted); again != formatted {
 		t.Errorf("formatting is not stable:\n%s", again)
 	}
 }
@@ -39,28 +39,15 @@ func TestFormatSnippetPreservesLiteralContent(t *testing.T) {
 		"<style>\n.x::before { content: 'a  b'; }\n</style>",
 		`<p><a href="/a?x=1&amp;y=2" data-value="a > b">A</a><em>B</em></p>`,
 	} {
-		if got := formatSnippet(source); got != source {
+		if got := formatHTMLSnippet(source); got != source {
 			t.Errorf("literal content changed:\nwant %s\ngot  %s", source, got)
 		}
 	}
 }
 
-func TestFormatSnippetLanguages(t *testing.T) {
-	if got := formatSnippet("func example(){\nreturn\n}"); got != "func example() {\n\treturn\n}" {
-		t.Errorf("Go was not formatted: %q", got)
-	}
-	if got := formatSnippet(`{"imports":{"editor":"/dist/editor.js"}}`); got != "{\n  \"imports\": {\n    \"editor\": \"/dist/editor.js\"\n  }\n}" {
-		t.Errorf("JSON was not formatted: %q", got)
-	}
-	const js = "const example = `first\n  second`;"
-	if got := formatSnippet(js); got != js {
-		t.Errorf("JavaScript literal changed: %q", got)
-	}
-}
-
 func TestFormatSnippetLiteralBlocksHaveSeparateLines(t *testing.T) {
 	const source = "<vanilia-editor><script type=\"application/json\">\n    {\n      \"find\": []\n    }\n  </script></vanilia-editor><pre id=\"output\"></pre><script>\n  const text = `a\n  b`;\n</script>"
-	got := formatSnippet(source)
+	got := formatHTMLSnippet(source)
 	for _, want := range []string{
 		"\n  <script type=\"application/json\">\n    {\n      \"find\": []\n    }\n  </script>\n",
 		"</vanilia-editor>\n<pre id=\"output\"></pre>\n<script>\n  const text = `a\n  b`;\n</script>",

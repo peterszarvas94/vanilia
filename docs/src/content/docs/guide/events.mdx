@@ -1,0 +1,55 @@
+---
+title: Events
+slug: docs/events
+sidebar:
+  order: 24
+---
+
+import Reference from "../../../components/Reference.astro";
+
+All events bubble, so you can listen on the editor or on any ancestor (a form, the document).
+
+## Event list [#list]
+
+<Reference group="Events" />
+
+## Event detail [#detail]
+
+`ve:update` carries the full editor state in `event.detail`:
+
+```js
+{
+  html: "<p>Hello</p>",
+  text: "Hello",
+  words: 1,
+  images: 0,
+  active: { bold: false, italic: false, h2: false, bulletList: false, link: false, alignCenter: false, ... },
+  canUndo: true,
+  canRedo: false
+}
+```
+
+`active` has one entry per format: `bold`, `italic`, `underline`,
+`strike`, `code`, `subscript`, `superscript`, `link`,
+`bulletList`, `orderedList`, `blockquote`, `paragraph`,
+`h1`–`h3` and `alignLeft`/`alignCenter`/`alignRight`.
+
+## Listening [#listening]
+
+```js
+const editor = document.querySelector("vanilia-editor");
+editor.addEventListener("input", () => save(editor.value));
+
+editor.addEventListener("ve:update", ({ detail }) => {
+  counter.textContent = detail.words + " words";
+});
+```
+
+In attribute-based frameworks, use the `editorupdate` name:
+
+```html
+<!-- Datastar -->
+<vanilia-editor data-on:editorupdate="$words = evt.detail.words"></vanilia-editor>
+<!-- Alpine.js -->
+<vanilia-editor @editorupdate="words = $event.detail.words"></vanilia-editor>
+```

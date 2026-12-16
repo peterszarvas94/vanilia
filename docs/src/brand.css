@@ -1,0 +1,24 @@
+:root {
+  --docs-accent: oklch(0.52 0.19 258);
+  --docs-accent-dark: #93bdff;
+  --ve-accent: var(--sl-color-accent);
+  --ve-accent-contrast: var(--sl-color-text-invert);
+  --ve-bg: var(--docs-surface);
+  --ve-surface-bg: var(--docs-surface);
+  --ve-chrome-bg: var(--sl-color-bg);
+  --ve-border: var(--docs-border);
+  --ve-radius: 0.25rem;
+  --ve-radius-sm: 0.125rem;
+}
+
+.docs-example {
+  vanilia-editor {
+    --ve-max-height: min(52dvh, 26rem);
+  }
+  iframe[title] {
+    height: 36rem;
+  }
+  .result:not(:empty) {
+    margin-block-start: 1rem;
+  }
+}

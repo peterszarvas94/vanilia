@@ -1,0 +1,39 @@
+---
+title: Datastar
+sidebar:
+  order: 11
+tableOfContents: false
+---
+
+import LiveExample from "@peterszarvas94/docs/LiveExample.astro";
+import client from "../../../examples/datastar.html?raw";
+import { prepare } from "../../../examples/prepare";
+import Inspector from "../../../components/Inspector.astro";
+import source from "../../../../../cmd/server/integrations.go?raw";
+
+<span id="datastar" />
+
+Bind the editor to a signal and save it over SSE.
+
+<div id="editor" data-pagefind-ignore>
+  <LiveExample client={prepare(client)} server={{ source, region: "datastar" }} wide />
+  <Inspector />
+</div>
+
+## Notes
+
+- `data-bind:body` works because the editor behaves like a native field: it has a `value`
+  property and fires `input`. Leave `body` out of `data-signals` so the signal starts
+  from the editor's content instead of overwriting it.
+- `@post` sends every signal as JSON. The Go handler reads `body` with
+  `datastar.ReadSignals`, sanitizes it and answers with SSE events: one patches
+  `#datastar-output`, one sets `$savedAt`.
+- The editor marks its internals with `data-ignore` so Datastar does not walk internal contenteditable
+  mutations, but `data-ignore` does not prevent Datastar from morphing the element itself. When an SSE
+  patch may morph an ancestor container, put `data-ignore-morph` on `<vanilia-editor>`
+  (in both the page and the incoming patch), or patch only elements beside the editor. (For other morphing libraries,
+  use `x-ignore` with Alpine Morph or `hx-morph-skip` / `hx-preserve` with htmx.)
+- For formatting state, use the `editorupdate` event:
+  `data-on:editorupdate="$bold = evt.detail.active.bold"`.
+
+See the [framework-free examples](/examples/basic).

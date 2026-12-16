@@ -3,17 +3,18 @@ package main
 import (
 	"net/http"
 	"os"
-	"path/filepath"
+	"strings"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 )
 
 func main() {
-	mustLoadTemplates("templates")
-	mustLoadExamples("templates/examples")
-
-	basePath := normalizeBasePath(os.Getenv("BASE_PATH"))
+	basePath := defaultBasePath
+	if value, ok := os.LookupEnv("BASE_PATH"); ok {
+		basePath = value
+	}
+	basePath = normalizeBasePath(basePath)
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "3000"
@@ -32,37 +33,40 @@ func main() {
 func newServer(basePath string, uploads *uploadStore) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
-
-	// Pages link these with content fingerprints (?v=hash): cached forever when
-	// fingerprinted, revalidated on every use otherwise (see assets.go)
-	e.Group("/static", assetCacheControl).Static("/", filepath.Join(assetRoot, "static"))
-	e.Group("/assets", assetCacheControl).Static("/", filepath.Join(assetRoot, "assets"))
-
-	// Serve single-file drop-in distribution assets with CORS so other projects can link directly
-	distGroup := e.Group("/dist", assetCacheControl, func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
-			h := c.Response().Header()
-			h.Set("Access-Control-Allow-Origin", "*")
-			h.Set("Cross-Origin-Resource-Policy", "cross-origin")
-			return next(c)
+	// Support both direct mounting and reverse proxies that strip the prefix.
+	if basePath != "" {
+		e.Pre(func(next echo.HandlerFunc) echo.HandlerFunc {
+			return func(c echo.Context) error {
+				u := c.Request().URL
+				if basePath == "/vanilia" && c.Request().Host == "vanilia.peterszarvas.hu" {
+					return c.Redirect(http.StatusPermanentRedirect, "https://hypernova.studio"+basePath+u.RequestURI())
+				}
+				if u.Path == basePath || strings.HasPrefix(u.Path, basePath+"/") {
+					u.Path = strings.TrimPrefix(u.Path, basePath)
+					if u.Path == "" {
+						u.Path = "/"
+					}
+					u.RawPath = ""
+				}
+				return next(c)
+			}
+		})
+	}
+	for from, to := range redirects {
+		handler := func(c echo.Context) error {
+			target := basePath + to
+			if q := c.QueryString(); q != "" {
+				target += "?" + q
+			}
+			return c.Redirect(http.StatusFound, target)
 		}
-	})
-	distGroup.Static("/", filepath.Join(assetRoot, "dist"))
+		e.GET(from, handler)
+		e.GET(from+"/", handler)
+	}
 
 	e.GET("/healthz", func(c echo.Context) error {
 		return c.String(http.StatusOK, "ok")
 	})
-
-	e.GET("/", pageHandler(basePath, "home", ""))
-	e.GET("/docs", redirectTo(basePath+"/docs/"+docIndex[0].Slug))
-	e.GET("/docs/:slug", docsHandler(basePath))
-	e.GET("/reference", redirectTo(basePath+"/docs/"+referenceIndex[0].Slug))
-	e.GET("/examples", redirectTo(basePath+"/examples/"+exampleIndex[0].Slug))
-	e.GET("/examples/:slug", examplesHandler(basePath))
-	e.GET("/demos", redirectTo(basePath+"/demos/"+demoIndex[0].Slug))
-	e.GET("/demos/:slug", demosHandler(basePath))
-	// Old single-page demo URL
-	e.GET("/demo", redirectTo(basePath+"/demos"))
 
 	e.POST("/api/upload", handleImageUpload(basePath, uploads))
 	e.POST("/api/format-html", formatHTMLPost, middleware.BodyLimit("256K"))
@@ -70,5 +74,6 @@ func newServer(basePath string, uploads *uploadStore) *echo.Echo {
 	e.POST("/api/htmx/save", saveHtmxPost, middleware.BodyLimit("256K"))
 	e.GET("/uploads/:id", handleServeUpload(uploads))
 
+	registerSite(e, basePath)
 	return e
 }
