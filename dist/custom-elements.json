@@ -807,7 +807,7 @@
               "type": {
                 "text": "boolean"
               },
-              "description": "Opt in to fullscreen editing on touch screens narrower than 640px. Plugin settings can override it. See [Mobile editing](https://vanilia.peterszarvas.hu/docs/mobile#configuration)."
+              "description": "Opt in to fullscreen editing on narrow screens and short touch screens. Plugin settings can override it. See [Mobile editing](https://vanilia.peterszarvas.hu/docs/mobile#configuration)."
             },
             {
               "name": "plugins",

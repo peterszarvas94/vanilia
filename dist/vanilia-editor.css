@@ -95,7 +95,7 @@
     border-bottom: 1px solid var(--ve-border);
   }
 
-  @media (width < 640px) and (pointer: coarse) {
+  @media (width < 640px), (pointer: coarse) and (height < 500px) {
     vanilia-editor:has(> .ve-mobile-preview) {
       & > .ve-root {
         display: none;

@@ -128,7 +128,7 @@ const BaseHTMLElement = (
  * @attr {string} toolbar - Button names in order, separated into groups with `|`. Use `none` to hide the toolbar.
  * @attr {string} bubble-menu - Layout of the menu over selected text. Use `none` to hide it.
  * @attr {"light" | "dark" | "auto"} theme
- * @attr {boolean} mobile-fullscreen - Opt in to fullscreen editing on touch screens narrower than 640px. Plugin settings can override it. See [Mobile editing](/docs/mobile#configuration).
+ * @attr {boolean} mobile-fullscreen - Opt in to fullscreen editing on narrow screens and short touch screens. Plugin settings can override it. See [Mobile editing](/docs/mobile#configuration).
  * @attr {string} plugins - Enable plugins by name, disable them with `-name`, or use `none` to start with none enabled.
  * @attr {string} form - ID of the associated form, if it is not the closest ancestor form. [`editor.form`](/docs/api#prop-form) reads the associated form. See [Forms](/docs/forms#submitting).
  *

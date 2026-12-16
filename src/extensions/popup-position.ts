@@ -1,3 +1,6 @@
+/** Keep the fullscreen preview and popup media queries in editor.css in sync. */
+export const MOBILE_EDITOR_QUERY = "(width < 640px), (pointer: coarse) and (height < 500px)";
+
 /** Registered as a CSS length so rem and calc() theme overrides resolve to pixels. */
 export function popupGutter(panel: HTMLElement): number {
   const value = Number.parseFloat(getComputedStyle(panel).getPropertyValue("--ve-popup-gutter"));
@@ -7,7 +10,7 @@ export function popupGutter(panel: HTMLElement): number {
 /** Center top-layer controls over the portion of this editor visible above the keyboard. */
 export function centerMobilePopup(panel: HTMLElement, editor: HTMLElement): boolean {
   const win = editor.ownerDocument.defaultView;
-  if (!win?.matchMedia("(width < 640px), (pointer: coarse) and (height < 500px)").matches) {
+  if (!win?.matchMedia(MOBILE_EDITOR_QUERY).matches) {
     return false;
   }
   const frame = editor.closest("dialog.ve-fullscreen[open]") ?? editor.closest(".ve-root");
