@@ -12,19 +12,18 @@
 - Coolify app `Vanilia` (`iompqyo5c6n63lljt8rwjrm4`) in the `Vanilia` project on the hub Coolify, Dockerfile build, native **Forgejo** source (`peterszarvas/vanilia`), branch `master`.
 - Pushes to `master` deploy automatically: the mirror pushes to Forgejo within a minute, and Forgejo's signed push hook triggers Coolify. Check the site after merging. To redeploy by hand: `coolify deploy uuid iompqyo5c6n63lljt8rwjrm4`.
 - Install snippets load the files from jsDelivr (`https://cdn.jsdelivr.net/npm/vanilia-editor@<major>.<minor>/dist/…`), with unpkg as the alternative, not from this site.
-- The version lives only in `package.json`; never write it anywhere else. Templates write `vanilia-editor@VERSION` in code snippets and `{{cdnVersion}}` / `{{packageVersion}}` in prose, and the server fills them in (`cmd/server/version.go`). `npm run build` rewrites `README.md`'s CDN links (`scripts/sync-cdn-version.sh`). `go test` fails on a stale README or a hard-coded version in a template.
+- The editor version lives only in `package.json`. Markdown uses `vanilia-editor@VERSION` in code snippets and `CDN_VERSION` / `PACKAGE_VERSION` in prose. `cmd/reference` exports the versions for Astro. `npm run build` rewrites `README.md`'s CDN links (`scripts/sync-cdn-version.sh`). `go test` fails on a stale README or a hard-coded selector in docs.
 
 ## Build
 
 - The editor is TypeScript in `src/`, built with Vite+ (`vp`) into an ES module (`dist/vanilia-editor.js`, with types) and a classic script (`dist/vanilia-editor.iife.js`, `window.Vanilia`). The private engine is in `src/engine/`; `src/engine/upstream/README.md` records the Squire source and local changes. Keep plugins on `PluginContext` and the public element API.
-- After changing `src/`, run `npm run build` and commit `dist/`: the Docker image has no Node and serves the committed build.
-- The API reference is generated. `npm run build` writes `dist/custom-elements.json` from the JSDoc in `src/` (`custom-elements-manifest.config.js`), and the server renders the `<vanilia-editor>` and vanilia object docs pages from it (`cmd/server/reference.go`). Document public members, attributes (`@attr`), events (`@fires`) and `--ve-*` tokens (`@cssprop`) in JSDoc, not in the templates; the build fails when one has no description.
-- Site JavaScript uses native DOM APIs in `static/site.js`. Pages use the import map and one module script in `templates/_layout.html`; each integration demo imports its own dependencies.
-- Pages link `/static`, `/dist` and `/assets` files through `{{asset "/path"}}` (content-hash `?v=`, see `cmd/server/assets.go`): fingerprinted URLs are cached as immutable, plain ones revalidate. Never hard-code those paths in page templates.
+- After changing `src/`, run `npm run build` and commit `dist/`: the production executable embeds the committed editor build.
+- The API reference is generated. `npm run build` writes `dist/custom-elements.json` from JSDoc. `cmd/reference` reads that manifest and `dist/vanilia-editor.d.ts`. Document members, attributes (`@attr`), events (`@fires`) and `--ve-*` tokens (`@cssprop`) in JSDoc. Keep IDs and cross-links stable.
+- See `docs/README.md` for the private site project. Use `make docs` for hot reload and `make docs-preview` to check Pagefind and the embedded Echo build. Keep the preset tarball and docs lockfile together. Never put website output in the editor's `dist/`.
 
 ## Website design
 
-- Read [DESIGN.md](DESIGN.md) before changing site UI. `static/shared/site.css` is the canonical shared stylesheet for Vanilia and Tint; `static/site.css` only holds Vanilia branding and editor settings. If the shared design changes, sync the merged Vanilia revision into Tint rather than editing Tint's copy.
+- Read [DESIGN.md](DESIGN.md) before changing site UI. Shared design belongs to the Docs preset. Keep only Vanilia-specific styles and scripts here.
 
 ## Releases
 
@@ -39,4 +38,5 @@
 - `npm run check` (`vp check`: oxfmt, oxlint, type check)
 - `npm test` (`vp test`)
 - `go vet ./... && go test ./...`
+- Website: `make docs-check docs-build` then `go test -tags embedded ./cmd/server`
 - No frontend tests; verify UI by hand with screenshots.

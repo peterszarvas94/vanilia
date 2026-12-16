@@ -1,12 +1,8 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
-	"go/format"
 	"io"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/labstack/echo/v4"
@@ -22,8 +18,6 @@ func formatHTMLPost(c echo.Context) error {
 	}
 	return c.String(http.StatusOK, formatHTMLSnippet(string(raw)))
 }
-
-var goSnippet = regexp.MustCompile(`(?m)^(package |func |type [A-Za-z_][A-Za-z_0-9]* (struct|interface))`)
 
 var voidTags = map[string]bool{
 	"area": true, "base": true, "br": true, "col": true, "embed": true,
@@ -110,27 +104,4 @@ func init() {
 	for _, tag := range strings.Fields("abbr b bdi bdo br cite del dfn i img input kbd label mark q s samp small sub sup time u var wbr") {
 		gohtml.InlineTags[tag] = true
 	}
-}
-
-// formatSnippet only changes displayed source. Never format the live editor's
-// HTML: whitespace in inline text, code blocks and script strings is content.
-// Keep this a string so html/template still escapes the result inside <code>.
-func formatSnippet(source string) string {
-	source = strings.TrimSpace(source)
-	if strings.HasPrefix(source, "<") {
-		return formatHTMLSnippet(source)
-	}
-	if json.Valid([]byte(source)) {
-		var out bytes.Buffer
-		if err := json.Indent(&out, []byte(source), "", "  "); err == nil {
-			return out.String()
-		}
-	}
-	if goSnippet.MatchString(source) {
-		if formatted, err := format.Source([]byte(source)); err == nil {
-			return strings.TrimSpace(string(formatted))
-		}
-	}
-	// JavaScript, shell and incomplete examples keep their authored whitespace.
-	return source
 }

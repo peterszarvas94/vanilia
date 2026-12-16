@@ -1,0 +1,26 @@
+<link rel="stylesheet" href="/dist/vanilia-editor.css" />
+<link rel="stylesheet" href="/static/site.css" />
+<script type="module">
+  import "/dist/vanilia-editor.js";
+  import "/static/alpine.js";
+</script>
+
+<div x-data="{ html: $el.querySelector('[hidden]').innerHTML.trim(), words: 0 }">
+  <div hidden x-ref="seed">
+    <!-- demo-content -->
+  </div>
+  <vanilia-editor
+    mobile-fullscreen
+    upload-url="/api/upload"
+    x-model="html"
+    @editorupdate="words = $event.detail.words"
+  ></vanilia-editor>
+  <div class="row">
+    <button type="button" @click="html = $refs.seed.innerHTML.trim()">Reset</button>
+    <button type="button" @click="html = '<h2>Replaced</h2><p>Set from Alpine state.</p>'">
+      Replace content
+    </button>
+    <button type="button" @click="html = ''">Clear</button>
+    <span class="hint" x-text="words + (words === 1 ? ' word' : ' words')"></span>
+  </div>
+</div>

@@ -1,19 +1,13 @@
 package main
 
 import (
-	"html/template"
-	"path/filepath"
 	"regexp"
 	"strings"
 
-	"github.com/labstack/echo/v4"
 	"github.com/microcosm-cc/bluemonday"
 )
 
-var (
-	templates      *template.Template
-	sanitizePolicy *bluemonday.Policy
-)
+var sanitizePolicy *bluemonday.Policy
 
 func init() {
 	p := bluemonday.NewPolicy()
@@ -56,20 +50,6 @@ func init() {
 	sanitizePolicy = p
 }
 
-// mustLoadTemplates parses the page templates in dir and the docs pages in dir/docs.
-// Asset files are looked up next to the templates directory.
-func mustLoadTemplates(dir string) {
-	assetRoot = filepath.Dir(filepath.Clean(dir))
-	version, err := readPackageVersion(assetRoot)
-	if err != nil {
-		panic(err)
-	}
-	pkgVersion = version
-	mustLoadReference(assetRoot)
-	templates = template.Must(template.New("").Funcs(assetFuncs).Funcs(referenceFuncs).ParseGlob(filepath.Join(dir, "*.html")))
-	templates = template.Must(templates.ParseGlob(filepath.Join(dir, "docs", "*.html")))
-}
-
 func sanitizeEditorHTML(raw string) string {
 	cleaned := strings.TrimSpace(sanitizePolicy.Sanitize(raw))
 	cleaned = strings.TrimSuffix(cleaned, "<p><br></p>")
@@ -78,18 +58,15 @@ func sanitizeEditorHTML(raw string) string {
 }
 
 func normalizeBasePath(basePath string) string {
-	trimmed := strings.TrimSpace(basePath)
-	if trimmed == "" || trimmed == "/" {
+	trimmed := strings.Trim(strings.TrimSpace(basePath), "/")
+	if trimmed == "" {
 		return ""
 	}
-	trimmed = strings.TrimSuffix(trimmed, "/")
-	if !strings.HasPrefix(trimmed, "/") {
-		trimmed = "/" + trimmed
+	// The mount is also substituted into JS, HTML attributes and CSS URLs.
+	for _, segment := range strings.Split(trimmed, "/") {
+		if segment == "." || segment == ".." || !regexp.MustCompile(`^[\w.~-]+$`).MatchString(segment) {
+			panic("invalid BASE_PATH")
+		}
 	}
-	return trimmed
-}
-
-func renderTemplate(c echo.Context, templateName string, data any) error {
-	c.Response().Header().Set(echo.HeaderContentType, echo.MIMETextHTMLCharsetUTF8)
-	return templates.ExecuteTemplate(c.Response().Writer, templateName, data)
+	return "/" + trimmed
 }

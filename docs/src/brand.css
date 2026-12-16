@@ -1,0 +1,21 @@
+:root {
+  --docs-accent: oklch(0.52 0.19 258);
+  --docs-accent-dark: #93bdff;
+  --ve-accent: oklch(0.58 0.19 258);
+}
+
+.docs-example {
+  vanilia-editor {
+    --ve-max-height: min(52dvh, 26rem);
+  }
+  iframe[title] {
+    height: 36rem;
+  }
+  .result:not(:empty) {
+    margin-block-start: 1rem;
+  }
+}
+
+:root[data-theme="dark"] vanilia-editor {
+  --ve-link-color: var(--docs-accent-dark);
+}

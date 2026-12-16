@@ -35,7 +35,6 @@ func TestImageUploadAndServe(t *testing.T) {
 		0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 	}
 
-	mustLoadTemplates("../../templates")
 	e := newServer("", newUploadStore())
 
 	req := httptest.NewRequest(http.MethodPost, "/api/upload", bytes.NewReader(pngBytes))
@@ -76,7 +75,7 @@ func TestSanitizeEditorHTMLPreservesLeftRightImageAlignment(t *testing.T) {
 }
 
 func TestDistAssetsServedWithCORS(t *testing.T) {
-	mustLoadTemplates("../../templates") // also points the file servers at the repo root
+	t.Chdir("../..")
 	e := newServer("", newUploadStore())
 
 	for _, asset := range []string{"/dist/vanilia-editor.js", "/dist/vanilia-editor.css"} {

@@ -1,56 +1,64 @@
-import "tabs";
-import { highlightHTML } from "site";
+import { followDemoTab } from "./tabs.js";
 
-// One shared output inspector for every stack; it never imports/registers the
-// editor, so the classic script demo remains independent of the ES module build.
-for (const demo of document.querySelectorAll("[data-demo]")) {
-  const editor = demo.querySelector("vanilia-editor");
-  const tabs = demo.querySelector("site-tabs");
-  const panel = demo.querySelector("[data-output-panel]");
+// Wait for the isolated document as well as the surrounding page. Never
+// register the module build in the classic demo's document.
+window.addEventListener("load", () => {
+  const panel = document.querySelector("#output");
   const code = panel.querySelector("code");
   const status = panel.querySelector("[role=status]");
+  const copy = panel.querySelector("button");
+  const frame = document.querySelector("#editor iframe");
+  if (frame) {
+    // srcdoc follows the OS by default, even with an explicit Starlight theme.
+    const root = document.documentElement;
+    const syncTheme = () => {
+      frame.contentDocument.documentElement.style.colorScheme = root.dataset.theme;
+    };
+    syncTheme();
+    new MutationObserver(syncTheme).observe(root, { attributeFilter: ["data-theme"] });
+  }
+  const editor = (frame?.contentDocument ?? document).querySelector("vanilia-editor");
+  const endpoint = new URL("../api/format-html", import.meta.url);
   let timer;
-  let controller;
-  let revision = 0;
-
-  const update = async () => {
+  let pending;
+  const refresh = () => {
+    pending?.abort();
     clearTimeout(timer);
-    controller?.abort();
-    const current = ++revision;
-    if (panel.hidden) return;
+    if (!panel.open) return;
     const html = editor.value;
-    code.innerHTML = highlightHTML(html);
-    if (!html) {
-      status.textContent = "The editor is empty.";
-      return;
-    }
-    status.textContent = "Formatting…";
-    controller = new AbortController();
-    try {
-      const response = await fetch(demo.dataset.formatUrl, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=UTF-8" },
-        body: html,
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error("Formatting failed");
-      const formatted = await response.text();
-      if (current !== revision) return;
-      code.innerHTML = highlightHTML(formatted);
-      status.textContent = "Current editor HTML · formatted on the server";
-    } catch (error) {
-      if (error.name !== "AbortError" && current === revision) {
-        status.textContent = "Showing current HTML; formatting is unavailable.";
+    code.textContent = html;
+    copy.disabled = !html;
+    status.textContent = html ? "" : "The editor is empty.";
+    if (!html) return;
+    pending = new AbortController();
+    const { signal } = pending;
+    timer = setTimeout(async () => {
+      try {
+        const response = await fetch(endpoint, { method: "POST", body: html, signal });
+        if (!response.ok) throw new Error();
+        const formatted = await response.text();
+        if (!signal.aborted) code.textContent = formatted;
+      } catch {
+        if (!signal.aborted) status.textContent = "Showing unformatted HTML.";
       }
-    }
+    }, 200);
   };
-  editor.addEventListener("editorupdate", () => {
-    clearTimeout(timer);
-    // Invalidate pending responses immediately; edits may arrive during a fetch.
-    revision++;
-    controller?.abort();
-    if (!panel.hidden) timer = setTimeout(update, 200);
+  if (!navigator.clipboard) copy.textContent = "Select HTML";
+  copy.addEventListener("click", async () => {
+    try {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(code.textContent);
+        status.textContent = "Copied!";
+        return;
+      }
+    } catch {
+      // The browser can deny clipboard access even on HTTPS.
+    }
+    window.getSelection().selectAllChildren(code);
+    status.textContent = "Copy the selected HTML.";
   });
-  tabs.addEventListener("tabchange", update);
-  void customElements.whenDefined("vanilia-editor").then(update);
-}
+  editor.addEventListener("editorupdate", refresh);
+  panel.addEventListener("toggle", refresh);
+  window.addEventListener("hashchange", followDemoTab);
+  followDemoTab();
+});

@@ -1,0 +1,86 @@
+---
+title: JavaScript API
+slug: docs/api
+sidebar:
+  order: 30
+---
+
+import Reference from "../../../components/Reference.astro";
+
+import api from "../../../reference.json";
+
+The editor instance, the `vanilia` object, and the built-in plugin APIs.
+Configuring in HTML? See the [Attribute Reference](/docs/attributes).
+
+- [Editor](#editor): [properties](#properties), [methods](#methods), [events](#events)
+- [Package export](#vanilia): [functions](#functions), [defaults and names](#values), [types](#types)
+- [Built-in plugin APIs](#plugin-apis)
+
+## Editor [#editor]
+
+Wait for the element to be defined before calling its methods.
+
+```js
+await customElements.whenDefined("vanilia-editor");
+const editor = document.querySelector("vanilia-editor");
+```
+
+### Properties [#properties]
+
+<Reference group="Properties" />
+
+### Methods [#methods]
+
+<Reference group="Methods" />
+
+### Events [#events]
+
+All events bubble. See [Events](/docs/events) for the `detail` object and examples.
+
+<Reference group="Events" />
+
+## Package export [#vanilia]
+
+Importing `vanilia-editor` registers the element. Its one export is the `vanilia` object; with the
+script tag it's `window.Vanilia`. Everything else the package exports is a TypeScript type.
+
+```js
+import vanilia from "vanilia-editor";
+
+vanilia.setup({ labels: { bold: "Fett" } });
+```
+
+### Functions [#functions]
+
+<Reference group="Functions" />
+
+### Defaults and names [#values]
+
+<Reference group="Values" />
+
+### Types [#types]
+
+{api.Types.map((name, i) => <Fragment>{i > 0 && ", "}<code>{name}</code></Fragment>)}. See [TypeScript](/docs/typescript).
+
+## Built-in plugin APIs [#plugin-apis]
+
+[`editor.getPlugin(name)`](#method-getPlugin) returns a plugin's API, or
+`undefined` when it isn't active. See [Plugins](/docs/plugins) for configuration.
+
+<ul>
+  {api.Plugins.map(({ Name }) => (
+    <li>
+      <a href={`#plugin-${Name}`}>
+        <code>{Name}</code>
+      </a>
+    </li>
+  ))}
+</ul>
+
+{api.Plugins.map(({ Name, Methods }) => (
+
+  <section>
+    <h3 id={`plugin-${Name}`}><code>editor.getPlugin("{Name}")</code></h3>
+    <Reference group="Methods" rows={Methods} />
+  </section>
+))}

@@ -1,0 +1,74 @@
+---
+import api from "../reference.json";
+
+const columns = {
+  Attributes: "Attribute",
+  Properties: "Property",
+  Methods: "Method",
+  Functions: "Function",
+  Values: "Value",
+  Events: "Event",
+  CSSProps: "CSS property",
+};
+interface Props {
+  group: keyof typeof columns;
+  rows?: typeof api.Methods;
+}
+const { group, rows = api[group] } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const id = group === "Attributes" ? "attributes" : group === "CSSProps" ? "css" : undefined;
+---
+
+<div class="reference" id={id} role="region" aria-label={columns[group] + " reference"} tabindex="0">
+  <table>
+    <thead><tr><th scope="col">{columns[group]}</th><th scope="col">{group === "Events" ? "When" : "Description"}</th></tr></thead>
+    <tbody>
+      {rows.map((row) => {
+        const name = group === "Properties" ? `editor.${row.Name}` : row.Name;
+        return (
+          <tr id={row.ID}>
+            <th scope="row">
+              {row.Guide ? <a href={`${base}/docs/${row.Guide}`}><code>{name}</code></a> : <code>{name}</code>}
+            </th>
+            <td>
+              <Fragment set:html={row.Description.replaceAll('href="/', `href="${base}/`)} />
+              {row.Type && <small>{row.SetterType ? "Reads as" : "Type"} <code>{row.Type}</code></small>}
+              {row.SetterType && <small>Accepts <code>{row.SetterType}</code></small>}
+              {row.Default && <small>Default <code>{row.Default}</code></small>}
+              {row.Readonly && <small>Read-only</small>}
+              {row.Property && <small><a href={`${base}/docs/api#prop-${row.Property}`}><code>editor.{row.Property}</code></a></small>}
+              {row.Attribute && <small>Reflects <a href={`${base}/docs/attributes#attr-${row.Attribute}`}><code>{row.Attribute}</code></a></small>}
+            </td>
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+</div>
+
+<style>
+  .reference {
+    overflow: auto;
+  }
+  .reference table {
+    display: table;
+    table-layout: fixed;
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+  th:first-child {
+    width: 38%;
+    text-align: start;
+  }
+  th, td {
+    vertical-align: top;
+  }
+  small {
+    display: block;
+    color: var(--docs-muted);
+    margin-block-start: 0.3rem;
+  }
+  tr:target {
+    background: var(--sl-color-accent-low);
+  }
+</style>

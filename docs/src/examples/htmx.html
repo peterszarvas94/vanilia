@@ -1,0 +1,23 @@
+<link rel="stylesheet" href="/dist/vanilia-editor.css" />
+<link rel="stylesheet" href="/static/site.css" />
+<script type="module">
+  import "/dist/vanilia-editor.js";
+  import "/static/vendor/htmx.esm.js";
+</script>
+
+<form hx-post="/api/htmx/save" hx-target="#htmx-output">
+  <vanilia-editor
+    name="body"
+    required
+    mobile-fullscreen
+    upload-url="/api/upload"
+    placeholder="Write something, then save..."
+  >
+    <!-- demo-content -->
+  </vanilia-editor>
+  <div class="row">
+    <button type="submit">Save</button>
+    <button type="reset">Reset</button>
+  </div>
+</form>
+<div id="htmx-output" class="result ve-prose"></div>

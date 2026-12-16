@@ -4,3 +4,9 @@
 coverage/
 .dev/
 node_modules
+/docs/.astro/
+/docs/dist/
+/docs/public/
+/docs/src/reference.json
+/cmd/server/webdist/
+/.bin/

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Rewrites README.md's CDN links (vanilia-editor@<major>.<minor>) to match
 # package.json, so they can't go stale. Runs as part of `npm run build`.
-# Site pages don't need this: the Go server fills in the version itself.
+# Site pages get the same selector from cmd/reference during the docs build.
 set -eu
 cd "$(dirname "$0")/.."
 

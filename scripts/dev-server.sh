@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start and stop the Vanilia (Go + Datastar) dev server persistently in the background.
+# Run the embedded preview persistently. For hot reload use make docs.
 # Usage: scripts/dev-server.sh {start|stop|restart|status|logs}
 set -euo pipefail
 
@@ -8,7 +8,7 @@ root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 [[ -f "${root}/go.mod" ]] || root="$script_root"
 state="$root/.dev"
 logfile="$state/log"
-bin="$state/server"
+bin="$root/.bin/vanilia"
 port="${PORT:-4173}"
 unit="vanilia-dev-${port}"
 
@@ -26,7 +26,7 @@ cmd_start() {
     return 0
   fi
   mkdir -p "$state"
-  go -C "$root" build -o "$bin" ./cmd/server
+  make -C "$root" docs-build
   systemctl --user reset-failed "${unit}.service" 2>/dev/null || true
   systemd-run --user \
     --unit="$unit" \

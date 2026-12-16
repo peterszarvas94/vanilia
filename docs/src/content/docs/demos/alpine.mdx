@@ -1,0 +1,32 @@
+---
+title: Alpine.js
+sidebar:
+  order: 13
+tableOfContents: false
+---
+
+import LiveExample from "@peterszarvas94/docs/LiveExample.astro";
+import client from "../../../examples/alpine.html?raw";
+import { prepare } from "../../../examples/prepare";
+import Inspector from "../../../components/Inspector.astro";
+
+<span id="alpine" />
+
+Bind the content both ways with `x-model` and react to editor events.
+
+<div id="editor" data-pagefind-ignore>
+  <LiveExample client={prepare(client)} wide />
+  <Inspector />
+</div>
+
+## Notes
+
+- `x-model` works in both directions: Alpine reads the editor's `value` on every
+  `input` event, and setting the model writes `value`, which replaces the content.
+- `@editorupdate` fires on every change and selection move. Its `detail` has
+  `html`, `text`, `words`, `images`, `active` (formatting at the
+  cursor), `canUndo` and `canRedo`.
+- No server needed. To save, put the editor in a `<form>` with a `name`, or send
+  `html` with `fetch`.
+
+See the [framework-free examples](/examples/basic).
