@@ -17,6 +17,7 @@ docs-prepare: docs/node_modules/.package-lock.json
 	rm -rf docs/public
 	mkdir -p docs/public
 	cp -R dist static assets docs/public/
+	cp docs/node_modules/@peterszarvas94/docs/src/fonts/OFL.txt docs/public/static/OpenMono-LICENSE.txt
 
 docs: docs-prepare
 	go build -o .bin/api ./cmd/server

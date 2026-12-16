@@ -2,6 +2,12 @@
   --docs-accent: oklch(0.52 0.19 258);
   --docs-accent-dark: #93bdff;
   --ve-accent: oklch(0.58 0.19 258);
+  --ve-bg: var(--docs-surface);
+  --ve-surface-bg: var(--docs-surface);
+  --ve-chrome-bg: var(--sl-color-bg);
+  --ve-border: var(--docs-border);
+  --ve-radius: 0.25rem;
+  --ve-radius-sm: 0.125rem;
 }
 
 .docs-example {

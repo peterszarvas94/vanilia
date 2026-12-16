@@ -16,6 +16,7 @@ COPY --from=reference /src/reference.json src/reference.json
 COPY dist/ public/dist/
 COPY static/ public/static/
 COPY assets/ public/assets/
+RUN cp node_modules/@peterszarvas94/docs/src/fonts/OFL.txt public/static/OpenMono-LICENSE.txt
 RUN BASE_PATH=/__vanilia_base__ npm run build
 
 FROM reference AS build

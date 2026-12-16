@@ -1,7 +1,6 @@
 ---
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
-import { Card, CardGrid, Code, LinkButton, Steps } from "@astrojs/starlight/components";
-import { draft } from "../examples/prepare";
+import { Card, CardGrid, Code } from "@astrojs/starlight/components";
 import api from "../reference.json";
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -9,62 +8,30 @@ const cdn = `https://cdn.jsdelivr.net/npm/vanilia-editor@${api.CDN}/dist`;
 const install = `<link rel="stylesheet" href="${cdn}/vanilia-editor.css" />
 <script src="${cdn}/vanilia-editor.iife.js" defer></script>
 
-<vanilia-editor name="content"></vanilia-editor>`;
+<vanilia-editor name="body" aria-label="Rich text"></vanilia-editor>`;
 ---
 
-<StarlightPage frontmatter={{
-  title: "A rich text editor you can just drop in",
+<StarlightPage hasSidebar frontmatter={{
+  title: "A rich text editor for HTML forms",
   description: "Use Vanilia with plain HTML, a bundler or your favorite framework.",
-  tableOfContents: false,
+  template: "splash",
+  hero: {
+    tagline: "Add <code>&lt;vanilia-editor&gt;</code> to a form and submit HTML. One script, one stylesheet, no build step.",
+    actions: [
+      { text: "Get started", link: `${base}/docs/install`, icon: "right-arrow" },
+      { text: "Examples", link: `${base}/examples/basic`, variant: "minimal" },
+      { text: "Demos", link: `${base}/demos/script-tag`, variant: "minimal" },
+    ],
+  },
 }}>
-  <p><code>&lt;vanilia-editor&gt;</code> works in plain HTML, Go, Rails, Datastar, htmx or a bundler. One script, one stylesheet, no build step.</p>
-  <div class="actions">
-    <LinkButton href={`${base}/docs/install`} icon="right-arrow">Get started</LinkButton>
-    <LinkButton href={`${base}/demos/script-tag`} variant="secondary">Try the demos</LinkButton>
+  <div class="install">
+    <h2 class="docs-label">Quick start</h2>
+    <Code lang="html" code={install} />
   </div>
-  <div class="docs-wide not-content" data-pagefind-ignore>
-    <link rel="stylesheet" href={`${base}/dist/vanilia-editor.css`} />
-    <vanilia-editor mobile-fullscreen upload-url={`${base}/api/upload`} placeholder="Try it: write something, paste an image...">
-      <template set:html={draft} />
-    </vanilia-editor>
-    <script is:inline type="module" src={`${base}/dist/vanilia-editor.js`}></script>
-  </div>
-  <h2>Three steps</h2>
-  <Steps>
-    <ol>
-      <li>Load the files and add the element.<Code lang="html" code={install} /></li>
-      <li>Give it a name to submit its HTML with a form.<Code lang="html" code={`<form method="post" action="/posts">
-  <vanilia-editor name="body" required></vanilia-editor>
-  <button>Save</button>
-</form>`} /></li>
-      <li><a href={`${base}/docs/sanitize`}>Sanitize the HTML</a> on your server.<Code lang="go" code={`clean := policy.Sanitize(r.FormValue("body"))`} /></li>
-    </ol>
-  </Steps>
-  <p>See the <a href={`${base}/examples/basic`}>framework-free examples</a> for more ways to use the editor.</p>
   <CardGrid>
-    <Card title="Native forms">Use <code>required</code>, <code>FormData</code> and reset like any other <a href={`${base}/docs/forms`}>form field</a>.</Card>
-    <Card title="One script">Load a classic script, a typed ES module or the <a href={`${base}/docs/install#npm`}>npm package</a>.</Card>
-    <Card title="Image uploads">Paste, drop or pick images. <a href={`${base}/docs/uploads`}>Upload them</a>, then resize, align and add alt text.</Card>
-    <Card title="Your design system">Set colors, fonts, sizes and radii with <a href={`${base}/docs/styling`}>CSS variables</a>. Light and dark modes are built in.</Card>
-    <Card title="Custom controls">Replace any icon or <a href={`${base}/docs/toolbar`}>build a toolbar</a> with <code>editor.exec()</code>.</Card>
-    <Card title="Safe imports">Rich imports use the browser’s HTML Sanitizer API, with a <a href={`${base}/docs/browsers`}>plain-text fallback</a>.</Card>
+    <Card title="Forms">Read the HTML with <a href={`${base}/docs/forms`}>FormData</a> and <a href={`${base}/docs/sanitize`}>sanitize it</a> on your server.</Card>
+    <Card title="Images"><a href={`${base}/docs/uploads`}>Upload images</a>, resize them and add alt text.</Card>
+    <Card title="Customization">Choose <a href={`${base}/docs/toolbar`}>toolbar buttons</a> and style the editor with <a href={`${base}/docs/styling`}>CSS variables</a>.</Card>
   </CardGrid>
-  <a href={`${base}/docs/credits`}>Credits & licenses</a>
+  <p><a href={`${base}/docs/credits`}>Credits & licenses</a> · <a href="https://www.npmjs.com/package/vanilia-editor">npm</a></p>
 </StarlightPage>
-
-<style>
-  .actions {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    flex-wrap: wrap;
-    margin-block-end: 1.5rem;
-  }
-  .actions :global(a) {
-    margin: 0;
-  }
-  vanilia-editor {
-    --ve-min-height: 14rem;
-    --ve-max-height: min(60dvh, 34rem);
-  }
-</style>

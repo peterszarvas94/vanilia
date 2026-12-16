@@ -38,6 +38,9 @@ func newServer(basePath string, uploads *uploadStore) *echo.Echo {
 		e.Pre(func(next echo.HandlerFunc) echo.HandlerFunc {
 			return func(c echo.Context) error {
 				u := c.Request().URL
+				if basePath == "/vanilia" && c.Request().Host == "vanilia.peterszarvas.hu" {
+					return c.Redirect(http.StatusPermanentRedirect, "https://hypernova.studio"+basePath+u.RequestURI())
+				}
 				if u.Path == basePath || strings.HasPrefix(u.Path, basePath+"/") {
 					u.Path = strings.TrimPrefix(u.Path, basePath)
 					if u.Path == "" {

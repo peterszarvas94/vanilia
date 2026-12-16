@@ -47,6 +47,10 @@ export default defineConfig({
         { icon: "github", label: "GitHub", href: "https://github.com/peterszarvas94/vanilia" },
       ],
       plugins: [docs()],
+      components: {
+        SiteTitle: "@peterszarvas94/docs/StudioTitle.astro",
+        Hero: "./src/components/EditorHero.astro",
+      },
       // Preserve gofmt tabs in copied handler regions.
       expressiveCode: { tabWidth: 0, defaultProps: { wrap: true } },
       customCss: ["./src/brand.css"],

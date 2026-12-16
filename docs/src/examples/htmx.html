@@ -5,7 +5,7 @@
   import "/static/vendor/htmx.esm.js";
 </script>
 
-<form hx-post="/api/htmx/save" hx-target="#htmx-output">
+<form method="post" action="/api/htmx/save" hx-post="/api/htmx/save" hx-target="#htmx-output">
   <vanilia-editor
     name="body"
     required
@@ -20,4 +20,4 @@
     <button type="reset">Reset</button>
   </div>
 </form>
-<div id="htmx-output" class="result ve-prose"></div>
+<div id="htmx-output" class="result ve-prose" role="status"></div>

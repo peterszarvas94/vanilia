@@ -9,7 +9,6 @@
 
 .row button {
   border: 1px solid var(--ve-border, var(--docs-border));
-  border-radius: 0.625rem;
   padding: 0.55rem 1rem;
   font: inherit;
   font-weight: 600;
