@@ -5,9 +5,8 @@ sidebar:
   order: 20
 ---
 
-A full inline editor is cramped on a phone. Add `mobile-fullscreen` and, on touch screens
-narrower than 640px, the editor collapses to a read-only preview that opens the same editor in a
-fullscreen dialog. Desktop editing stays inline, unchanged.
+Add `mobile-fullscreen` to show a compact preview that opens the same editor in a fullscreen
+dialog. It works in narrow windows with any pointer and on phones in landscape.
 
 ## HTML [#html]
 
@@ -33,8 +32,8 @@ To control it after activation, see the [mobile fullscreen API](/docs/api#plugin
 
 ## How it works [#how]
 
-Below 640px on a touch screen, the editor shows a preview of the saved content (or the placeholder when
-empty) with an **Edit** button. Tapping it opens the editor fullscreen, with the toolbar
+The preview shows the current content or, when empty, the placeholder.
+Select **Edit** to open the editor fullscreen, with the toolbar
 pinned to the bottom and a **Done** button up top that returns to the preview.
 
 The dialog moves the existing editor rather than rebuilding it, so the selection, undo history and form
@@ -42,9 +41,10 @@ value all survive. **Done** keeps the preview and the form in sync. When the edi
 `disabled` or `readonly`, the preview still shows but **Edit** is
 disabled.
 
-Fullscreen uses `(width < 640px) and (pointer: coarse)`. Widening the viewport to 640px or
-more, or turning off touch emulation, returns you to the inline editor. While fullscreen, the dialog
-adjusts to the on-screen keyboard and safe-area insets.
+The preview appears below 640px wide, even with a mouse or trackpad. It also appears below
+500px high when the primary pointer is coarse, so rotating a phone keeps the editor fullscreen.
+Outside those sizes the editor returns inline. The dialog adjusts to the on-screen keyboard and
+safe-area insets.
 
 ## Labels [#labels]
 

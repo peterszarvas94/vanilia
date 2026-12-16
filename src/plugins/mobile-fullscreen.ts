@@ -1,7 +1,7 @@
 /**
  * Built-in Mobile Fullscreen plugin (opt-in via the `mobile-fullscreen` attribute or
- * `setup({ plugins: { mobileFullscreen: true } })`). Shows a read-only preview on narrow
- * touch screens and reparents the editor chrome into a native `<dialog>` when editing.
+ * `setup({ plugins: { mobileFullscreen: true } })`). Shows a read-only preview in compact
+ * layouts and moves the editor chrome into a native `<dialog>` when editing.
  */
 import type { VaniliaPlugin } from "../plugins.js";
 import { createMobileFullscreenExtension } from "../extensions/mobile-fullscreen.js";

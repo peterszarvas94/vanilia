@@ -1,5 +1,6 @@
 import type { PluginContext } from "../plugins.js";
 import type { Translate } from "../labels.js";
+import { MOBILE_EDITOR_QUERY } from "./popup-position.js";
 
 const INTERNAL_EVENTS = ["input", "change", "beforeinput", "submit", "invalid"] as const;
 
@@ -28,7 +29,7 @@ export function createMobileFullscreenExtension({
   isDisabled?: () => boolean;
   isReadOnly?: () => boolean;
 } & Pick<PluginContext, "saveSelection" | "setSelection" | "focusSurface">) {
-  const mobile = window.matchMedia("(width < 640px) and (pointer: coarse)");
+  const mobile = window.matchMedia(MOBILE_EDITOR_QUERY);
   const dialog = document.createElement("dialog");
   dialog.className = "ve-fullscreen";
   dialog.setAttribute("data-ignore", "");

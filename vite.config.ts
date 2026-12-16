@@ -26,7 +26,9 @@ export default defineConfig({
     ],
   },
   lint: {
-    ignorePatterns: ["dist/**", "static/vendor/**", "src/engine/upstream/**"],
+    // The standalone npm build has no Astro dependencies. `make docs-check`
+    // checks the site with its own dependencies and generated types.
+    ignorePatterns: ["dist/**", "docs/**", "static/vendor/**", "src/engine/upstream/**"],
     options: { typeAware: true, typeCheck: true },
   },
   fmt: {

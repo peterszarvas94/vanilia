@@ -4175,6 +4175,8 @@ function execCommand(squire, command) {
 	}
 }
 // src/extensions/popup-position.ts
+/** Keep the fullscreen preview and popup media queries in editor.css in sync. */
+const MOBILE_EDITOR_QUERY = "(width < 640px), (pointer: coarse) and (height < 500px)";
 /** Registered as a CSS length so rem and calc() theme overrides resolve to pixels. */
 function popupGutter(panel) {
 	const value = Number.parseFloat(getComputedStyle(panel).getPropertyValue("--ve-popup-gutter"));
@@ -5990,7 +5992,7 @@ const INTERNAL_EVENTS$1 = [
 ];
 /** Reparent the existing editor chrome, never the form-associated custom element. */
 function createMobileFullscreenExtension({ host, root, surface, saveSelection, setSelection, focusSurface, t, getHTML, withInternalFocus = (fn) => fn(), onClose, isDisabled, isReadOnly }) {
-	const mobile = window.matchMedia("(width < 640px) and (pointer: coarse)");
+	const mobile = window.matchMedia(MOBILE_EDITOR_QUERY);
 	const dialog = document.createElement("dialog");
 	dialog.className = "ve-fullscreen";
 	dialog.setAttribute("data-ignore", "");
@@ -6398,7 +6400,7 @@ const BaseHTMLElement = typeof HTMLElement !== "undefined" ? HTMLElement : class
 * @attr {string} toolbar - Button names in order, separated into groups with `|`. Use `none` to hide the toolbar.
 * @attr {string} bubble-menu - Layout of the menu over selected text. Use `none` to hide it.
 * @attr {"light" | "dark" | "auto"} theme
-* @attr {boolean} mobile-fullscreen - Opt in to fullscreen editing on touch screens narrower than 640px. Plugin settings can override it. See [Mobile editing](/docs/mobile#configuration).
+* @attr {boolean} mobile-fullscreen - Opt in to fullscreen editing on narrow screens and short touch screens. Plugin settings can override it. See [Mobile editing](/docs/mobile#configuration).
 * @attr {string} plugins - Enable plugins by name, disable them with `-name`, or use `none` to start with none enabled.
 * @attr {string} form - ID of the associated form, if it is not the closest ancestor form. [`editor.form`](/docs/api#prop-form) reads the associated form. See [Forms](/docs/forms#submitting).
 *

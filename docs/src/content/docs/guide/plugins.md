@@ -25,7 +25,7 @@ Enabled by default unless marked as opt-in.
 - `link`: insert and edit links.
 - `find`: find and replace text.
 - `bubbleMenu`: show formatting controls on selection.
-- `mobileFullscreen`: open fullscreen on narrow touchscreens. Opt in with `mobile-fullscreen` or plugin configuration.
+- `mobileFullscreen`: open fullscreen in narrow windows and on landscape phones. Opt in with `mobile-fullscreen` or plugin configuration.
 
 ## HTML [#html]
 
