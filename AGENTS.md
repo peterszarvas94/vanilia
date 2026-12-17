@@ -4,13 +4,11 @@
 
 - Default branch is `master` (renamed from `main` on 2026-11-23). Branch from `origin/master` and target PRs at it.
 - GitHub (`origin`, `peterszarvas94/vanilia`, renamed from `vanilla-wysiwyg` on 2026-11-23) is the primary; push and open PRs there only. One worktree and one PR per task.
-- Forgejo (`git.erdohat.com/peterszarvas/vanilia`) is a read-only mirror, synced from GitHub every minute by the homelab `github-forgejo-sync` timer. Never push to it.
+- Treat mirrors as read-only.
 
 ## Deployment
 
-- Live site: https://vanilia.peterszarvas.hu (the old `wysiwyg.peterszarvas.hu` domain is retired).
-- Coolify app `Vanilia` (`iompqyo5c6n63lljt8rwjrm4`) in the `Vanilia` project on the hub Coolify, Dockerfile build, native **Forgejo** source (`peterszarvas/vanilia`), branch `master`.
-- Pushes to `master` deploy automatically: the mirror pushes to Forgejo within a minute, and Forgejo's signed push hook triggers Coolify. Check the site after merging. To redeploy by hand: `coolify deploy uuid iompqyo5c6n63lljt8rwjrm4`.
+- After merging, check `https://vanilia.peterszarvas.hu/healthz` and confirm the install guide shows the published version. See `DOCKER.md` for self-hosting.
 - Install snippets load the files from jsDelivr (`https://cdn.jsdelivr.net/npm/vanilia-editor@<major>.<minor>/dist/…`), with unpkg as the alternative, not from this site.
 - The editor version lives only in `package.json`. Markdown uses `vanilia-editor@VERSION` in code snippets and `CDN_VERSION` / `PACKAGE_VERSION` in prose. `cmd/reference` exports the versions for Astro. `npm run build` rewrites `README.md`'s CDN links (`scripts/sync-cdn-version.sh`). `go test` fails on a stale README or a hard-coded selector in docs.
 
