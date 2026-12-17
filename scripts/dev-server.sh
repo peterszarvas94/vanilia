@@ -12,8 +12,7 @@ bin="$root/.bin/vanilia"
 port="${PORT:-4173}"
 unit="vanilia-dev-${port}"
 
-host="$(tailscale status --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{try{console.log(JSON.parse(s)?.Self?.HostName||"")}catch{}})' 2>/dev/null || true)"
-host="${host:-$(hostname -s)}"
+host="${DOCS_HOST:-$(hostname -s)}"
 url="http://${host}:${port}/"
 
 running() {

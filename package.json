@@ -1,6 +1,6 @@
 {
   "name": "vanilia-editor",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "description": "Drop-in rich text editor web component built on Squire",
   "keywords": [
     "custom-element",

@@ -1,4 +1,4 @@
-# Docker & Coolify Deployment
+# Docker deployment
 
 ```sh
 docker build -t vanilia .
