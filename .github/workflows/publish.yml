@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -42,15 +42,8 @@ jobs:
             const exists = versions.includes(pkg.version);
             if (exists) {
               const publishedCommit = run("npm", ["view", `${pkg.name}@${pkg.version}`, "gitHead", "--prefer-online"]);
-              if (!/^[a-f0-9]{40}$/.test(publishedCommit)) {
-                throw new Error(`Could not identify the commit npm published for ${pkg.name}@${pkg.version}.`);
-              }
-              const changed = run("git", [
-                "diff", "--name-only", publishedCommit, "HEAD", "--",
-                "src", "dist", "package.json", "package-lock.json", "vite.config.ts", "custom-elements-manifest.config.js",
-              ]);
-              if (changed) {
-                throw new Error(`${pkg.name}@${pkg.version} is already published and the editor package changed. Run npm run release:prepare with a new version.\n${changed}`);
+              if (publishedCommit !== process.env.GITHUB_SHA) {
+                throw new Error(`${pkg.name}@${pkg.version} belongs to another commit.`);
               }
             }
             appendFileSync(process.env.GITHUB_OUTPUT, `should_publish=${!exists}\n`);
@@ -76,3 +69,16 @@ jobs:
       - name: Publish to npm
         if: steps.check.outputs.should_publish == 'true'
         run: npm publish
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: bash scripts/github-release.sh Vanilia "$(node -p 'require("./package.json").version')"
+        env:
+          GH_TOKEN: ${{ github.token }}
